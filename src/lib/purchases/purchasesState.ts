@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { TxClient } from "@/lib/movements/cancellations";
 import { MovementError } from "@/lib/movements/errors";
+import { toNullableSafeInt, toSafeInt } from "@/lib/validation/ids";
 import { formatSlotStartTime } from "./formatters";
 
 export type PurchaseStatus = "open" | "closed";
@@ -161,28 +162,40 @@ export async function loadPurchasesSnapshotInTx(
     settingMap.get("time_purchases_status") === "closed" ? "closed" : "open";
   const slotDrawDone = settingMap.get("slot_draw_done") === true;
 
-  const teamNameByNumber = new Map(teamsRes.rows.map((t) => [t.number, t.name]));
+  const teamNameByNumber = new Map(
+    teamsRes.rows.map((t) => [toSafeInt(t.number), t.name]),
+  );
   const balanceByTeam = new Map(
-    balancesRes.rows.map((b) => [b.team_number, b.balance]),
+    balancesRes.rows.map((b) => [toSafeInt(b.team_number), toSafeInt(b.balance)]),
   );
   const slotByTeam = new Map<
     number,
     { number: number; origin: "purchase" | "draw" | null }
   >();
   for (const s of slotsRes.rows) {
-    if (s.team_number !== null) {
-      slotByTeam.set(s.team_number, { number: s.number, origin: s.origin });
+    const tn = toNullableSafeInt(s.team_number);
+    if (tn !== null) {
+      slotByTeam.set(tn, { number: toSafeInt(s.number), origin: s.origin });
     }
   }
-  const presByTeam = new Map(presRes.rows.map((p) => [p.team_number, p]));
+  const presByTeam = new Map(
+    presRes.rows.map((p) => [
+      toSafeInt(p.team_number),
+      {
+        extra_seconds: toSafeInt(p.extra_seconds),
+        extra_time_paid: toSafeInt(p.extra_time_paid),
+      },
+    ]),
+  );
 
   const teams: PurchaseTeamSummary[] = teamsRes.rows.map((t) => {
-    const slot = slotByTeam.get(t.number);
-    const pres = presByTeam.get(t.number);
+    const teamNumber = toSafeInt(t.number);
+    const slot = slotByTeam.get(teamNumber);
+    const pres = presByTeam.get(teamNumber);
     return {
-      teamNumber: t.number,
+      teamNumber,
       teamName: t.name,
-      balance: balanceByTeam.get(t.number) ?? 0,
+      balance: balanceByTeam.get(teamNumber) ?? 0,
       slotNumber: slot?.number ?? null,
       slotOrigin: slot?.origin ?? null,
       extraSeconds: pres?.extra_seconds ?? 0,
@@ -190,19 +203,21 @@ export async function loadPurchasesSnapshotInTx(
     };
   });
 
-  const slots: SlotEntry[] = slotsRes.rows.map((s) => ({
-    number: s.number,
-    startTime: formatSlotStartTime(s.start_time),
-    teamNumber: s.team_number,
-    teamName:
-      s.team_number !== null ? (teamNameByNumber.get(s.team_number) ?? null) : null,
-    origin: s.origin,
-    assignedAt: s.assigned_at,
-  }));
+  const slots: SlotEntry[] = slotsRes.rows.map((s) => {
+    const tn = toNullableSafeInt(s.team_number);
+    return {
+      number: toSafeInt(s.number),
+      startTime: formatSlotStartTime(s.start_time),
+      teamNumber: tn,
+      teamName: tn !== null ? (teamNameByNumber.get(tn) ?? null) : null,
+      origin: s.origin,
+      assignedAt: s.assigned_at,
+    };
+  });
 
   const tiers: ExtraTimeTier[] = tiersRes.rows.map((t) => ({
-    addedSeconds: t.added_seconds,
-    totalCost: t.total_cost,
+    addedSeconds: toSafeInt(t.added_seconds),
+    totalCost: toSafeInt(t.total_cost),
   }));
 
   return {
@@ -314,11 +329,11 @@ export async function purchaseSlotInTx(
 
   return {
     teamNumber: input.teamNumber,
-    slotNumber: claimedSlot.number,
+    slotNumber: toSafeInt(claimedSlot.number),
     startTime,
     pricePaid: input.slotPrice,
     newBalance: balance - input.slotPrice,
-    movementId: movementRes.rows[0].id,
+    movementId: toSafeInt(movementRes.rows[0].id),
   };
 }
 
@@ -544,7 +559,7 @@ export async function purchaseExtraTimeInTx(
     pricePaid: price,
     totalPaid: tier.total_cost,
     newBalance: balance - price,
-    movementId: movementRes.rows[0].id,
+    movementId: toSafeInt(movementRes.rows[0].id),
   };
 }
 

@@ -226,7 +226,7 @@ export function CheckinView({
 
       setError(null);
       setMutating(true);
-      setActiveMemberMutation({ kind: "validate", id: memberId });
+      setActiveMemberMutation({ kind: "validate", id: Number(memberId) });
       try {
         const res = await fetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/validate`,
@@ -235,8 +235,8 @@ export function CheckinView({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               organizer,
-              teamNumber,
-              memberId,
+              teamNumber: Number(teamNumber),
+              memberId: Number(memberId),
             }),
           },
         );
@@ -291,7 +291,7 @@ export function CheckinView({
 
       setError(null);
       setMutating(true);
-      setActiveMemberMutation({ kind: "cancel", id: validationId });
+      setActiveMemberMutation({ kind: "cancel", id: Number(validationId) });
       try {
         const res = await fetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/cancel`,
@@ -300,7 +300,7 @@ export function CheckinView({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               organizer,
-              validationId,
+              validationId: Number(validationId),
             }),
           },
         );

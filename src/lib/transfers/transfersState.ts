@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { TxClient } from "@/lib/movements/cancellations";
 import { MovementError } from "@/lib/movements/errors";
+import { toNullableSafeInt, toSafeInt } from "@/lib/validation/ids";
 
 export interface TransfersConfigSummary {
   enabled: boolean;
@@ -105,24 +106,35 @@ export async function loadTransfersSnapshotInTx(
   ]);
 
   const teamNameByNumber = new Map(
-    teamsRes.rows.map((t) => [t.number, t.name]),
+    teamsRes.rows.map((t) => [toSafeInt(t.number), t.name]),
   );
   const balanceByTeam = new Map(
-    balancesRes.rows.map((b) => [b.team_number, b.balance]),
+    balancesRes.rows.map((b) => [toSafeInt(b.team_number), toSafeInt(b.balance)]),
   );
 
-  const teams: TransferTeamSummary[] = teamsRes.rows.map((t) => ({
-    teamNumber: t.number,
-    teamName: t.name,
-    balance: balanceByTeam.get(t.number) ?? 0,
-  }));
+  const teams: TransferTeamSummary[] = teamsRes.rows.map((t) => {
+    const num = toSafeInt(t.number);
+    return {
+      teamNumber: num,
+      teamName: t.name,
+      balance: balanceByTeam.get(num) ?? 0,
+    };
+  });
 
   // Collapse paired debit/credit rows into one consolidated row per transfer_id.
   const grouped = new Map<string, RawTransferMovementRow[]>();
   for (const row of transfersRes.rows) {
-    const bucket = grouped.get(row.transfer_id) ?? [];
-    bucket.push(row);
-    grouped.set(row.transfer_id, bucket);
+    const normalizedRow: RawTransferMovementRow = {
+      ...row,
+      id: toSafeInt(row.id),
+      team_number: toSafeInt(row.team_number),
+      points: toSafeInt(row.points),
+      related_team: toNullableSafeInt(row.related_team),
+      digit_position: toNullableSafeInt(row.digit_position),
+    };
+    const bucket = grouped.get(normalizedRow.transfer_id) ?? [];
+    bucket.push(normalizedRow);
+    grouped.set(normalizedRow.transfer_id, bucket);
   }
 
   const transfers: TransferHistoryItem[] = [];
@@ -351,8 +363,8 @@ export async function createTransferInTx(
       sellerTeam: seller.number,
       amount: input.amount,
       digitPosition: input.digitPosition,
-      buyerMovementId: buyerInsert.rows[0].id,
-      sellerMovementId: sellerInsert.rows[0].id,
+      buyerMovementId: toSafeInt(buyerInsert.rows[0].id),
+      sellerMovementId: toSafeInt(sellerInsert.rows[0].id),
     },
   };
 }

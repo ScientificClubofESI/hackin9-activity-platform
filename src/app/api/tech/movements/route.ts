@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { toNullableSafeInt, toSafeInt } from "@/lib/validation/ids";
 
 export async function GET(request: Request) {
   const auth = await requireTechSession();
@@ -50,26 +51,30 @@ export async function GET(request: Request) {
   }
 
   const metaById = new Map(
-    (rawRes.data ?? []).map((r) => [r.id as number, r]),
+    (rawRes.data ?? []).map((r) => [toSafeInt(r.id), r]),
   );
 
   const movements = (historyRes.data ?? []).map((row) => {
-    const meta = metaById.get(row.id as number);
+    const id = toSafeInt(row.id);
+    const meta = metaById.get(id);
     return {
       ...row,
+      id,
+      team_number: toSafeInt(row.team_number),
+      points: toSafeInt(row.points),
       activity_id: (meta?.activity_id as string | null) ?? null,
       label: (meta?.label as string | null) ?? null,
       transfer_id: (meta?.transfer_id as string | null) ?? null,
-      related_team: (meta?.related_team as number | null) ?? null,
-      replaces_id: (meta?.replaces_id as number | null) ?? null,
+      related_team: toNullableSafeInt(meta?.related_team),
+      replaces_id: toNullableSafeInt(meta?.replaces_id),
     };
   });
 
   return NextResponse.json({
-    teamNumber: totalRes.data.team_number,
+    teamNumber: toSafeInt(totalRes.data.team_number),
     teamName: totalRes.data.name,
-    total: totalRes.data.total,
-    rank: Number(totalRes.data.rank),
+    total: toSafeInt(totalRes.data.total),
+    rank: toSafeInt(totalRes.data.rank, 1),
     movements,
   });
 }

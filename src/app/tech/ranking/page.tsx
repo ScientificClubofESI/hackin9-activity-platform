@@ -3,6 +3,7 @@ import { RankingView } from "@/components/tech/RankingView";
 import { getConfig } from "@/lib/config/loader";
 import { sortGlobalStandings } from "@/lib/ranking/utils";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { toSafeInt } from "@/lib/validation/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -32,18 +33,21 @@ export default async function TechRankingPage({
 
   const movementCountByTeam = new Map<number, number>();
   for (const row of movementsRes.data ?? []) {
-    const teamNum = row.team_number as number;
+    const teamNum = toSafeInt(row.team_number);
     movementCountByTeam.set(teamNum, (movementCountByTeam.get(teamNum) ?? 0) + 1);
   }
 
   const standings = sortGlobalStandings(
-    (totalsRes.data ?? []).map((row) => ({
-      teamNumber: row.team_number as number,
-      name: row.name as string,
-      total: row.total as number,
-      rank: Number(row.rank),
-      activeMovements: movementCountByTeam.get(row.team_number as number) ?? 0,
-    })),
+    (totalsRes.data ?? []).map((row) => {
+      const teamNumber = toSafeInt(row.team_number);
+      return {
+        teamNumber,
+        name: row.name as string,
+        total: toSafeInt(row.total),
+        rank: toSafeInt(row.rank, 1),
+        activeMovements: movementCountByTeam.get(teamNumber) ?? 0,
+      };
+    }),
   );
 
   return (

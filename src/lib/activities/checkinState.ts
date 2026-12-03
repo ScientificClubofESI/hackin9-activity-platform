@@ -1,6 +1,7 @@
 import { memberValidationParamsSchema } from "@/lib/config/schema";
 import type { TxClient } from "@/lib/movements/cancellations";
 import { MovementError } from "@/lib/movements/errors";
+import { toSafeInt } from "@/lib/validation/ids";
 import {
   computeCheckinStandings,
   type CheckinMemberInput,
@@ -142,20 +143,32 @@ export async function loadCheckinSnapshot(
 
   const membersByTeam = new Map<number, CheckinMemberInput[]>();
   for (const m of membersRes.rows) {
-    const list = membersByTeam.get(m.team_number) ?? [];
-    list.push({ id: m.id, name: m.name });
-    membersByTeam.set(m.team_number, list);
+    const teamNum = toSafeInt(m.team_number);
+    const list = membersByTeam.get(teamNum) ?? [];
+    list.push({ id: toSafeInt(m.id), name: m.name });
+    membersByTeam.set(teamNum, list);
   }
 
-  const teamsWithMembers = teamsRes.rows.map((t) => ({
-    number: t.number,
-    name: t.name,
-    members: membersByTeam.get(t.number) ?? [],
-  }));
+  const normalizedValidations: CheckinValidationRecord[] =
+    validationsRes.rows.map((v) => ({
+      ...v,
+      id: toSafeInt(v.id),
+      team_number: toSafeInt(v.team_number),
+      member_id: toSafeInt(v.member_id),
+    }));
+
+  const teamsWithMembers = teamsRes.rows.map((t) => {
+    const teamNum = toSafeInt(t.number);
+    return {
+      number: teamNum,
+      name: t.name,
+      members: membersByTeam.get(teamNum) ?? [],
+    };
+  });
 
   let standings = computeCheckinStandings(
     teamsWithMembers,
-    validationsRes.rows,
+    normalizedValidations,
     params,
   );
 
@@ -170,7 +183,10 @@ export async function loadCheckinSnapshot(
       [activityId],
     );
     const movementPointsByTeam = new Map(
-      movementsRes.rows.map((m) => [m.team_number, m.points]),
+      movementsRes.rows.map((m) => [
+        toSafeInt(m.team_number),
+        toSafeInt(m.points),
+      ]),
     );
     standings = standings.map((s) => ({
       ...s,
@@ -218,7 +234,7 @@ export async function validateCheckinMemberInTx(
   if (!member) {
     throw new MovementError("NOT_FOUND", 404, "Member not found.");
   }
-  if (member.team_number !== teamNumber) {
+  if (toSafeInt(member.team_number) !== teamNumber) {
     throw new MovementError(
       "VALIDATION",
       400,
@@ -233,7 +249,13 @@ export async function validateCheckinMemberInTx(
     [activityId, teamNumber, memberId, organizer],
   );
 
-  return inserted.rows[0];
+  const row = inserted.rows[0];
+  return {
+    ...row,
+    id: toSafeInt(row.id),
+    team_number: toSafeInt(row.team_number),
+    member_id: toSafeInt(row.member_id),
+  };
 }
 
 export async function cancelCheckinValidationInTx(
@@ -252,7 +274,7 @@ export async function cancelCheckinValidationInTx(
   );
 
   if (updated.rows[0]) {
-    return updated.rows[0];
+    return { id: toSafeInt(updated.rows[0].id) };
   }
 
   const existing = await tx.query<{ id: number; cancelled: boolean }>(

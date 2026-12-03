@@ -3,9 +3,10 @@ import { z } from "zod";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { correctMovement, MovementError } from "@/lib/movements";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 const correctBodySchema = z.object({
-  movementId: z.number().int().positive(),
+  movementId: positiveBigintIdSchema("movementId"),
   points: z
     .number()
     .int()

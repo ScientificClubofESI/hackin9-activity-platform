@@ -1,3 +1,4 @@
+import { toSafeInt } from "@/lib/validation/ids";
 import type {
   MemberValidationInput,
   MemberValidationParams,
@@ -153,18 +154,24 @@ export function computeCheckinStandings(
 
   for (const v of validations) {
     if (v.cancelled) continue;
-    const key = `${v.team_number}:${v.member_id}`;
+    const normalizedValidation: CheckinValidationRecord = {
+      ...v,
+      id: toSafeInt(v.id),
+      team_number: toSafeInt(v.team_number),
+      member_id: toSafeInt(v.member_id),
+    };
+    const key = `${normalizedValidation.team_number}:${normalizedValidation.member_id}`;
     const existing = activeByMemberKey.get(key);
     if (
       !existing ||
       compareValidationOrder(
-        v.validated_at,
-        v.id,
+        normalizedValidation.validated_at,
+        normalizedValidation.id,
         existing.validated_at,
         existing.id,
       ) < 0
     ) {
-      activeByMemberKey.set(key, v);
+      activeByMemberKey.set(key, normalizedValidation);
     }
   }
 
@@ -188,10 +195,12 @@ export function computeCheckinStandings(
     const members: CheckinMemberState[] = [];
 
     for (const member of team.members) {
-      const active = activeByMemberKey.get(`${team.number}:${member.id}`);
+      const memberId = toSafeInt(member.id);
+      const teamNum = toSafeInt(team.number);
+      const active = activeByMemberKey.get(`${teamNum}:${memberId}`);
       if (!active) {
         members.push({
-          id: member.id,
+          id: memberId,
           name: member.name,
           validated: false,
           validationId: null,
@@ -215,10 +224,10 @@ export function computeCheckinStandings(
       }
 
       members.push({
-        id: member.id,
+        id: memberId,
         name: member.name,
         validated: true,
-        validationId: active.id,
+        validationId: toSafeInt(active.id),
         validatedAt: active.validated_at,
         validatedBy: active.validated_by,
       });

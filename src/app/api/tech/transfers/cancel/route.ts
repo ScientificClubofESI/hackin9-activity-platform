@@ -4,9 +4,10 @@ import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { cancelMovement, MovementError } from "@/lib/movements";
 import { getTransfersSnapshot } from "@/lib/transfers/service";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 const bodySchema = z.object({
-  movementId: z.number().int().positive(),
+  movementId: positiveBigintIdSchema("movementId"),
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
 });
 

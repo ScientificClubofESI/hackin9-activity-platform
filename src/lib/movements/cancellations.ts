@@ -1,3 +1,4 @@
+import { toSafeInt } from "@/lib/validation/ids";
 import { MovementError } from "./errors";
 
 export interface TxQueryResult<T = Record<string, unknown>> {
@@ -57,6 +58,8 @@ export async function cancelMovementInTx(
   if (!row) {
     throw new MovementError("NOT_FOUND", 404, "Movement not found.");
   }
+  const rowId = toSafeInt(row.id);
+  const rowTeamNumber = toSafeInt(row.team_number);
   if (row.status === "cancelled") {
     throw new MovementError(
       "ALREADY_CANCELLED",
@@ -83,11 +86,11 @@ export async function cancelMovementInTx(
     );
 
     const affectedTeams = Array.from(
-      new Set(updated.rows.map((r) => r.team_number)),
+      new Set(updated.rows.map((r) => toSafeInt(r.team_number))),
     );
 
     return {
-      cancelledIds: updated.rows.map((r) => r.id),
+      cancelledIds: updated.rows.map((r) => toSafeInt(r.id)),
       affectedTeams,
       transferId: row.transfer_id,
     };
@@ -116,7 +119,7 @@ export async function cancelMovementInTx(
            cancelled_at = now()
        WHERE id = $1 AND status = 'active'
        RETURNING id, team_number`,
-      [row.id, input.organizerName],
+      [rowId, input.organizerName],
     );
 
     await tx.query(
@@ -125,12 +128,12 @@ export async function cancelMovementInTx(
            origin = NULL,
            assigned_at = NULL
        WHERE team_number = $1 AND origin = 'purchase'`,
-      [row.team_number],
+      [rowTeamNumber],
     );
 
     return {
-      cancelledIds: updated.rows.map((r) => r.id),
-      affectedTeams: updated.rows.map((r) => r.team_number),
+      cancelledIds: updated.rows.map((r) => toSafeInt(r.id)),
+      affectedTeams: updated.rows.map((r) => toSafeInt(r.team_number)),
       transferId: null,
     };
   }
@@ -152,7 +155,7 @@ export async function cancelMovementInTx(
     }
 
     await tx.query(`SELECT number FROM teams WHERE number = $1 FOR UPDATE`, [
-      row.team_number,
+      rowTeamNumber,
     ]);
 
     const updated = await tx.query<{ id: number; team_number: number }>(
@@ -162,16 +165,16 @@ export async function cancelMovementInTx(
            cancelled_at = now()
        WHERE id = $1 AND status = 'active'
        RETURNING id, team_number`,
-      [row.id, input.organizerName],
+      [rowId, input.organizerName],
     );
 
     const remainingRes = await tx.query<{ total_paid: number }>(
       `SELECT COALESCE(SUM(-points), 0)::integer AS total_paid
        FROM point_movements
        WHERE team_number = $1 AND kind = 'time_purchase' AND status = 'active'`,
-      [row.team_number],
+      [rowTeamNumber],
     );
-    const totalPaid = remainingRes.rows[0]?.total_paid ?? 0;
+    const totalPaid = toSafeInt(remainingRes.rows[0]?.total_paid);
 
     let nextExtraSeconds = 0;
     if (totalPaid > 0) {
@@ -182,7 +185,7 @@ export async function cancelMovementInTx(
          LIMIT 1`,
         [totalPaid],
       );
-      nextExtraSeconds = tierRes.rows[0]?.added_seconds ?? 0;
+      nextExtraSeconds = toSafeInt(tierRes.rows[0]?.added_seconds);
     }
 
     await tx.query(
@@ -191,12 +194,12 @@ export async function cancelMovementInTx(
        ON CONFLICT (team_number) DO UPDATE
          SET extra_seconds = EXCLUDED.extra_seconds,
              extra_time_paid = EXCLUDED.extra_time_paid`,
-      [row.team_number, nextExtraSeconds, totalPaid],
+      [rowTeamNumber, nextExtraSeconds, totalPaid],
     );
 
     return {
-      cancelledIds: updated.rows.map((r) => r.id),
-      affectedTeams: updated.rows.map((r) => r.team_number),
+      cancelledIds: updated.rows.map((r) => toSafeInt(r.id)),
+      affectedTeams: updated.rows.map((r) => toSafeInt(r.team_number)),
       transferId: null,
     };
   }
@@ -208,12 +211,12 @@ export async function cancelMovementInTx(
          cancelled_at = now()
      WHERE id = $1 AND status = 'active'
      RETURNING id, team_number`,
-    [row.id, input.organizerName],
+    [rowId, input.organizerName],
   );
 
   return {
-    cancelledIds: updated.rows.map((r) => r.id),
-    affectedTeams: updated.rows.map((r) => r.team_number),
+    cancelledIds: updated.rows.map((r) => toSafeInt(r.id)),
+    affectedTeams: updated.rows.map((r) => toSafeInt(r.team_number)),
     transferId: null,
   };
 }
@@ -260,6 +263,8 @@ export async function correctMovementInTx(
   if (!row) {
     throw new MovementError("NOT_FOUND", 404, "Movement not found.");
   }
+  const rowId = toSafeInt(row.id);
+  const rowTeamNumber = toSafeInt(row.team_number);
   if (row.status === "cancelled") {
     throw new MovementError(
       "ALREADY_CANCELLED",
@@ -300,7 +305,7 @@ export async function correctMovementInTx(
          cancelled_by = $2,
          cancelled_at = now()
      WHERE id = $1 AND status = 'active'`,
-    [row.id, input.organizerName],
+    [rowId, input.organizerName],
   );
 
   const inserted = await tx.query<{ id: number }>(
@@ -311,7 +316,7 @@ export async function correctMovementInTx(
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)
      RETURNING id`,
     [
-      row.team_number,
+      rowTeamNumber,
       row.kind,
       input.newPoints,
       row.activity_id,
@@ -319,13 +324,13 @@ export async function correctMovementInTx(
       JSON.stringify(nextResult),
       row.rule_snapshot ? JSON.stringify(row.rule_snapshot) : null,
       input.organizerName,
-      row.id,
+      rowId,
     ],
   );
 
   return {
-    cancelledId: row.id,
-    replacementId: inserted.rows[0].id,
-    teamNumber: row.team_number,
+    cancelledId: rowId,
+    replacementId: toSafeInt(inserted.rows[0].id),
+    teamNumber: rowTeamNumber,
   };
 }

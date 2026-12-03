@@ -2,6 +2,7 @@ import "server-only";
 import { getConfig } from "@/lib/config/loader";
 import type { RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { toSafeInt } from "@/lib/validation/ids";
 import {
   buildTeamHistoryViewModel,
   type RawTeamMovementRow,
@@ -128,11 +129,17 @@ export async function getTeamHistoryData(
     eventName: config.settings.event_name,
     labels: config.settings.labels,
     team: {
-      number: teamRow.number,
+      number: toSafeInt(teamRow.number),
       name: teamRow.name,
     },
-    members: membersRes.data ?? [],
-    total: totalsRes.data?.total ?? config.scoring.starting_points,
+    members: (membersRes.data ?? []).map((m) => ({
+      id: toSafeInt(m.id),
+      name: m.name as string,
+    })),
+    total:
+      totalsRes.data?.total != null
+        ? toSafeInt(totalsRes.data.total)
+        : config.scoring.starting_points,
     activities: viewModel.activities,
     otherEntries: viewModel.otherEntries,
     ...(options.includeLoginStatus

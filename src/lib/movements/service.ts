@@ -3,6 +3,7 @@ import { z } from "zod";
 import { withPgTransaction } from "@/lib/db/pg";
 import type { RuleType } from "@/lib/rules/types";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
+import { positiveBigintIdSchema, toSafeInt } from "@/lib/validation/ids";
 import {
   cancelMovementInTx,
   correctMovementInTx,
@@ -41,12 +42,12 @@ const manualMovementSchema = z.object({
 });
 
 const cancelSchema = z.object({
-  movementId: z.number().int().positive(),
+  movementId: positiveBigintIdSchema("movementId"),
   organizer: z.string().trim().min(1, "Organizer is required."),
 });
 
 const correctSchema = z.object({
-  movementId: z.number().int().positive(),
+  movementId: positiveBigintIdSchema("movementId"),
   points: z
     .number()
     .int()
@@ -194,7 +195,7 @@ export async function createActivityMovements(
               organizerName,
             ],
           );
-          movementId = inserted.rows[0]?.id ?? null;
+          movementId = inserted.rows[0] ? toSafeInt(inserted.rows[0].id) : null;
         }
 
         await client.query(
@@ -347,7 +348,7 @@ export async function createManualMovement(input: {
         ],
       );
 
-      return inserted.rows[0].id;
+      return toSafeInt(inserted.rows[0].id);
     });
 
     await broadcastRealtimeEvent("ranking_updated", { teamNumber });

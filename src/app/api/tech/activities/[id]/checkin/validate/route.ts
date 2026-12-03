@@ -4,11 +4,12 @@ import { requireTechSession } from "@/lib/auth/session";
 import { validateCheckinMember } from "@/lib/activities/checkinService";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 const bodySchema = z.object({
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
   teamNumber: z.number().int().positive(),
-  memberId: z.number().int().positive(),
+  memberId: positiveBigintIdSchema("memberId"),
 });
 
 export async function POST(
