@@ -28,7 +28,7 @@ const lettersWordsCounterParamsSchema = z
     path: ["cap_points"],
   });
 
-const rankingParamsSchema = z
+export const rankingParamsSchema = z
   .object({
     podium_points: z.array(nonNegativeInt).min(1, "At least one podium place is required"),
     participation_points: nonNegativeInt,

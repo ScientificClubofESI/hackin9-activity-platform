@@ -59,11 +59,22 @@ export function computeActivityBounds<T extends RuleType>(
 export * from "./types";
 export {
   boundsCappedCounter,
-  boundsLettersWordsCounter,
-  boundsMemberValidation,
-  boundsRanking,
   computeCappedCounter,
+} from "./cappedCounter";
+export {
+  boundsLettersWordsCounter,
   computeLettersWordsCounter,
+} from "./lettersWordsCounter";
+export {
+  boundsMemberValidation,
   computeMemberValidation,
+} from "./memberValidation";
+export {
+  boundsRanking,
   computeRanking,
-};
+  computeRankingBatch,
+  getRequiredPodiumPlaces,
+  validateRankingCompletion,
+  type RankingBatchEntry,
+  type RankingTeamInput,
+} from "./ranking";

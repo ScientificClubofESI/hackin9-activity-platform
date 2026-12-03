@@ -21,6 +21,7 @@ export interface ActivityHeaderProps {
   status: "open" | "finished";
   recordedCount: number;
   totalTeams: number;
+  progressLabel?: string;
   action?: ReactNode;
 }
 
@@ -34,6 +35,7 @@ export function ActivityHeader({
   status,
   recordedCount,
   totalTeams,
+  progressLabel,
   action,
 }: ActivityHeaderProps) {
   const scaleText = formatActivityScale(ruleType, params, currencyShort);
@@ -60,7 +62,7 @@ export function ActivityHeader({
                 )}
               </Badge>
               <Badge variant="cyan" className="tabular-nums">
-                {`${recordedCount}/${totalTeams} teams recorded`}
+                {progressLabel ?? `${recordedCount}/${totalTeams} teams recorded`}
               </Badge>
               <Badge variant="muted" className="tabular-nums">
                 {`${minPoints}–${maxPoints} ${currencyShort}`}

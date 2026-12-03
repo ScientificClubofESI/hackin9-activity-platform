@@ -4,7 +4,11 @@ import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
-const IMPLEMENTED_ACTIVITY_IDS = new Set(["find_the_word"]);
+const IMPLEMENTED_ACTIVITY_IDS = new Set([
+  "find_the_word",
+  "shark_tank_pitch",
+  "random_object_game",
+]);
 
 export async function GET() {
   const auth = await requireTechSession();

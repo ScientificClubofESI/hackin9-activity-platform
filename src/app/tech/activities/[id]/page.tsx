@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Clock } from "lucide-react";
-import { ActivityHeader, TeamActivityTable } from "@/components/activity";
+import {
+  ActivityHeader,
+  PodiumRanking,
+  TeamActivityTable,
+} from "@/components/activity";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { getConfig } from "@/lib/config/loader";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+import { rankingParamsSchema } from "@/lib/config/schema";
 import type { RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -45,7 +50,7 @@ export default async function ActivityDetailPlaceholderPage({
       .eq("status", "active"),
     admin
       .from("activity_team_state")
-      .select("team_number, status")
+      .select("team_number, status, place, data")
       .eq("activity_id", id),
   ]);
 
@@ -55,6 +60,44 @@ export default async function ActivityDetailPlaceholderPage({
 
   const act = activityRes.data;
   const teams = teamsRes.data ?? [];
+
+  if (act.rule_type === "ranking") {
+    const parsedParams = rankingParamsSchema.safeParse(act.params);
+    if (parsedParams.success) {
+      const initialStates = (statesRes.data ?? []).map((st) => ({
+        team_number: st.team_number as number,
+        status: (st.status as string | null) ?? null,
+        place: (st.place as number | null) ?? null,
+        data:
+          st.data && typeof st.data === "object"
+            ? (st.data as Record<string, unknown>)
+            : {},
+      }));
+      const initialMovements = (movementsRes.data ?? []).map((m) => ({
+        team_number: m.team_number as number,
+        points: m.points as number,
+        entered_by: m.entered_by as string | undefined,
+      }));
+
+      return (
+        <PodiumRanking
+          activity={{
+            id: act.id,
+            name: act.name,
+            rule_type: act.rule_type as RuleType,
+            params: parsedParams.data,
+            min_points: act.min_points,
+            max_points: act.max_points,
+            status: act.status as "open" | "finished",
+          }}
+          teams={teams}
+          initialStates={initialStates}
+          initialMovements={initialMovements}
+          currencyShort={currencyShort}
+        />
+      );
+    }
+  }
   const movementByTeam = new Map(
     (movementsRes.data ?? []).map((m) => [m.team_number as number, m]),
   );

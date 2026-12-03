@@ -18,6 +18,8 @@ export interface ConfirmationEntry {
   teamNumber: number;
   teamName: string;
   resultSummary: string;
+  statusLabel?: string;
+  placeLabel?: string;
   points: number;
 }
 
@@ -45,6 +47,11 @@ export function ConfirmationScreen({
   onBack,
 }: ConfirmationScreenProps) {
   const missingOrganizer = !organizerName.trim();
+
+  const showDetailedStatusAndPlace = entries.some(
+    (entry) =>
+      entry.statusLabel !== undefined || entry.placeLabel !== undefined,
+  );
 
   return (
     <Card>
@@ -75,15 +82,46 @@ export function ConfirmationScreen({
                 </span>
               ),
             },
-            {
-              key: "result",
-              header: "Result",
-              cell: (row) => (
-                <span className="text-[var(--color-text-muted)]">
-                  {row.resultSummary}
-                </span>
-              ),
-            },
+            ...(showDetailedStatusAndPlace
+              ? [
+                  {
+                    key: "status",
+                    header: "Status",
+                    cell: (row: ConfirmationEntry) => (
+                      <Badge
+                        variant={
+                          row.statusLabel === "Absent" ||
+                          row.statusLabel === "Upcoming"
+                            ? "closed"
+                            : "open"
+                        }
+                      >
+                        {row.statusLabel ?? "—"}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    key: "place",
+                    header: "Place",
+                    cell: (row: ConfirmationEntry) =>
+                      row.placeLabel && row.placeLabel !== "—" ? (
+                        <Badge variant="cyan">{row.placeLabel}</Badge>
+                      ) : (
+                        <span className="text-[var(--color-text-muted)]">—</span>
+                      ),
+                  },
+                ]
+              : [
+                  {
+                    key: "result",
+                    header: "Result",
+                    cell: (row: ConfirmationEntry) => (
+                      <span className="text-[var(--color-text-muted)]">
+                        {row.resultSummary}
+                      </span>
+                    ),
+                  },
+                ]),
             {
               key: "points",
               header: "Points",

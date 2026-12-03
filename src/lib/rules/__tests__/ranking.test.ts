@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeRankingBatch,
+  getRequiredPodiumPlaces,
+  validateRankingCompletion,
+} from "@/lib/rules";
+
+const sharkTankParams = {
+  podium_points: [15, 13, 10],
+  participation_points: 6,
+  participation_default: "absent" as const,
+  absence_points: 0,
+};
+
+const randomObjectParams = {
+  podium_points: [34, 24, 14],
+  participation_points: 4,
+  participation_default: "present" as const,
+  absence_points: 0,
+};
+
+describe("computeRankingBatch & validateRankingCompletion", () => {
+  it("awards podium points, others participation points, and 0 for non-participating", () => {
+    const res = computeRankingBatch(sharkTankParams, [
+      { teamNumber: 1, participating: true, place: 1 },
+      { teamNumber: 2, participating: true, place: 2 },
+      { teamNumber: 3, participating: true, place: 3 },
+      { teamNumber: 4, participating: true, place: null },
+      { teamNumber: 5, participating: false, place: null },
+    ]);
+
+    expect(res.map((r) => [r.teamNumber, r.points, r.tier])).toEqual([
+      [1, 15, "podium"],
+      [2, 13, "podium"],
+      [3, 10, "podium"],
+      [4, 6, "participation"],
+      [5, 0, "absent"],
+    ]);
+  });
+
+  it("handles fewer than 3 participating teams by requiring only available places", () => {
+    expect(getRequiredPodiumPlaces(2, 3)).toBe(2);
+    expect(getRequiredPodiumPlaces(0, 3)).toBe(0);
+
+    const checkTwo = validateRankingCompletion(randomObjectParams, [
+      { teamNumber: 1, participating: true, place: 1 },
+      { teamNumber: 2, participating: true, place: 2 },
+      { teamNumber: 3, participating: false, place: null },
+    ]);
+    expect(checkTwo).toEqual({
+      ready: true,
+      requiredPlaces: 2,
+      missingPlaces: [],
+    });
+
+    const missingSecond = validateRankingCompletion(randomObjectParams, [
+      { teamNumber: 1, participating: true, place: 1 },
+      { teamNumber: 2, participating: true, place: null },
+    ]);
+    expect(missingSecond).toEqual({
+      ready: false,
+      requiredPlaces: 2,
+      missingPlaces: [2],
+    });
+  });
+
+  it("rejects duplicate places across two teams", () => {
+    expect(() =>
+      computeRankingBatch(randomObjectParams, [
+        { teamNumber: 1, participating: true, place: 1 },
+        { teamNumber: 2, participating: true, place: 1 },
+      ]),
+    ).toThrow(/Place #1 cannot be assigned to both/);
+  });
+
+  it("rejects duplicate team entries", () => {
+    expect(() =>
+      computeRankingBatch(sharkTankParams, [
+        { teamNumber: 1, participating: true, place: 1 },
+        { teamNumber: 1, participating: true, place: 2 },
+      ]),
+    ).toThrow(/Duplicate team 1/);
+  });
+
+  it("rejects assigning a place to a non-participating team", () => {
+    expect(() =>
+      computeRankingBatch(sharkTankParams, [
+        { teamNumber: 1, participating: false, place: 1 },
+      ]),
+    ).toThrow(/Non-participating team 1 cannot hold place #1/);
+  });
+
+  it("rejects out-of-range podium places", () => {
+    expect(() =>
+      computeRankingBatch(sharkTankParams, [
+        { teamNumber: 1, participating: true, place: 4 },
+      ]),
+    ).toThrow(/out of range/);
+  });
+});

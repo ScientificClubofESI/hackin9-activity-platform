@@ -5,6 +5,13 @@ export {
   type ConfirmationScreenProps,
 } from "./ConfirmationScreen";
 export {
+  PodiumRanking,
+  type PodiumRankingActivity,
+  type PodiumRankingProps,
+  type RankingActivityMovement,
+  type RankingActivityTeam,
+} from "./PodiumRanking";
+export {
   TeamActivityTable,
   type TeamActivityRowBase,
   type TeamActivityTableProps,

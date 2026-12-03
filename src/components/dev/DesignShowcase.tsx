@@ -5,6 +5,7 @@ import { Check, Inbox, Play, Trash2 } from "lucide-react";
 import {
   ActivityHeader,
   ConfirmationScreen,
+  PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
 import {
@@ -491,6 +492,65 @@ export function DesignShowcase() {
             error={null}
             onConfirm={() => undefined}
             onBack={() => undefined}
+          />
+
+          <PodiumRanking
+            previewOnly
+            activity={{
+              id: "preview_shark_tank",
+              name: "Podium Ranking — Participation Default: Absent",
+              rule_type: "ranking",
+              params: {
+                podium_points: [15, 13, 10],
+                participation_points: 6,
+                participation_default: "absent",
+                absence_points: 0,
+              },
+              min_points: 0,
+              max_points: 15,
+              status: "open",
+            }}
+            teams={[
+              { number: 1, name: "Team Alpha" },
+              { number: 2, name: "Team Beta" },
+              { number: 3, name: "Team Gamma" },
+              { number: 4, name: "Team Delta" },
+            ]}
+            initialStates={[
+              { team_number: 1, status: "pitched", place: 1, data: {} },
+              { team_number: 2, status: "pitched", place: 2, data: {} },
+              { team_number: 3, status: "pitched", place: null, data: {} },
+            ]}
+            currencyShort="HP"
+          />
+
+          <PodiumRanking
+            previewOnly
+            activity={{
+              id: "preview_random_object",
+              name: "Podium Ranking — Participation Default: Present",
+              rule_type: "ranking",
+              params: {
+                podium_points: [34, 24, 14],
+                participation_points: 4,
+                participation_default: "present",
+                absence_points: 0,
+              },
+              min_points: 0,
+              max_points: 34,
+              status: "open",
+            }}
+            teams={[
+              { number: 1, name: "Team Alpha" },
+              { number: 2, name: "Team Beta" },
+              { number: 3, name: "Team Gamma" },
+              { number: 4, name: "Team Delta" },
+            ]}
+            initialStates={[
+              { team_number: 1, status: "present", place: 1, data: {} },
+              { team_number: 4, status: "absent", place: null, data: {} },
+            ]}
+            currencyShort="HP"
           />
         </div>
 
