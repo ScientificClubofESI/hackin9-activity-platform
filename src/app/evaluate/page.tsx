@@ -5,18 +5,21 @@ import { getEvaluationClientConfig } from "@/lib/evaluations/service";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Evaluate",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let eventName = "";
+  try {
+    eventName = getConfig().settings.event_name;
+  } catch {
+    eventName = "";
+  }
+
+  return {
+    title: eventName ? `Evaluate · ${eventName}` : "Evaluate",
+  };
+}
 
 export default function PublicEvaluatePage() {
-  const config = getConfig();
   const evalConfig = getEvaluationClientConfig();
 
-  return (
-    <EvaluateView
-      eventName={config.settings.event_name}
-      config={evalConfig}
-    />
-  );
+  return <EvaluateView config={evalConfig} />;
 }

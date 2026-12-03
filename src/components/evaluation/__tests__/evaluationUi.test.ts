@@ -118,7 +118,7 @@ vi.mock("@/components/tech/OrganizerTopBarSelect", () => ({
 }));
 
 import { AccessForm } from "@/components/access/AccessForm";
-import { EvaluateView } from "@/components/evaluation/EvaluateView";
+import { EvaluateTopBar, EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { EVAL_SENT_STORAGE_PREFIX } from "@/components/evaluation/shared";
 import { PublicShell } from "@/components/shells/PublicShell";
@@ -250,6 +250,7 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
         length: 2,
         back: vi.fn(),
       },
+      dispatchEvent: vi.fn(),
     } as unknown as Window & typeof globalThis;
   });
 
@@ -387,7 +388,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
 
     // 1. Closed state -> only EmptyState title, no score/textarea form
     let tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("It's not yet time to evaluate.");
@@ -402,7 +402,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     await flushMicrotasks();
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     flushEffects();
@@ -417,7 +416,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     scoreFour?.props?.onClick?.();
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     const textarea = findElements(
@@ -430,7 +428,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     });
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("44 / 500 characters (min 10)");
@@ -449,7 +446,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     await flushMicrotasks();
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("Temporary server glitch");
@@ -487,7 +483,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     expect(storageMap.get(`${EVAL_SENT_STORAGE_PREFIX}2`)).toBe("1");
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     flushEffects();
@@ -502,7 +497,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     await flushMicrotasks();
 
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     flushEffects();
@@ -517,19 +511,16 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     })) as unknown as typeof fetch;
 
     renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     flushEffects();
     await flushMicrotasks();
 
     let tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     flushEffects();
     tree = renderWithHooks(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
 
@@ -537,6 +528,68 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       "You have already submitted an evaluation for 2 · Team Beta.",
     );
     expect(findElements(tree, (el) => el.props?.role === "radiogroup")).toHaveLength(0);
+  });
+
+  it("renders centered 3-zone /evaluate top bar without HackPoints/HackIn9 text and handles Back history + / fallback", () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ state: "closed" }),
+    })) as unknown as typeof fetch;
+
+    const viewTree = renderWithHooks(EvaluateView, {
+      config: EVAL_CONFIG,
+    });
+    const topBarEl = findElements(viewTree, (el) => el.type === EvaluateTopBar)[0];
+    expect(topBarEl).toBeDefined();
+
+    // Verify rendered header HTML structure (left Back button, centered BrandLogo, right Live badge)
+    const headerHtml = renderToStaticMarkup(
+      React.createElement(EvaluateTopBar, {
+        connectionState: "live",
+        onBack: topBarEl?.props?.onBack as (() => void) | undefined,
+      }),
+    );
+    expect(headerHtml).toContain("<header");
+    expect(headerHtml).toContain("grid-cols-[1fr_auto_1fr]");
+    expect(headerHtml).toContain("/brand/logos/TextualLogo.svg");
+    expect(headerHtml).toContain("Back");
+    expect(headerHtml).toContain("Live");
+    expect(headerHtml).toContain("sr-only sm:not-sr-only");
+
+    // Verify EvaluateTopBar JSX header tree text excludes HackPoints, HackIn9, and separator dot
+    const renderedHeader = EvaluateTopBar({
+      connectionState: "live",
+      onBack: topBarEl?.props?.onBack as (() => void) | undefined,
+    });
+    const headerVisibleText = extractText(renderedHeader);
+    expect(headerVisibleText).not.toContain("HackPoints");
+    expect(headerVisibleText).not.toContain("HackIn9");
+    expect(headerVisibleText).not.toContain("·");
+
+    // Back must be the first focusable control in DOM order inside EvaluateView
+    const fullHtml = renderToStaticMarkup(
+      React.createElement(EvaluateView, {
+        config: EVAL_CONFIG,
+      }),
+    );
+    const firstFocusableMatch = fullHtml.match(/<(button|a)\b[^>]*>/);
+    expect(firstFocusableMatch).not.toBeNull();
+    expect(firstFocusableMatch?.[0]).toContain('aria-label="Back"');
+
+    // Back uses history.back() when browser history exists, else pushes "/"
+    const backBtn = findElements(
+      renderedHeader,
+      (el) => el.props?.["aria-label"] === "Back" && typeof el.props?.onClick === "function",
+    )[0];
+    expect(backBtn).toBeDefined();
+
+    backBtn?.props?.onClick?.();
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    expect(mockRouterPush).not.toHaveBeenCalled();
+
+    Object.defineProperty(window.history, "length", { value: 1, configurable: true });
+    backBtn?.props?.onClick?.();
+    expect(mockRouterPush).toHaveBeenCalledWith("/");
   });
 
   it("never reads cookies, headers, session helpers, or TeamShell/TechShell in evaluation entry points", () => {

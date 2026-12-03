@@ -14,7 +14,7 @@ import {
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
-import { EvaluateView } from "@/components/evaluation/EvaluateView";
+import { EvaluateTopBar, EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { CurrentTeamButton } from "@/components/evaluations/LiveEvaluationsView";
 import { WheelView } from "@/components/evaluations/WheelView";
@@ -1444,6 +1444,18 @@ export function DesignShowcase() {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Evaluate Top Bar (/evaluate — centered logo, Back, Live)
+              </p>
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+                <EvaluateTopBar connectionState="live" />
+                <div className="mx-auto w-[360px] max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)]">
+                  <EvaluateTopBar connectionState="reconnecting" />
+                </div>
+              </div>
+            </div>
+
             <Tabs
               items={[
                 {
@@ -1451,7 +1463,6 @@ export function DesignShowcase() {
                   label: "Closed (/evaluate)",
                   content: (
                     <EvaluateView
-                      eventName="HackIn9"
                       config={{
                         enabled: true,
                         scale: { min: 1, max: 5 },
@@ -1467,7 +1478,6 @@ export function DesignShowcase() {
                   label: "Open Form (/evaluate)",
                   content: (
                     <EvaluateView
-                      eventName="HackIn9"
                       config={{
                         enabled: true,
                         scale: { min: 1, max: 5 },
@@ -1486,7 +1496,6 @@ export function DesignShowcase() {
                   label: "Sent (/evaluate)",
                   content: (
                     <EvaluateView
-                      eventName="HackIn9"
                       config={{
                         enabled: true,
                         scale: { min: 1, max: 5 },

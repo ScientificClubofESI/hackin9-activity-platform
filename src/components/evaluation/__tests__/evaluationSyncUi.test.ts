@@ -346,15 +346,15 @@ describe("Shared Realtime hub, useEvaluationWindow, and Live indicators", () => 
 
     // 1. EvaluateView shows Reconnecting before SUBSCRIBED, then Live on SUBSCRIBED
     const evalHtmlBefore = renderSingle(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     expect(evalHtmlBefore).toContain("Reconnecting");
+    expect(evalHtmlBefore).toContain("Back");
+    expect(evalHtmlBefore).not.toContain("HackIn9");
     flushEffects();
     statusCallback?.("SUBSCRIBED");
     await vi.advanceTimersByTimeAsync(0);
     const evalHtmlAfter = renderSingle(EvaluateView, {
-      eventName: "HackIn9",
       config: EVAL_CONFIG,
     });
     expect(evalHtmlAfter).toContain("Live");

@@ -17,12 +17,12 @@ import {
   startNavigationProgress,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
-import { PRODUCT_NAME } from "@/lib/brand";
 import {
   countUnicodeCharacters,
   type EvaluationClientConfig,
 } from "@/lib/evaluations/validation";
 import { formatTeamLabel } from "@/lib/formatters";
+import type { LiveConnectionState } from "@/lib/supabase/realtimeClient";
 import {
   readEvalSentFlag,
   useEvaluationWindow,
@@ -30,8 +30,52 @@ import {
   type CurrentEvaluationResponse,
 } from "./shared";
 
+export interface EvaluateTopBarProps {
+  onBack?: () => void;
+  connectionState: LiveConnectionState;
+  showConnectionStatus?: boolean;
+}
+
+/**
+ * Centered 3-zone public evaluation top bar:
+ * Back (left, first focusable), unmodified BrandLogo (true center), Live status (right).
+ * Contains zero product/event copy and aligns on the max-w-3xl content axis.
+ */
+export function EvaluateTopBar({
+  onBack,
+  connectionState,
+  showConnectionStatus = true,
+}: EvaluateTopBarProps) {
+  return (
+    <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
+      <div className="mx-auto grid w-full max-w-3xl grid-cols-[1fr_auto_1fr] items-center gap-[var(--space-2)] px-[var(--space-4)] py-[var(--space-4)] sm:gap-[var(--space-4)]">
+        <Button
+          type="button"
+          variant="secondary"
+          size="md"
+          aria-label="Back"
+          onClick={onBack}
+          className="min-w-11 justify-self-start px-[var(--space-3)] sm:px-[var(--space-5)]"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline">Back</span>
+        </Button>
+
+        <div className="inline-flex min-h-11 shrink-0 items-center justify-center justify-self-center">
+          <BrandLogo variant="textual" height={28} />
+        </div>
+
+        <div className="flex shrink-0 items-center justify-self-end">
+          {showConnectionStatus ? (
+            <LiveConnectionBadge state={connectionState} compactOnMobile />
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export interface EvaluateViewProps {
-  eventName: string;
   config: EvaluationClientConfig;
   /** Optional preview state for /dev/design or unit tests. */
   previewState?: CurrentEvaluationResponse;
@@ -45,7 +89,6 @@ export interface EvaluateViewProps {
  * without touching sessions, cookies, or user-identifying metadata.
  */
 export function EvaluateView({
-  eventName,
   config,
   previewState,
   previewSent = false,
@@ -184,35 +227,14 @@ export function EvaluateView({
   return (
     <div className={isPreview ? "" : "min-h-screen bg-[var(--color-background)]"}>
       {!isPreview ? (
-        <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <BrandLogo variant="textual" height={28} />
-              <div className="hidden h-5 w-px bg-[var(--color-border-dark)] sm:block" />
-              <span className="truncate text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                {`${PRODUCT_NAME} · ${eventName}`}
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              {config.enabled ? (
-                <LiveConnectionBadge state={connectionState} />
-              ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={handleBack}
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back</span>
-              </Button>
-            </div>
-          </div>
-        </header>
+        <EvaluateTopBar
+          onBack={handleBack}
+          connectionState={connectionState}
+          showConnectionStatus={config.enabled}
+        />
       ) : null}
 
-      <main className={isPreview ? "space-y-4" : "mx-auto w-full max-w-3xl px-4 py-8"}>
+      <main className={isPreview ? "space-y-4" : "mx-auto w-full max-w-3xl px-[var(--space-4)] py-[var(--space-6)]"}>
         {!isOpen ? (
           <Card>
             <EmptyState title="It's not yet time to evaluate." />

@@ -4,6 +4,8 @@ import { Badge } from "./Badge";
 
 export interface LiveConnectionBadgeProps {
   state: LiveConnectionState;
+  /** On narrow screens (<sm), shrink to a status dot while keeping screen-reader label. */
+  compactOnMobile?: boolean;
   className?: string;
 }
 
@@ -13,9 +15,41 @@ export interface LiveConnectionBadgeProps {
  */
 export function LiveConnectionBadge({
   state,
+  compactOnMobile = false,
   className = "",
 }: LiveConnectionBadgeProps) {
   const isLive = state === "live";
+  const label = isLive ? "Live" : "Reconnecting";
+
+  if (compactOnMobile) {
+    return (
+      <Badge
+        variant={isLive ? "open" : "muted"}
+        className={`min-h-11 min-w-11 justify-center px-[var(--space-3)] sm:min-w-0 ${className}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-2.5 w-2.5 shrink-0 rounded-full sm:hidden ${
+            isLive
+              ? "bg-[var(--color-success)]"
+              : "bg-[var(--color-text-muted)]"
+          }`}
+        />
+        {isLive ? (
+          <Radio
+            className="hidden h-3.5 w-3.5 shrink-0 sm:inline-block"
+            aria-hidden="true"
+          />
+        ) : (
+          <WifiOff
+            className="hidden h-3.5 w-3.5 shrink-0 sm:inline-block"
+            aria-hidden="true"
+          />
+        )}
+        <span className="sr-only sm:not-sr-only">{label}</span>
+      </Badge>
+    );
+  }
 
   return (
     <Badge variant={isLive ? "open" : "muted"} className={className}>
@@ -24,7 +58,7 @@ export function LiveConnectionBadge({
       ) : (
         <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
       )}
-      <span>{isLive ? "Live" : "Reconnecting"}</span>
+      <span>{label}</span>
     </Badge>
   );
 }
