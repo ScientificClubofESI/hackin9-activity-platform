@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock, Dices, Lock, ShoppingBag, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Clock, Lock, ShoppingBag, Sparkles } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
   Alert,
@@ -12,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
-  Modal,
   Select,
   Table,
   Tabs,
@@ -29,8 +29,6 @@ import {
 import type {
   PurchasesSnapshot,
   PurchaseTeamSummary,
-  SlotDrawAssignment,
-  SlotDrawResult,
   SlotEntry,
 } from "@/lib/purchases/purchasesState";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -59,9 +57,6 @@ export function PurchasesView({
   const [slotSuccess, setSlotSuccess] = useState<string | null>(null);
   const [closeSlotsOpen, setCloseSlotsOpen] = useState(false);
   const [closingSlots, setClosingSlots] = useState(false);
-  const [drawModalOpen, setDrawModalOpen] = useState(false);
-  const [drawing, setDrawing] = useState(false);
-  const [drawResult, setDrawResult] = useState<SlotDrawResult | null>(null);
 
   // Extra time tab form & dialogs
   const [selectedTimeTeam, setSelectedTimeTeam] = useState<string>("");
@@ -257,95 +252,6 @@ export function PurchasesView({
       setSlotError(UI_TEXT.common.unexpectedError);
     } finally {
       setClosingSlots(false);
-    }
-  }
-
-  async function handleConfirmDraw() {
-    if (previewOnly) {
-      const pairCount = Math.min(unslottedTeams.length, freeSlots.length);
-      const assignments: SlotDrawAssignment[] = [];
-      for (let i = 0; i < pairCount; i++) {
-        const t = unslottedTeams[i];
-        const s = freeSlots[i];
-        assignments.push({
-          teamNumber: t.teamNumber,
-          teamName: t.teamName,
-          slotNumber: s.number,
-          startTime: s.startTime,
-        });
-      }
-      const assignMap = new Map(assignments.map((a) => [a.slotNumber, a]));
-      const teamAssignMap = new Map(assignments.map((a) => [a.teamNumber, a]));
-      setSnapshot((prev) => ({
-        ...prev,
-        slotDrawDone: true,
-        assignedSlotsCount: prev.assignedSlotsCount + assignments.length,
-        slots: prev.slots.map((s) => {
-          const a = assignMap.get(s.number);
-          return a
-            ? {
-                ...s,
-                teamNumber: a.teamNumber,
-                teamName: a.teamName,
-                origin: "draw",
-                assignedAt: new Date().toISOString(),
-              }
-            : s;
-        }),
-        teams: prev.teams.map((t) => {
-          const a = teamAssignMap.get(t.teamNumber);
-          return a
-            ? { ...t, slotNumber: a.slotNumber, slotOrigin: "draw" }
-            : t;
-        }),
-      }));
-      setDrawResult({
-        assignments,
-        unassignedTeamNumbers: unslottedTeams
-          .slice(pairCount)
-          .map((t) => t.teamNumber),
-        unusedSlotNumbers: freeSlots.slice(pairCount).map((s) => s.number),
-      });
-      setDrawModalOpen(false);
-      return;
-    }
-
-    if (!organizer.trim()) {
-      setSlotError(UI_TEXT.tech.organizerRequired);
-      setDrawModalOpen(false);
-      return;
-    }
-
-    setSlotError(null);
-    setDrawing(true);
-    try {
-      const res = await apiFetch("/api/tech/purchases/slots/draw", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizer }),
-      });
-      const data = (await res.json()) as {
-        draw?: SlotDrawResult;
-        snapshot?: PurchasesSnapshot;
-        error?: string;
-      };
-      if (!res.ok) {
-        setSlotError(data.error ?? UI_TEXT.common.unexpectedError);
-        await refresh();
-        setDrawModalOpen(false);
-        return;
-      }
-      if (data.snapshot) {
-        setSnapshot(data.snapshot);
-      }
-      if (data.draw) {
-        setDrawResult(data.draw);
-      }
-      setDrawModalOpen(false);
-    } catch {
-      setSlotError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setDrawing(false);
     }
   }
 
@@ -642,29 +548,6 @@ export function PurchasesView({
                   <Alert variant="success">{slotSuccess}</Alert>
                 ) : null}
 
-                {drawResult ? (
-                  <Alert variant="success">
-                    <div className="space-y-2">
-                      <p className="font-bold">
-                        Random draw completed — remaining slots assigned:
-                      </p>
-                      {drawResult.assignments.length === 0 ? (
-                        <p className="text-[var(--text-xs)]">
-                          No unslotted teams or free slots remained for the draw.
-                        </p>
-                      ) : (
-                        <ul className="space-y-1 text-[var(--text-xs)]">
-                          {drawResult.assignments.map((a) => (
-                            <li key={a.slotNumber}>
-                              {`${formatTeamLabel(a.teamNumber, a.teamName)} → Slot #${a.slotNumber} (${a.startTime})`}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </Alert>
-                ) : null}
-
                 {slotsOpen ? (
                   <Card>
                     <form onSubmit={handleBuySlot} className="space-y-4">
@@ -736,14 +619,14 @@ export function PurchasesView({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                        Close purchases & random draw
+                        Close purchases &amp; order wheel
                       </p>
                       <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
                         {slotsOpen
-                          ? "Close slot purchases when sales end, then run the one-time random draw for remaining teams."
+                          ? "Close slot purchases when sales end, then draw remaining positions on the live wheel."
                           : snapshot.slotDrawDone
-                            ? "Slot purchases are closed and the random draw has been completed."
-                            : `${unslottedTeams.length} team(s) without a slot and ${freeSlots.length} free slot(s) ready for random draw.`}
+                            ? "Slot purchases are closed and the presentation order draw is complete."
+                            : `${unslottedTeams.length} team(s) without a slot and ${freeSlots.length} free slot(s) ready for the wheel.`}
                       </p>
                     </div>
 
@@ -763,21 +646,14 @@ export function PurchasesView({
                         <span>Close slot purchases</span>
                       </Button>
 
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="md"
-                        disabled={
-                          slotsOpen ||
-                          snapshot.slotDrawDone ||
-                          drawing ||
-                          (!previewOnly && !organizer.trim())
-                        }
-                        onClick={() => setDrawModalOpen(true)}
-                      >
-                        <Dices className="h-4 w-4" aria-hidden="true" />
-                        <span>Draw remaining slots</span>
-                      </Button>
+                      {!slotsOpen ? (
+                        <Link
+                          href="/tech/evaluations/wheel"
+                          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
+                        >
+                          <span>Go to the wheel</span>
+                        </Link>
+                      ) : null}
                     </div>
                   </div>
                 </Card>
@@ -966,84 +842,9 @@ export function PurchasesView({
         loading={closingSlots}
         variant="danger"
         title="Close slot purchases?"
-        message="Closing slot purchases cannot be undone from the interface. No more slot purchases or slot purchase cancellations will be allowed, and the random draw will become available."
+        message="Closing slot purchases cannot be undone from the interface. No more slot purchases or slot purchase cancellations will be allowed, and the live order wheel will become available."
         confirmLabel="Close slot purchases"
       />
-
-      <Modal
-        open={drawModalOpen}
-        onClose={() => {
-          if (!drawing) setDrawModalOpen(false);
-        }}
-        title="Draw remaining slots"
-        description="Randomly assign remaining free slots to teams without a slot."
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={drawing}
-              onClick={() => setDrawModalOpen(false)}
-            >
-              {UI_TEXT.common.cancel}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={drawing}
-              loadingText="Drawing..."
-              onClick={() => void handleConfirmDraw()}
-            >
-              Confirm draw
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4 text-[var(--text-sm)]">
-          <Alert variant="warning">
-            This random draw cannot be redone once confirmed. No HP is deducted
-            for drawn slots.
-          </Alert>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="mb-1.5 font-bold text-[var(--color-text-primary)]">
-                {`Teams without a slot (${unslottedTeams.length})`}
-              </p>
-              {unslottedTeams.length === 0 ? (
-                <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  None
-                </p>
-              ) : (
-                <ul className="space-y-1 text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  {unslottedTeams.map((t) => (
-                    <li key={t.teamNumber}>
-                      {formatTeamLabel(t.teamNumber, t.teamName)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div>
-              <p className="mb-1.5 font-bold text-[var(--color-text-primary)]">
-                {`Free slots (${freeSlots.length})`}
-              </p>
-              {freeSlots.length === 0 ? (
-                <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  None
-                </p>
-              ) : (
-                <ul className="space-y-1 text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  {freeSlots.map((s) => (
-                    <li key={s.number}>{`Slot #${s.number} · ${s.startTime}`}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </div>
-      </Modal>
 
       <ConfirmDialog
         open={closeTimeOpen}

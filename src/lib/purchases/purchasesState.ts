@@ -51,19 +51,6 @@ export interface SlotPurchaseResult {
   movementId: number;
 }
 
-export interface SlotDrawAssignment {
-  teamNumber: number;
-  teamName: string;
-  slotNumber: number;
-  startTime: string;
-}
-
-export interface SlotDrawResult {
-  assignments: SlotDrawAssignment[];
-  unassignedTeamNumbers: number[];
-  unusedSlotNumbers: number[];
-}
-
 export interface ExtraTimePurchaseResult {
   teamNumber: number;
   previousSeconds: number;
@@ -88,7 +75,7 @@ export function cryptoShuffle<T>(items: readonly T[]): T[] {
   return result;
 }
 
-async function readSettingValue(
+export async function readSettingValue(
   tx: TxClient,
   key: string,
   forUpdate = false,
@@ -497,94 +484,6 @@ export async function closeSlotPurchasesInTx(tx: TxClient): Promise<void> {
      VALUES ('slot_purchases_status', '"closed"'::jsonb)
      ON CONFLICT (key) DO UPDATE SET value = '"closed"'::jsonb`,
   );
-}
-
-export async function drawRemainingSlotsInTx(
-  tx: TxClient,
-): Promise<SlotDrawResult> {
-  const statusVal = await readSettingValue(tx, "slot_purchases_status", true);
-  if (statusVal !== "closed") {
-    throw new MovementError(
-      "VALIDATION",
-      409,
-      "Close slot purchases before running the random draw.",
-    );
-  }
-
-  const drawClaim = await tx.query<{ key: string }>(
-    `UPDATE settings
-     SET value = 'true'::jsonb
-     WHERE key = 'slot_draw_done' AND value = 'false'::jsonb
-     RETURNING key`,
-  );
-
-  if ((drawClaim.rowCount ?? drawClaim.rows.length) === 0) {
-    throw new MovementError(
-      "DRAW_ALREADY_DONE",
-      409,
-      "The random draw has already been executed and cannot be run twice.",
-    );
-  }
-
-  const freeSlotsRes = await tx.query<{ number: number; start_time: string }>(
-    `SELECT number, to_char(start_time, 'HH24:MI') AS start_time
-     FROM slots
-     WHERE team_number IS NULL
-     ORDER BY number ASC
-     FOR UPDATE`,
-  );
-
-  const unslottedTeamsRes = await tx.query<{ number: number; name: string }>(
-    `SELECT t.number, t.name
-     FROM teams t
-     WHERE NOT EXISTS (
-       SELECT 1 FROM slots s WHERE s.team_number = t.number
-     )
-     ORDER BY t.number ASC`,
-  );
-
-  const shuffledSlots = cryptoShuffle(freeSlotsRes.rows);
-  const assignCount = Math.min(
-    unslottedTeamsRes.rows.length,
-    shuffledSlots.length,
-  );
-
-  const assignments: SlotDrawAssignment[] = [];
-  for (let i = 0; i < assignCount; i++) {
-    const team = unslottedTeamsRes.rows[i];
-    const slot = shuffledSlots[i];
-    const updated = await tx.query<{ number: number }>(
-      `UPDATE slots
-       SET team_number = $1,
-           origin = 'draw',
-           assigned_at = now()
-       WHERE number = $2 AND team_number IS NULL
-       RETURNING number`,
-      [team.number, slot.number],
-    );
-    if (!updated.rows[0]) {
-      throw new MovementError(
-        "SLOT_TAKEN",
-        409,
-        `Slot #${slot.number} could not be assigned during draw.`,
-      );
-    }
-
-    assignments.push({
-      teamNumber: team.number,
-      teamName: team.name,
-      slotNumber: slot.number,
-      startTime: formatSlotStartTime(slot.start_time),
-    });
-  }
-
-  return {
-    assignments,
-    unassignedTeamNumbers: unslottedTeamsRes.rows
-      .slice(assignCount)
-      .map((t) => t.number),
-    unusedSlotNumbers: shuffledSlots.slice(assignCount).map((s) => s.number),
-  };
 }
 
 export async function purchaseExtraTimeInTx(

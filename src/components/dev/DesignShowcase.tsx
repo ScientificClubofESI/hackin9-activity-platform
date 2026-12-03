@@ -16,6 +16,7 @@ import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
 import { EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
+import { WheelView } from "@/components/evaluations/WheelView";
 import {
   Alert,
   Badge,
@@ -1498,6 +1499,91 @@ export function DesignShowcase() {
               ]}
             />
           </div>
+        </Card>
+
+        {/* Presentation Order Wheel (previewOnly) */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Presentation Order Wheel (Stage Preview)</CardTitle>
+            <CardDescription>
+              Interactive previewOnly showcase of /tech/evaluations/wheel with alternating token palette, sound toggle, and live order list.
+            </CardDescription>
+          </CardHeader>
+
+          <WheelView
+            previewOnly
+            eventName="HackIn9"
+            initialSnapshot={{
+              baseDurationMinutes: 5,
+              slotPurchasesStatus: "closed",
+              slotDrawDone: false,
+              remainingSlotsCount: 4,
+              totalSlotsCount: 5,
+              remainingTeams: [
+                { teamNumber: 1, teamName: "Team Alpha" },
+                { teamNumber: 3, teamName: "Team Charlie" },
+                { teamNumber: 4, teamName: "Team Delta" },
+                { teamNumber: 5, teamName: "Team Echo" },
+              ],
+              slots: [
+                {
+                  position: 1,
+                  slotNumber: 1,
+                  startTime: "10:00",
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  origin: "purchase",
+                  extraSeconds: 30,
+                  grantedTimeLabel: "5 min + 30 s",
+                  assignedAt: "2026-12-03T10:00:00.000Z",
+                },
+                {
+                  position: 2,
+                  slotNumber: 2,
+                  startTime: "10:12",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: "free",
+                  extraSeconds: 0,
+                  grantedTimeLabel: "5 min",
+                  assignedAt: null,
+                },
+                {
+                  position: 3,
+                  slotNumber: 3,
+                  startTime: "10:24",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: "free",
+                  extraSeconds: 0,
+                  grantedTimeLabel: "5 min",
+                  assignedAt: null,
+                },
+                {
+                  position: 4,
+                  slotNumber: 4,
+                  startTime: "10:36",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: "free",
+                  extraSeconds: 0,
+                  grantedTimeLabel: "5 min",
+                  assignedAt: null,
+                },
+                {
+                  position: 5,
+                  slotNumber: 5,
+                  startTime: "10:48",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: "free",
+                  extraSeconds: 0,
+                  grantedTimeLabel: "5 min",
+                  assignedAt: null,
+                },
+              ],
+            }}
+          />
         </Card>
 
         {/* Tabs, Modal, ConfirmDialog, Spinner, EmptyState */}

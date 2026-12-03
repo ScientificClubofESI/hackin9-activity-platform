@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
+  Disc3,
   Lock,
   Play,
   Radio,
   RotateCcw,
+  SkipForward,
   Unlock,
 } from "lucide-react";
 import {
@@ -24,6 +27,7 @@ import {
 } from "@/components/ui";
 import type { PresentationRow } from "@/lib/evaluations/presentationsState";
 import type { PresentationActionType } from "@/lib/evaluations/service";
+import type { WheelOrderRow, WheelSnapshot } from "@/lib/wheel/wheelState";
 import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
@@ -42,15 +46,18 @@ interface PendingAction {
 
 export interface PresentationControlViewProps {
   initialPresentations: PresentationRow[];
+  initialWheel: WheelSnapshot;
   baseDurationMinutes: number;
 }
 
 export function PresentationControlView({
   initialPresentations,
+  initialWheel,
   baseDurationMinutes,
 }: PresentationControlViewProps) {
   const [presentations, setPresentations] =
     useState<PresentationRow[]>(initialPresentations);
+  const [wheel, setWheel] = useState<WheelSnapshot>(initialWheel);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +69,13 @@ export function PresentationControlView({
       if (!res.ok) return;
       const data = (await res.json()) as {
         presentations?: PresentationRow[];
+        wheel?: WheelSnapshot;
       };
       if (data.presentations) {
         setPresentations(data.presentations);
+      }
+      if (data.wheel) {
+        setWheel(data.wheel);
       }
     } catch {
       // Transient background refresh failure is non-fatal
@@ -81,6 +92,12 @@ export function PresentationControlView({
       .on("broadcast", { event: "evaluation_received" }, () => {
         void refresh();
       })
+      .on("broadcast", { event: "ranking_updated" }, () => {
+        void refresh();
+      })
+      .on("broadcast", { event: "activity_state_updated" }, () => {
+        void refresh();
+      })
       .subscribe();
 
     return () => {
@@ -89,6 +106,11 @@ export function PresentationControlView({
   }, [refresh]);
 
   const currentTeam = presentations.find((p) => p.status === "current") ?? null;
+  const nextUpcomingTeam =
+    presentations.find((p) => p.status === "upcoming") ?? null;
+  const drawComplete =
+    wheel.slotDrawDone ||
+    (wheel.totalSlotsCount > 0 && wheel.remainingSlotsCount === 0);
 
   async function confirmPendingAction() {
     if (!pending) return;
@@ -99,16 +121,22 @@ export function PresentationControlView({
 
     try {
       markLocalMutation("presentations");
+      const bodyPayload =
+        pending.action === "next_team"
+          ? { action: "next_team" }
+          : {
+              action: pending.action,
+              teamNumber: pending.team.teamNumber,
+            };
+
       const res = await apiFetch("/api/tech/presentations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: pending.action,
-          teamNumber: pending.team.teamNumber,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json()) as {
         presentations?: PresentationRow[];
+        wheel?: WheelSnapshot;
         error?: string;
       };
       if (!res.ok) {
@@ -119,6 +147,9 @@ export function PresentationControlView({
       }
       if (data.presentations) {
         setPresentations(data.presentations);
+      }
+      if (data.wheel) {
+        setWheel(data.wheel);
       }
       setSuccess(
         `Updated ${formatTeamLabel(pending.team.teamNumber, pending.team.teamName)}.`,
@@ -131,6 +162,62 @@ export function PresentationControlView({
       setSubmitting(false);
     }
   }
+
+  const orderColumns: TableColumn<WheelOrderRow>[] = [
+    {
+      key: "position",
+      header: "Position",
+      cell: (row) => (
+        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
+          {`#${row.position}`}
+        </span>
+      ),
+    },
+    {
+      key: "startTime",
+      header: "Start time",
+      cell: (row) => (
+        <span className="tabular-nums text-[var(--color-text-primary)]">
+          {row.startTime}
+        </span>
+      ),
+    },
+    {
+      key: "team",
+      header: "Team",
+      cell: (row) =>
+        row.teamNumber !== null && row.teamName ? (
+          <span className="font-bold text-[var(--color-text-primary)]">
+            {formatTeamLabel(row.teamNumber, row.teamName)}
+          </span>
+        ) : (
+          <span className="text-[var(--color-text-muted)]">To be drawn</span>
+        ),
+    },
+    {
+      key: "origin",
+      header: "Origin",
+      cell: (row) => {
+        if (row.origin === "purchase") {
+          return <Badge variant="blue">Purchased</Badge>;
+        }
+        if (row.origin === "draw") {
+          return <Badge variant="cyan">Drawn</Badge>;
+        }
+        return <Badge variant="muted">To be drawn</Badge>;
+      },
+    },
+    {
+      key: "granted",
+      header: "Time granted",
+      align: "right",
+      cell: (row) => (
+        <span className="tabular-nums text-[var(--color-text-muted)]">
+          {row.grantedTimeLabel}
+        </span>
+      ),
+    },
+  ];
 
   const columns: TableColumn<PresentationRow>[] = [
     {
@@ -327,6 +414,49 @@ export function PresentationControlView({
       <EvaluationsNav />
 
       <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>Presentation order</CardTitle>
+                {drawComplete ? (
+                  <Badge variant="open">Draw complete</Badge>
+                ) : (
+                  <Badge variant="muted" className="tabular-nums">
+                    {`${wheel.remainingSlotsCount} slot(s) remaining`}
+                  </Badge>
+                )}
+              </div>
+              <CardDescription>
+                {`Purchased positions are fixed; remaining positions are assigned live via the wheel.`}
+              </CardDescription>
+            </div>
+
+            {!drawComplete ? (
+              <Link
+                href="/tech/evaluations/wheel"
+                className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
+              >
+                <Disc3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Open the wheel</span>
+              </Link>
+            ) : null}
+          </div>
+        </CardHeader>
+
+        {wheel.slots.length === 0 ? (
+          <EmptyState title="No presentation slots configured" />
+        ) : (
+          <Table<WheelOrderRow>
+            rows={wheel.slots}
+            getRowKey={(row) => row.slotNumber}
+            columns={orderColumns}
+            caption="Presentation order by slot start time"
+          />
+        )}
+      </Card>
+
+      <Card>
         <CardHeader className="mb-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
@@ -347,6 +477,37 @@ export function PresentationControlView({
                 {`Base duration: ${baseDurationMinutes} min · Ordered by slot start time (teams without a slot appear last).`}
               </CardDescription>
             </div>
+
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={
+                Boolean(currentTeam) || !nextUpcomingTeam || submitting
+              }
+              onClick={() => {
+                if (!nextUpcomingTeam) return;
+                const label = formatTeamLabel(
+                  nextUpcomingTeam.teamNumber,
+                  nextUpcomingTeam.teamName,
+                );
+                setPending({
+                  action: "next_team",
+                  team: nextUpcomingTeam,
+                  title: "Set next team as current?",
+                  message: `Advance to ${label}${
+                    nextUpcomingTeam.slotStartTime
+                      ? ` (${nextUpcomingTeam.slotStartTime})`
+                      : ""
+                  }? The evaluation window stays closed until you open it.`,
+                  confirmLabel: "Next team",
+                  variant: "primary",
+                });
+              }}
+            >
+              <SkipForward className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Next team</span>
+            </Button>
           </div>
         </CardHeader>
       </Card>

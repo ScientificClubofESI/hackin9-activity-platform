@@ -7,7 +7,6 @@ import {
   closeSlotPurchasesInTx,
   closeTimePurchasesInTx,
   cryptoShuffle,
-  drawRemainingSlotsInTx,
   purchaseExtraTimeInTx,
   purchaseSlotInTx,
 } from "../purchasesState";
@@ -334,7 +333,7 @@ describe("purchases state & cancellation rules", () => {
     ).rejects.toMatchObject({ code: "PURCHASES_CLOSED", status: 409 });
   });
 
-  it("assigns every free slot to a distinct unslotted team via crypto shuffle and blocks double draw", async () => {
+  it("cryptoShuffle preserves elements and blocks purchase once slot purchases are closed", async () => {
     const { tx } = createFakePurchaseTx();
     await purchaseSlotInTx(tx, {
       teamNumber: 1,
@@ -343,28 +342,15 @@ describe("purchases state & cancellation rules", () => {
       organizerName: "Hamza",
     });
 
-    // Draw requires closing purchases first
-    await expect(drawRemainingSlotsInTx(tx)).rejects.toMatchObject({
-      status: 409,
-    });
-
     await closeSlotPurchasesInTx(tx);
-    const draw = await drawRemainingSlotsInTx(tx);
-
-    expect(draw.assignments).toHaveLength(3);
-    expect(draw.unassignedTeamNumbers).toEqual([]);
-    expect(draw.unusedSlotNumbers).toEqual([]);
-
-    const assignedTeams = new Set(draw.assignments.map((a) => a.teamNumber));
-    const assignedSlots = new Set(draw.assignments.map((a) => a.slotNumber));
-    expect(assignedTeams).toEqual(new Set([2, 3, 4]));
-    expect(assignedSlots).toEqual(new Set([1, 2, 3]));
-
-    // Second run must be refused
-    await expect(drawRemainingSlotsInTx(tx)).rejects.toMatchObject({
-      code: "DRAW_ALREADY_DONE",
-      status: 409,
-    });
+    await expect(
+      purchaseSlotInTx(tx, {
+        teamNumber: 2,
+        slotNumber: 1,
+        slotPrice: 45,
+        organizerName: "Hamza",
+      }),
+    ).rejects.toMatchObject({ code: "PURCHASES_CLOSED", status: 409 });
 
     const shuffled = cryptoShuffle([1, 2, 3, 4, 5]);
     expect(shuffled.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);

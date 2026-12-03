@@ -47,9 +47,10 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 - **Accessibility:** Never hide scrollbars (`scrollbar-width: none`, `display: none` on `::-webkit-scrollbar`, or hidden overflow used to mask scrollable content). Keep scrollbars visible and keyboard-usable.
 - **No Ad-Hoc Scrollbar CSS:** Never write `scrollbar-*` or `::-webkit-scrollbar*` rules or hex colors outside `src/styles/theme.css`.
 
-## 8. Forbidden
+## 8. Forbidden (with Explicit Order Wheel Stage Exception)
 - Gradients on buttons, cards, or backgrounds.
 - Glow effects, heavy shadows, or glassmorphism (`backdrop-blur`).
+- **Scope-Limited Stage Exception (`/tech/evaluations/wheel` only):** The live presentation order wheel screen (`src/components/evaluations/WheelView.tsx`) is a projected stage showpiece and has a narrow documented exception to use theme-token radial spotlight/vignette classes (`.wheel-stage-spotlight`, `.wheel-reveal-backdrop`), a subtle token glow behind the wheel (`.wheel-stage-glow`), smooth `requestAnimationFrame` wheel spin + pointer flick animation, and a temporary brand-token canvas confetti burst (all disabled cleanly under `prefers-reduced-motion`). No other route or component may use gradients, glow, or superfluous motion.
 - Decorative illustrations or emojis used as UI icons (use `lucide-react` only).
 - Hardcoded hex colors, ad-hoc fonts, or one-off styled elements outside `src/components/ui`.
 - Hiding scrollbars or writing scrollbar CSS outside `src/styles/theme.css`.

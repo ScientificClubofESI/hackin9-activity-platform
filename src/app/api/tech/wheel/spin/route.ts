@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
-import { drawRemainingSlots } from "@/lib/purchases/service";
+import { spinWheel } from "@/lib/wheel/service";
 
 const bodySchema = z.object({
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await drawRemainingSlots(parsed.data.organizer);
+    const result = await spinWheel(parsed.data.organizer);
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof MovementError) {

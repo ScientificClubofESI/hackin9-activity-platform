@@ -29,16 +29,22 @@ export async function GET() {
   }
 }
 
-const actionSchema = z.object({
-  action: z.enum([
-    "set_current",
-    "open_window",
-    "close_window",
-    "finish",
-    "reopen",
-  ]),
-  teamNumber: z.number().int().positive(),
-});
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("next_team"),
+    teamNumber: z.number().int().positive().optional(),
+  }),
+  z.object({
+    action: z.enum([
+      "set_current",
+      "open_window",
+      "close_window",
+      "finish",
+      "reopen",
+    ]),
+    teamNumber: z.number().int().positive(),
+  }),
+]);
 
 export async function POST(request: Request) {
   const auth = await requireTechSession();

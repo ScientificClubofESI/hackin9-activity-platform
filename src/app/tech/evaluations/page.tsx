@@ -9,12 +9,13 @@ export const metadata: Metadata = {
 };
 
 export default async function TechEvaluationsControlPage() {
-  const { baseDurationMinutes, presentations } =
+  const { baseDurationMinutes, presentations, wheel } =
     await getPresentationsOverview();
 
   return (
     <PresentationControlView
       initialPresentations={presentations}
+      initialWheel={wheel}
       baseDurationMinutes={baseDurationMinutes}
     />
   );

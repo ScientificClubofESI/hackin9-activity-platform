@@ -9,14 +9,12 @@ import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   closeSlotPurchasesInTx,
   closeTimePurchasesInTx,
-  drawRemainingSlotsInTx,
   loadPurchasesSnapshotFast,
   loadPurchasesSnapshotInTx,
   purchaseExtraTimeInTx,
   purchaseSlotInTx,
   type ExtraTimePurchaseResult,
   type PurchasesSnapshot,
-  type SlotDrawResult,
   type SlotPurchaseResult,
 } from "./purchasesState";
 
@@ -116,36 +114,6 @@ export async function closeSlotPurchases(
       kind: "slot_purchases_closed",
     });
     return { snapshot };
-  } catch (err) {
-    throw mapPgError(err);
-  }
-}
-
-export async function drawRemainingSlots(
-  organizer: string,
-): Promise<{ draw: SlotDrawResult; snapshot: PurchasesSnapshot }> {
-  const parsed = organizerOnlySchema.safeParse({ organizer });
-  if (!parsed.success) {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      parsed.error.issues.map((i) => i.message).join("; "),
-    );
-  }
-
-  const slotPrice = getConfiguredSlotPrice();
-  try {
-    await verifyOrganizerCached(parsed.data.organizer);
-    const result = await withPgTransaction(async (client) => {
-      const draw = await drawRemainingSlotsInTx(client);
-      const snapshot = await loadPurchasesSnapshotInTx(client, slotPrice);
-      return { draw, snapshot };
-    });
-
-    void broadcastRealtimeEvent("ranking_updated", {
-      kind: "slot_draw",
-    });
-    return result;
   } catch (err) {
     throw mapPgError(err);
   }

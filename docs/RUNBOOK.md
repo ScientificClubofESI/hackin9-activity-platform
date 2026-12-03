@@ -64,6 +64,7 @@ DELETE FROM evaluations;
 DELETE FROM checkin_validations;
 DELETE FROM activity_team_state;
 DELETE FROM point_movements;
+DELETE FROM settings WHERE key = 'slot_draw_log';
 
 UPDATE activities
   SET status = 'open',
@@ -96,6 +97,33 @@ INSERT INTO settings (key, value) VALUES
   ('time_purchases_status', '"open"'::jsonb),
   ('slot_draw_done',        'false'::jsonb)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+
+COMMIT;
+```
+
+### Order Flow & Resetting Only a Wrong Wheel Draw
+
+1. Teams may buy fixed positions on `/tech/purchases` (`origin = 'purchase'`).
+2. Before presenting, click **Close slot purchases** on `/tech/purchases` (or from `/tech/evaluations/wheel`).
+3. Open `/tech/evaluations/wheel` (**Go to the wheel** or **Open the wheel**) and spin once per remaining team (`origin = 'draw'`, logged to `settings` key `slot_draw_log`, `slot_draw_done = true` after the final spin).
+4. Back on `/tech/evaluations`, use **Next team** (or manual **Set as current**) to step through the drawn order.
+
+If you need to undo wrong wheel-drawn slots while keeping `'purchase'` slots intact, run in the **Supabase SQL Editor**:
+
+```sql
+BEGIN;
+
+UPDATE slots
+  SET team_number = NULL,
+      origin = NULL,
+      assigned_at = NULL
+  WHERE origin = 'draw';
+
+DELETE FROM settings WHERE key = 'slot_draw_log';
+
+INSERT INTO settings (key, value)
+  VALUES ('slot_draw_done', 'false'::jsonb)
+  ON CONFLICT (key) DO UPDATE SET value = 'false'::jsonb;
 
 COMMIT;
 ```
@@ -155,9 +183,9 @@ npm run loadtest:cleanup
 
 1. **Auth & Lockout (5 min):** Verify `/`, `/evaluate`, and `GET /api/health` load without auth; confirm `/team` and `/tech/ranking` redirect to `/`. Trigger failed login attempts on a test team, confirm `429` lockout, then unlock via `/tech/teams/<number>` **Reset login attempts**.
 2. **Check-in & Activities (8 min):** Sign in as Technical Team, select an organizer, validate members on **On-Time Check-in**, finish it; score **Find the Word** and a **Ranking** activity (`shark_tank_pitch` / `random_object_game`). Verify ranking updates on `/tech/ranking` and team dashboard `/team`.
-3. **Purchases & Transfers (6 min):** Purchase a slot and extra time tier on `/tech/purchases`, verify negative point guard rejects unaffordable purchases; test a point transfer on `/tech/transfers` and verify atomic ledger creation.
+3. **Purchases, Order Wheel & Transfers (6 min):** Purchase a slot and extra time tier on `/tech/purchases`, close slot purchases, open `/tech/evaluations/wheel` (**Go to the wheel**) and spin the wheel for each remaining team (verify `?screen=1` layout, sound toggle, reveal banner, and live order list updates). Verify negative point guard rejects unaffordable purchases; test a point transfer on `/tech/transfers` and confirm atomic ledger creation.
 4. **Corrections & Manual Adjustments (4 min):** On `/tech/corrections`, issue a manual adjustment, correct an entry, and cancel a test entry; confirm non-cancelled totals remain consistent.
-5. **Anonymous Evaluation & Juror Mode (5 min):** On `/tech/evaluations`, set a team `current` and open the window. Submit an evaluation from `/evaluate` (including Arabic/French text). Watch `/tech/evaluations/live` update, toggle `hidden`, then finish presentation and verify `/tech/evaluations/present` shuffles visible justifications cleanly.
+5. **Anonymous Evaluation, Next Team & Juror Mode (5 min):** On `/tech/evaluations`, verify the **Presentation order** table shows Purchased/Drawn slots and click **Next team** to advance cleanly; open the evaluation window and submit feedback from `/evaluate` (including Arabic/French text). Watch `/tech/evaluations/live` update, toggle `hidden`, finish presentation, and verify `/tech/evaluations/present` shuffles visible justifications cleanly.
 6. **Reset & Backup (2 min):** Run `npm run export:backup`, inspect CSV output, then run the Section 3 SQL reset before welcoming participants.
 
 ---

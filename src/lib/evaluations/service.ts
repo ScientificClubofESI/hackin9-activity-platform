@@ -11,8 +11,13 @@ import {
   openEvaluationWindowInTx,
   reopenPresentationInTx,
   setCurrentPresentationInTx,
+  setNextPresentationInTx,
   type PresentationRow,
 } from "./presentationsState";
+import {
+  loadWheelSnapshotInTx,
+  type WheelSnapshot,
+} from "@/lib/wheel/wheelState";
 import {
   computeTeamEvaluationStats,
   type EvaluationClientConfig,
@@ -22,6 +27,7 @@ import type { ExportableEvaluationRow } from "./exportFormatters";
 
 export type PresentationActionType =
   | "set_current"
+  | "next_team"
   | "open_window"
   | "close_window"
   | "finish"
@@ -40,13 +46,18 @@ export function getEvaluationClientConfig(): EvaluationClientConfig {
 export async function getPresentationsOverview(): Promise<{
   baseDurationMinutes: number;
   presentations: PresentationRow[];
+  wheel: WheelSnapshot;
 }> {
   const baseMinutes = getConfig().offers.presentation_slot.base_duration_minutes;
   try {
-    const presentations = await withPgTransaction((client) =>
-      loadPresentationsOverviewInTx(client, baseMinutes),
-    );
-    return { baseDurationMinutes: baseMinutes, presentations };
+    const { presentations, wheel } = await withPgTransaction(async (client) => {
+      const [presList, wheelSnap] = await Promise.all([
+        loadPresentationsOverviewInTx(client, baseMinutes),
+        loadWheelSnapshotInTx(client, baseMinutes),
+      ]);
+      return { presentations: presList, wheel: wheelSnap };
+    });
+    return { baseDurationMinutes: baseMinutes, presentations, wheel };
   } catch (err) {
     throw mapPgError(err);
   }
@@ -54,34 +65,49 @@ export async function getPresentationsOverview(): Promise<{
 
 export async function executePresentationAction(
   action: PresentationActionType,
-  teamNumber: number,
-): Promise<{ presentations: PresentationRow[] }> {
+  teamNumber?: number,
+): Promise<{ presentations: PresentationRow[]; wheel: WheelSnapshot }> {
   const baseMinutes = getConfig().offers.presentation_slot.base_duration_minutes;
   try {
-    const presentations = await withPgTransaction(async (client) => {
-      switch (action) {
-        case "set_current":
-          await setCurrentPresentationInTx(client, teamNumber);
-          break;
-        case "open_window":
-          await openEvaluationWindowInTx(client, teamNumber);
-          break;
-        case "close_window":
-          await closeEvaluationWindowInTx(client, teamNumber);
-          break;
-        case "finish":
-          await finishPresentationInTx(client, teamNumber);
-          break;
-        case "reopen":
-          await reopenPresentationInTx(client, teamNumber);
-          break;
+    const result = await withPgTransaction(async (client) => {
+      if (action === "next_team") {
+        await setNextPresentationInTx(client, baseMinutes);
+      } else {
+        if (teamNumber === undefined) {
+          throw new MovementError(
+            "VALIDATION",
+            400,
+            "teamNumber is required for this presentation action.",
+          );
+        }
+        switch (action) {
+          case "set_current":
+            await setCurrentPresentationInTx(client, teamNumber);
+            break;
+          case "open_window":
+            await openEvaluationWindowInTx(client, teamNumber);
+            break;
+          case "close_window":
+            await closeEvaluationWindowInTx(client, teamNumber);
+            break;
+          case "finish":
+            await finishPresentationInTx(client, teamNumber);
+            break;
+          case "reopen":
+            await reopenPresentationInTx(client, teamNumber);
+            break;
+        }
       }
-      return loadPresentationsOverviewInTx(client, baseMinutes);
+      const [presentations, wheel] = await Promise.all([
+        loadPresentationsOverviewInTx(client, baseMinutes),
+        loadWheelSnapshotInTx(client, baseMinutes),
+      ]);
+      return { presentations, wheel };
     });
 
     // Broadcast event name with zero payload data.
     await broadcastRealtimeEvent("evaluation_window_updated");
-    return { presentations };
+    return result;
   } catch (err) {
     throw mapPgError(err);
   }

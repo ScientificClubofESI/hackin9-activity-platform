@@ -158,6 +158,43 @@ export async function setCurrentPresentationInTx(
   );
 }
 
+/**
+ * Selects the next 'upcoming' team according to slot presentation order and
+ * marks it as 'current'. Refuses if any team is already presenting.
+ */
+export async function setNextPresentationInTx(
+  tx: TxClient,
+  baseMinutes: number,
+): Promise<number> {
+  const activeRes = await tx.query<{ team_number: number }>(
+    `SELECT team_number
+     FROM presentations
+     WHERE status = 'current'
+     LIMIT 1
+     FOR UPDATE`,
+  );
+  if (activeRes.rows[0]) {
+    throw new MovementError(
+      "VALIDATION",
+      409,
+      `Team ${activeRes.rows[0].team_number} is currently presenting. Finish it before advancing to the next team.`,
+    );
+  }
+
+  const ordered = await loadPresentationsOverviewInTx(tx, baseMinutes);
+  const nextUpcoming = ordered.find((row) => row.status === "upcoming");
+  if (!nextUpcoming) {
+    throw new MovementError(
+      "NOT_FOUND",
+      404,
+      "No upcoming teams remain in the presentation order.",
+    );
+  }
+
+  await setCurrentPresentationInTx(tx, nextUpcoming.teamNumber);
+  return nextUpcoming.teamNumber;
+}
+
 export async function openEvaluationWindowInTx(
   tx: TxClient,
   teamNumber: number,

@@ -494,15 +494,6 @@ describe("table-driven route access control audit", () => {
         ),
     },
     {
-      routePath: "POST /api/tech/purchases/slots/draw",
-      apiFile: "src/app/api/tech/purchases/slots/draw/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (await import("@/app/api/tech/purchases/slots/draw/route")).POST(
-          jsonReq("/api/tech/purchases/slots/draw", {}),
-        ),
-    },
-    {
       routePath: "POST /api/tech/purchases/time",
       apiFile: "src/app/api/tech/purchases/time/route.ts",
       tier: "tech",
@@ -572,6 +563,22 @@ describe("table-driven route access control audit", () => {
       invoke: async () =>
         (await import("@/app/api/tech/transfers/cancel/route")).POST(
           jsonReq("/api/tech/transfers/cancel", {}),
+        ),
+    },
+    {
+      routePath: "GET /api/tech/wheel",
+      apiFile: "src/app/api/tech/wheel/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/wheel/route")).GET(),
+    },
+    {
+      routePath: "POST /api/tech/wheel/spin",
+      apiFile: "src/app/api/tech/wheel/spin/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/wheel/spin/route")).POST(
+          jsonReq("/api/tech/wheel/spin", {}),
         ),
     },
   ];

@@ -183,6 +183,50 @@
 }
 
 @layer utilities {
+  /* Stage-only spotlight and ambient glow allowed exclusively on /tech/evaluations/wheel */
+  .wheel-stage-spotlight {
+    background: radial-gradient(
+      circle at 50% 45%,
+      var(--color-blue-tint) 0%,
+      var(--color-cyan-tint) 24%,
+      var(--color-background) 70%
+    );
+  }
+
+  .wheel-stage-glow {
+    box-shadow:
+      0 0 48px var(--color-cyan-tint),
+      0 0 96px var(--color-blue-tint);
+  }
+
+  .wheel-reveal-backdrop {
+    background: radial-gradient(
+      circle at 50% 50%,
+      var(--color-blue-tint) 0%,
+      var(--color-backdrop) 72%
+    );
+  }
+
+  @keyframes wheelSlotPulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.02);
+    }
+  }
+
+  .wheel-slot-highlight {
+    animation: wheelSlotPulse 900ms ease-in-out 2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wheel-slot-highlight {
+      animation: none;
+    }
+  }
+
   /* Override Tailwind's built-in .scrollbar-thin so WebKit/Chromium keeps ::-webkit-scrollbar
      and touch devices keep native overlay scrollbars. */
   .scrollbar-default,
