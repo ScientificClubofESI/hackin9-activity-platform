@@ -7,24 +7,30 @@ export interface PublicShellProps {
 }
 
 /**
- * Minimal unauthenticated shell: top bar displays the unmodified brand logo
- * aligned with the main content column (optional evaluationButton for non-access public screens).
+ * Unauthenticated shell: centers the unmodified BrandLogo directly on the page's
+ * vertical axis using the same max-width and horizontal padding as main content.
  */
 export function PublicShell({ evaluationButton, children }: PublicShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 py-3">
-          <div className="inline-flex min-h-11 items-center">
+        <div
+          className={`mx-auto flex w-full max-w-lg items-center px-[var(--space-4)] py-[var(--space-4)] ${
+            evaluationButton
+              ? "justify-between gap-[var(--space-3)]"
+              : "justify-center"
+          }`}
+        >
+          <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
             <BrandLogo variant="textual" height={28} />
           </div>
           {evaluationButton ? (
-            <div className="flex items-center">{evaluationButton}</div>
+            <div className="flex shrink-0 items-center">{evaluationButton}</div>
           ) : null}
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-8">
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-[var(--space-4)] py-[var(--space-6)]">
         {children}
       </main>
     </div>

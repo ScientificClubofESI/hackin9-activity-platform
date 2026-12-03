@@ -14,6 +14,7 @@ import {
   Select,
   startNavigationProgress,
 } from "@/components/ui";
+import { AccessWelcome } from "./AccessWelcome";
 import { apiFetch } from "@/lib/api/client";
 import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
@@ -117,17 +118,10 @@ export function AccessForm({
 
   return (
     <PublicShell>
-      <div className="space-y-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-[var(--text-2xl)] font-bold leading-tight text-[var(--color-text-primary)]">
-            {UI_TEXT.access.welcomeHeading}
-          </h1>
-          <p className="text-[var(--text-sm)] leading-relaxed text-[var(--color-text-muted)]">
-            {UI_TEXT.access.welcomeBody(eventName)}
-          </p>
-        </div>
+      <div className="space-y-[var(--space-6)]">
+        <AccessWelcome eventName={eventName} />
 
-        <Card>
+        <Card className="mx-auto w-full max-w-md">
           <CardHeader>
             <CardTitle>{UI_TEXT.access.title}</CardTitle>
             <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>

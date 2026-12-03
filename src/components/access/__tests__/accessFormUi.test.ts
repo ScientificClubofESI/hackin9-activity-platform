@@ -91,7 +91,7 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
     mockRouterRefresh.mockReset();
   });
 
-  it("renders only the BrandLogo inside the access page header (no HackPoints text, no event badge, no Evaluation link)", () => {
+  it("renders centered BrandLogo only inside the access page header with zero offset or side slots", () => {
     const html = renderToStaticMarkup(
       React.createElement(AccessForm, {
         eventName: "HackIn9",
@@ -108,15 +108,25 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
     expect(headerMatch).not.toBeNull();
     const headerHtml = headerMatch?.[1] ?? "";
 
+    expect(headerHtml).toContain("mx-auto");
+    expect(headerHtml).toContain("max-w-lg");
+    expect(headerHtml).toContain("px-[var(--space-4)]");
+    expect(headerHtml).toContain("justify-center");
+    expect(headerHtml).not.toContain("justify-between");
     expect(headerHtml).toContain("<img");
     expect(headerHtml).toContain("TextualLogo.svg");
     expect(headerHtml).not.toContain(`>${PRODUCT_NAME}<`);
     expect(headerHtml).not.toContain("HackIn9");
     expect(headerHtml).not.toContain("/evaluate");
     expect(headerHtml).not.toContain("Evaluation");
+
+    const mainMatch = html.match(/<main[^>]*>/);
+    expect(mainMatch?.[0]).toContain("mx-auto");
+    expect(mainMatch?.[0]).toContain("max-w-lg");
+    expect(mainMatch?.[0]).toContain("px-[var(--space-4)]");
   });
 
-  it("renders concrete welcome copy above the card using PRODUCT_NAME and dynamic config eventName", () => {
+  it("renders motivating welcome block with eyebrow, Highlight keywords, concrete sub-headline, chips, and Sign in CTA", () => {
     const htmlCustomEvent = renderToStaticMarkup(
       React.createElement(AccessForm, {
         eventName: "SpringHack26",
@@ -127,13 +137,21 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
     );
 
     const decoded = htmlCustomEvent.replace(/&#x27;/g, "'");
-    expect(decoded).toContain(`Welcome to ${PRODUCT_NAME}`);
-    expect(decoded).toContain(UI_TEXT.access.welcomeBody("SpringHack26"));
+    expect(decoded).toContain(`SpringHack26 · ${PRODUCT_NAME}`);
+    expect(decoded).toContain('<span class="text-highlight">EARN</span>');
+    expect(decoded).toContain('<span class="text-highlight">CLIMB</span>');
+    expect(decoded).toContain(UI_TEXT.access.welcomeBody);
+    for (const kw of UI_TEXT.access.welcomeKeywords) {
+      expect(decoded).toContain(kw);
+    }
+    expect(decoded).toContain("Sign in");
 
-    const headingPos = htmlCustomEvent.indexOf(`Welcome to ${PRODUCT_NAME}`);
-    const formPos = htmlCustomEvent.indexOf("<form");
-    expect(headingPos).toBeGreaterThan(-1);
-    expect(formPos).toBeGreaterThan(headingPos);
+    const eyebrowPos = decoded.indexOf(`SpringHack26 · ${PRODUCT_NAME}`);
+    const headlinePos = decoded.indexOf("EARN");
+    const formPos = decoded.indexOf("<form");
+    expect(eyebrowPos).toBeGreaterThan(-1);
+    expect(headlinePos).toBeGreaterThan(eyebrowPos);
+    expect(formPos).toBeGreaterThan(headlinePos);
   });
 
   it("sorts teams by team number first, places capitalized Technical Team last, and excludes placeholder from selectable options", () => {
