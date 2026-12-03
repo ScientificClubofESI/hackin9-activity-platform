@@ -42,6 +42,7 @@ import {
   type RuleType,
 } from "@/lib/rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 import { ActivityHeader } from "./ActivityHeader";
 import {
   ConfirmationScreen,
@@ -207,7 +208,7 @@ export function PodiumRanking({
     if (previewOnly) return;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
-      .channel("hackin-live")
+      .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "activity_state_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === activity.id) {

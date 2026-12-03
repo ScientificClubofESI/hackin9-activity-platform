@@ -16,6 +16,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 const IMPLEMENTED_ACTIVITY_IDS = new Set([
+  "on_time_checkin",
   "find_the_word",
   "shark_tank_pitch",
   "random_object_game",

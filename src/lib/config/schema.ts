@@ -5,7 +5,7 @@ const nonEmptyTrimmedString = z.string().trim().min(1, "Must be non-empty");
 const nonNegativeInt = z.number().int().min(0);
 const positiveInt = z.number().int().min(1);
 
-const memberValidationParamsSchema = z.object({
+export const memberValidationParamsSchema = z.object({
   participation_points: nonNegativeInt,
   min_validated_members: positiveInt,
   completion_bonus: z.object({

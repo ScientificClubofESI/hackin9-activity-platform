@@ -67,7 +67,14 @@ export {
 } from "./lettersWordsCounter";
 export {
   boundsMemberValidation,
+  computeCheckinStandings,
   computeMemberValidation,
+  type CheckinMemberInput,
+  type CheckinMemberState,
+  type CheckinTeamInput,
+  type CheckinTeamStanding,
+  type CheckinTeamStatus,
+  type CheckinValidationRecord,
 } from "./memberValidation";
 export {
   boundsRanking,

@@ -20,6 +20,8 @@ export interface TeamActivityTableProps<T extends TeamActivityRowBase> {
   rows: T[];
   columns: TableColumn<T>[];
   renderExpandedRow?: (row: T) => ReactNode;
+  expandedKeys?: Set<string | number>;
+  onToggleExpand?: (key: string | number) => void;
   readOnly?: boolean;
   caption?: string;
 }
@@ -28,6 +30,8 @@ export function TeamActivityTable<T extends TeamActivityRowBase>({
   rows,
   columns,
   renderExpandedRow,
+  expandedKeys,
+  onToggleExpand,
   readOnly = false,
   caption,
 }: TeamActivityTableProps<T>) {
@@ -53,6 +57,8 @@ export function TeamActivityTable<T extends TeamActivityRowBase>({
           columns={columns}
           getRowKey={(row) => row.teamNumber}
           renderExpandedRow={renderExpandedRow}
+          expandedKeys={expandedKeys}
+          onToggleExpand={onToggleExpand}
           caption={caption}
         />
       )}

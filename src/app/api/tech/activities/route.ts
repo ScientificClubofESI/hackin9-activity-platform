@@ -5,6 +5,7 @@ import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 const IMPLEMENTED_ACTIVITY_IDS = new Set([
+  "on_time_checkin",
   "find_the_word",
   "shark_tank_pitch",
   "random_object_game",

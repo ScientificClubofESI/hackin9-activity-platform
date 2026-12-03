@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Textarea } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 
 interface EvaluationStatusResponse {
   enabled: boolean;
@@ -72,7 +73,7 @@ export function EvaluationBar() {
 
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
-      .channel("hackin-live")
+      .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "evaluation_window_updated" }, () => {
         setJustSubmitted(false);
         setError(null);

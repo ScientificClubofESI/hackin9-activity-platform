@@ -17,6 +17,8 @@ export interface TableProps<T> {
   rows: T[];
   getRowKey: (row: T) => string | number;
   renderExpandedRow?: (row: T) => ReactNode;
+  expandedKeys?: Set<string | number>;
+  onToggleExpand?: (key: string | number) => void;
   expandLabel?: string;
   bigScreen?: boolean;
   caption?: string;
@@ -27,6 +29,8 @@ export function Table<T>({
   rows,
   getRowKey,
   renderExpandedRow,
+  expandedKeys: controlledExpandedKeys,
+  onToggleExpand,
   expandLabel = "Toggle row details",
   bigScreen = false,
   caption,
@@ -36,6 +40,10 @@ export function Table<T>({
   );
 
   function toggleRow(key: string | number) {
+    if (onToggleExpand) {
+      onToggleExpand(key);
+      return;
+    }
     setExpandedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -43,6 +51,8 @@ export function Table<T>({
       return next;
     });
   }
+
+  const activeExpandedKeys = controlledExpandedKeys ?? expandedKeys;
 
   const colSpan = columns.length + (renderExpandedRow ? 1 : 0);
 
@@ -72,7 +82,9 @@ export function Table<T>({
         <tbody className="divide-y divide-[var(--color-border-dark)]">
           {rows.map((row) => {
             const key = getRowKey(row);
-            const isExpanded = Boolean(renderExpandedRow && expandedKeys.has(key));
+            const isExpanded = Boolean(
+              renderExpandedRow && activeExpandedKeys.has(key),
+            );
 
             return (
               <Fragment key={key}>

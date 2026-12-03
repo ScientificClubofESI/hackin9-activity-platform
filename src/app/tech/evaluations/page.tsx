@@ -16,6 +16,7 @@ import {
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 
 interface EvaluationItem {
   id: string;
@@ -96,7 +97,7 @@ export default function TechEvaluationsPage() {
 
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
-      .channel("hackin-live")
+      .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "evaluation_received" }, () => {
         void refreshEvaluations();
       })

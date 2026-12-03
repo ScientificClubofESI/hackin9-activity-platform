@@ -3,10 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Clock } from "lucide-react";
 import {
   ActivityHeader,
+  CheckinView,
   PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
 import { Badge, Card, EmptyState } from "@/components/ui";
+import { getCheckinStandings } from "@/lib/activities/checkinService";
 import { getConfig } from "@/lib/config/loader";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
@@ -60,6 +62,16 @@ export default async function ActivityDetailPlaceholderPage({
 
   const act = activityRes.data;
   const teams = teamsRes.data ?? [];
+
+  if (act.rule_type === "member_validation") {
+    const initialSnapshot = await getCheckinStandings(act.id);
+    return (
+      <CheckinView
+        initialSnapshot={initialSnapshot}
+        currencyShort={currencyShort}
+      />
+    );
+  }
 
   if (act.rule_type === "ranking") {
     const parsedParams = rankingParamsSchema.safeParse(act.params);

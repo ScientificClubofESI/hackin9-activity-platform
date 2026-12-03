@@ -2,6 +2,7 @@ export type MovementErrorCode =
   | "NEGATIVE_TOTAL"
   | "DUPLICATE_ACTIVITY"
   | "DUPLICATE_SLOT_PURCHASE"
+  | "DUPLICATE_MEMBER_VALIDATION"
   | "ACTIVITY_FINISHED"
   | "INVALID_ORGANIZER"
   | "NOT_FOUND"
@@ -87,6 +88,16 @@ export function mapPgError(err: unknown): MovementError {
         "DUPLICATE_SLOT_PURCHASE",
         409,
         "This team already has an active slot purchase.",
+      );
+    }
+    if (
+      constraint === "uq_checkin_member_active" ||
+      message.includes("uq_checkin_member_active")
+    ) {
+      return new MovementError(
+        "DUPLICATE_MEMBER_VALIDATION",
+        409,
+        "This member has already been validated.",
       );
     }
     return new MovementError(

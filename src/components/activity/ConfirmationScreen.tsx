@@ -91,9 +91,12 @@ export function ConfirmationScreen({
                       <Badge
                         variant={
                           row.statusLabel === "Absent" ||
-                          row.statusLabel === "Upcoming"
+                          row.statusLabel === "Upcoming" ||
+                          row.statusLabel === "Not arrived"
                             ? "closed"
-                            : "open"
+                            : row.statusLabel === "Incomplete"
+                              ? "cyan"
+                              : "open"
                         }
                       >
                         {row.statusLabel ?? "—"}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Inbox, Play, Trash2 } from "lucide-react";
 import {
   ActivityHeader,
+  CheckinView,
   ConfirmationScreen,
   PodiumRanking,
   TeamActivityTable,
@@ -551,6 +552,129 @@ export function DesignShowcase() {
               { team_number: 4, status: "absent", place: null, data: {} },
             ]}
             currencyShort="HP"
+          />
+
+          <CheckinView
+            previewOnly
+            currencyShort="HP"
+            initialSnapshot={{
+              activity: {
+                id: "preview_checkin",
+                name: "On-Time Check-in — Preview",
+                rule_type: "member_validation",
+                params: {
+                  participation_points: 5,
+                  min_validated_members: 1,
+                  completion_bonus: { top_n: 3, points: 10 },
+                  absence_points: 0,
+                },
+                min_points: 0,
+                max_points: 15,
+                status: "open",
+                finished_at: null,
+              },
+              bonusAwardedCount: 1,
+              bonusLimit: 3,
+              zeroMemberTeamNumbers: [],
+              standings: [
+                {
+                  teamNumber: 1,
+                  teamName: "Team Alpha",
+                  validatedCount: 2,
+                  totalMembers: 2,
+                  hasZeroMembers: false,
+                  status: "complete",
+                  completionTime: "2026-12-03T08:12:40.000Z",
+                  completionValidationId: 2,
+                  bonusRank: 1,
+                  participationPoints: 5,
+                  bonusPoints: 10,
+                  points: 15,
+                  members: [
+                    {
+                      id: 1,
+                      name: "Ali B.",
+                      validated: true,
+                      validationId: 1,
+                      validatedAt: "2026-12-03T08:10:15.000Z",
+                      validatedBy: "Hamza",
+                    },
+                    {
+                      id: 2,
+                      name: "Sara K.",
+                      validated: true,
+                      validationId: 2,
+                      validatedAt: "2026-12-03T08:12:40.000Z",
+                      validatedBy: "Hamza",
+                    },
+                  ],
+                },
+                {
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  validatedCount: 1,
+                  totalMembers: 2,
+                  hasZeroMembers: false,
+                  status: "incomplete",
+                  completionTime: null,
+                  completionValidationId: null,
+                  bonusRank: null,
+                  participationPoints: 5,
+                  bonusPoints: 0,
+                  points: 5,
+                  members: [
+                    {
+                      id: 3,
+                      name: "Karim M.",
+                      validated: true,
+                      validationId: 3,
+                      validatedAt: "2026-12-03T08:15:02.000Z",
+                      validatedBy: "Hamza",
+                    },
+                    {
+                      id: 4,
+                      name: "Lina R.",
+                      validated: false,
+                      validationId: null,
+                      validatedAt: null,
+                      validatedBy: null,
+                    },
+                  ],
+                },
+                {
+                  teamNumber: 3,
+                  teamName: "Team Gamma",
+                  validatedCount: 0,
+                  totalMembers: 2,
+                  hasZeroMembers: false,
+                  status: "not_arrived",
+                  completionTime: null,
+                  completionValidationId: null,
+                  bonusRank: null,
+                  participationPoints: 0,
+                  bonusPoints: 0,
+                  points: 0,
+                  members: [
+                    {
+                      id: 5,
+                      name: "Yacine D.",
+                      validated: false,
+                      validationId: null,
+                      validatedAt: null,
+                      validatedBy: null,
+                    },
+                    {
+                      id: 6,
+                      name: "Nour H.",
+                      validated: false,
+                      validationId: null,
+                      validatedAt: null,
+                      validatedBy: null,
+                    },
+                  ],
+                },
+              ],
+            }}
           />
         </div>
 

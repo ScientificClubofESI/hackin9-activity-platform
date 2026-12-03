@@ -1,13 +1,11 @@
 import "server-only";
 import { getSupabaseAdminClient } from "./server";
+import {
+  REALTIME_CHANNEL,
+  type BroadcastEventName,
+} from "./realtimeChannel";
 
-export const REALTIME_CHANNEL = "hackin-live";
-
-export type BroadcastEventName =
-  | "ranking_updated"
-  | "evaluation_received"
-  | "evaluation_window_updated"
-  | "activity_state_updated";
+export { REALTIME_CHANNEL, type BroadcastEventName };
 
 /**
  * Broadcasts lightweight, non-sensitive notifications to connected clients.

@@ -1,4 +1,5 @@
 export { ActivityHeader, type ActivityHeaderProps } from "./ActivityHeader";
+export { CheckinView, type CheckinViewProps } from "./CheckinView";
 export {
   ConfirmationScreen,
   type ConfirmationEntry,
