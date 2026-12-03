@@ -1,0 +1,171 @@
+# HackPoints — HackIn9 Operations Runbook
+
+> **Scope:** HackPoints runs locally on your PC at `http://localhost:3000` (`COOKIE_SECURE=false`). While Next.js serves locally without LAN exposure, **an active internet connection is required** for all Supabase Postgres queries and Supabase Realtime Broadcast events.
+
+---
+
+## 1. Starting the App Locally
+
+### Development Mode
+```bash
+npm run dev
+```
+Open `http://localhost:3000`.
+
+### Production Mode (Recommended for Event Day)
+```bash
+npm run build
+npm run audit:bundle
+npm start
+```
+Ensure `.env.local` keeps `COOKIE_SECURE=false` for plain HTTP on `http://localhost:3000` (if `COOKIE_SECURE=true` is set on plain HTTP, browsers will drop the session cookie).
+
+---
+
+## 2. Pre-Event Checklist
+
+1. **Verify `.env.local` and `config.json`:** Both exist at the repository root and remain untracked by Git. Confirm `COOKIE_SECURE=false` for localhost.
+2. **Verify database & RLS:**
+   ```bash
+   npx tsx --env-file=.env.local scripts/check-db.ts
+   ```
+3. **Sync `config.json` to Supabase:**
+   ```bash
+   npx tsx scripts/import-config.ts --dry-run
+   npm run import:config
+   ```
+4. **Verify build & bundle security:**
+   ```bash
+   npm test
+   npm run build
+   npm run audit:bundle
+   ```
+5. **Check live server health:**
+   ```bash
+   curl http://localhost:3000/api/health
+   # Expected: {"ok":true}
+   ```
+6. **Confirm organizer attribution:** Log in as Technical Team, select your name in the top-bar **Organizer** dropdown, and verify every activity, purchase, transfer, and evaluation page loads cleanly.
+
+---
+
+## 3. Resetting Test Data Before the Real Event
+
+> **WARNING — DESTRUCTIVE OPERATION**
+> Never run the SQL below during a live event! Always take a backup first (`npm run export:backup`).
+> This resets **all runtime scores, check-ins, slots, presentations, lockouts, and evaluations** while preserving imported teams, members, organizers, access code hashes, activity configs, and extra time tiers.
+
+Run inside the **Supabase SQL Editor**:
+
+```sql
+BEGIN;
+
+DELETE FROM evaluations;
+DELETE FROM checkin_validations;
+DELETE FROM activity_team_state;
+DELETE FROM point_movements;
+
+UPDATE activities
+  SET status = 'open',
+      finished_at = NULL;
+
+UPDATE slots
+  SET team_number = NULL,
+      origin = NULL,
+      assigned_at = NULL;
+
+UPDATE presentations
+  SET status = 'upcoming',
+      window_open = false,
+      extra_seconds = 0,
+      extra_time_paid = 0,
+      opened_at = NULL,
+      closed_at = NULL;
+
+UPDATE teams
+  SET failed_attempts = 0,
+      locked_until = NULL;
+
+UPDATE technical_access
+  SET failed_attempts = 0,
+      locked_until = NULL
+  WHERE id = 1;
+
+INSERT INTO settings (key, value) VALUES
+  ('slot_purchases_status', '"open"'::jsonb),
+  ('time_purchases_status', '"open"'::jsonb),
+  ('slot_draw_done',        'false'::jsonb)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+
+COMMIT;
+```
+
+---
+
+## 4. Unlocking Locked Accounts
+
+Failed login limits (`max_failed_attempts` and `lockout_minutes`) are configured in `config.json`.
+
+- **Unlock a Team:**
+  1. Sign in as Technical Team.
+  2. Open `/tech/ranking` and click the locked team (or navigate directly to `/tech/teams/<number>`).
+  3. Click **Reset login attempts** (`POST /api/tech/teams/<number>/reset-attempts`).
+
+- **Unlock the Technical Team (`technical_access`):**
+  Run in the **Supabase SQL Editor**:
+  ```sql
+  UPDATE technical_access
+    SET failed_attempts = 0,
+        locked_until = NULL
+    WHERE id = 1;
+  ```
+
+---
+
+## 5. Backups (`export:backup`)
+
+Export a complete read-only snapshot (`team_totals`, `point_movements`, `checkin_validations`, `activity_team_state`, `slots`, `presentations`, and `evaluations`):
+
+```bash
+npm run export:backup
+```
+
+- Output is saved under `./backups/<timestamp>/` as a full JSON file plus UTF-8 BOM CSV files (Excel/Arabic compatible).
+- `./backups/` is git-ignored.
+- Exported evaluations contain only `team_number, score, justification, hidden` — **no IDs and no timestamps** to preserve strict anonymity.
+
+---
+
+## 6. Evaluation Load Test & Cleanup
+
+To test `POST /api/evaluations` throughput against your local running instance (`--confirm` is required so the script cannot run accidentally):
+
+```bash
+# 1. Start the app locally and open an evaluation window on /tech/evaluations
+# 2. Run the synthetic load test (posts [LOADTEST] rows only)
+npx tsx scripts/load-test-evaluations.ts --confirm --url=http://localhost:3000 --count=120 --duration=15
+
+# 3. Clean up ONLY rows whose justification starts with [LOADTEST]
+npm run loadtest:cleanup
+```
+
+---
+
+## 7. 30-Minute End-to-End Dry Run Script (Before Event)
+
+1. **Auth & Lockout (5 min):** Verify `/`, `/evaluate`, and `GET /api/health` load without auth; confirm `/team` and `/tech/ranking` redirect to `/`. Trigger failed login attempts on a test team, confirm `429` lockout, then unlock via `/tech/teams/<number>` **Reset login attempts**.
+2. **Check-in & Activities (8 min):** Sign in as Technical Team, select an organizer, validate members on **On-Time Check-in**, finish it; score **Find the Word** and a **Ranking** activity (`shark_tank_pitch` / `random_object_game`). Verify ranking updates on `/tech/ranking` and team dashboard `/team`.
+3. **Purchases & Transfers (6 min):** Purchase a slot and extra time tier on `/tech/purchases`, verify negative point guard rejects unaffordable purchases; test a point transfer on `/tech/transfers` and verify atomic ledger creation.
+4. **Corrections & Manual Adjustments (4 min):** On `/tech/corrections`, issue a manual adjustment, correct an entry, and cancel a test entry; confirm non-cancelled totals remain consistent.
+5. **Anonymous Evaluation & Juror Mode (5 min):** On `/tech/evaluations`, set a team `current` and open the window. Submit an evaluation from `/evaluate` (including Arabic/French text). Watch `/tech/evaluations/live` update, toggle `hidden`, then finish presentation and verify `/tech/evaluations/present` shuffles visible justifications cleanly.
+6. **Reset & Backup (2 min):** Run `npm run export:backup`, inspect CSV output, then run the Section 3 SQL reset before welcoming participants.
+
+---
+
+## 8. Before Deploying (Future Hosted / HTTPS Setup)
+
+If moving beyond `http://localhost:3000` later:
+1. Serve behind HTTPS and set `COOKIE_SECURE=true` in environment config (`next.config.ts` automatically enables `Strict-Transport-Security` and `upgrade-insecure-requests` CSP when `COOKIE_SECURE=true`, and session cookies enforce the `Secure` attribute).
+2. Rotate `SESSION_SECRET` (minimum 32 random bytes) and never commit `.env.local` or `config.json`.
+3. Ensure Postgres connection pooling and rate limits / WAF rules are active in front of `/api/auth/login` and `/api/evaluations`.
+4. Re-run `npm run build && npm run audit:bundle` and verify `GET /api/health` returns `{"ok":true}`.

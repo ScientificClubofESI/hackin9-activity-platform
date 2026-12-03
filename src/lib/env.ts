@@ -27,6 +27,11 @@ const serverEnvSchema = z.object({
     .string()
     .trim()
     .min(32, "SESSION_SECRET must be at least 32 characters"),
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -49,6 +54,7 @@ export function getServerEnv(): ServerEnv {
     SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     DATABASE_URL: process.env.DATABASE_URL,
     SESSION_SECRET: process.env.SESSION_SECRET,
+    COOKIE_SECURE: process.env.COOKIE_SECURE,
   });
 
   if (!parsed.success) {
@@ -62,4 +68,12 @@ export function getServerEnv(): ServerEnv {
 
   cachedServerEnv = parsed.data;
   return cachedServerEnv;
+}
+
+/**
+ * Cookie `secure` flag helper. Defaults to false for http://localhost:3000;
+ * set COOKIE_SECURE=true in .env.local only when serving over HTTPS.
+ */
+export function isCookieSecure(): boolean {
+  return process.env.COOKIE_SECURE === "true";
 }

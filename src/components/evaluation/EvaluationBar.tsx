@@ -16,13 +16,20 @@ type CurrentEvaluationResponse =
   | { state: "open"; team: { number: number; name: string } };
 
 function getSentStorageKey(teamNumber: number): string {
+  return `hackpoints_eval_sent_${teamNumber}`;
+}
+
+function getLegacySentStorageKey(teamNumber: number): string {
   return `hackin_eval_sent_${teamNumber}`;
 }
 
 function readSentFlag(teamNumber: number, enabled: boolean): boolean {
   if (!enabled || typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(getSentStorageKey(teamNumber)) === "1";
+    return (
+      window.localStorage.getItem(getSentStorageKey(teamNumber)) === "1" ||
+      window.localStorage.getItem(getLegacySentStorageKey(teamNumber)) === "1"
+    );
   } catch {
     return false;
   }

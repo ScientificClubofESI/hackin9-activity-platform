@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, History, Lock, Radio, Users, WifiOff } from "lucide-react";
+import { ArrowLeft, Clock, History, Lock, Radio, RotateCcw, Users, WifiOff } from "lucide-react";
 import {
   Alert,
   Badge,
+  Button,
   Card,
   CardDescription,
   CardHeader,
@@ -41,6 +42,8 @@ export function TeamDashboard({
   const [connectionState, setConnectionState] = useState<
     "live" | "reconnecting"
   >("live");
+  const [resettingAttempts, setResettingAttempts] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const currencyShort = data.labels.currency_short;
@@ -66,6 +69,33 @@ export function TeamDashboard({
       setRefreshing(false);
     }
   }, [data.team.number, previewOnly, readOnlyTechView]);
+
+  async function handleResetAttempts() {
+    if (!readOnlyTechView || previewOnly || resettingAttempts) return;
+    setResettingAttempts(true);
+    setError(null);
+    setResetSuccess(null);
+    try {
+      const res = await fetch(
+        `/api/tech/teams/${data.team.number}/reset-attempts`,
+        { method: "POST" },
+      );
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+      setData((prev) => ({
+        ...prev,
+        loginStatus: { failedAttempts: 0, lockedUntil: null },
+      }));
+      setResetSuccess("Team login attempts and lockout timer reset.");
+    } catch {
+      setError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setResettingAttempts(false);
+    }
+  }
 
   useEffect(() => {
     if (previewOnly) return;
@@ -232,6 +262,7 @@ export function TeamDashboard({
   return (
     <div className="space-y-5 pb-4">
       {error ? <Alert variant="error">{error}</Alert> : null}
+      {resetSuccess ? <Alert variant="success">{resetSuccess}</Alert> : null}
 
       <Card>
         <CardHeader>
@@ -254,17 +285,39 @@ export function TeamDashboard({
                   <span>Tech read-only</span>
                 </Badge>
               ) : null}
+              {readOnlyTechView && data.loginStatus?.lockedUntil ? (
+                <Badge variant="danger">
+                  {`Locked until ${formatAlgiersTime(data.loginStatus.lockedUntil)}`}
+                </Badge>
+              ) : readOnlyTechView &&
+                (data.loginStatus?.failedAttempts ?? 0) > 0 ? (
+                <Badge variant="warning">
+                  {`Failed logins: ${data.loginStatus?.failedAttempts}`}
+                </Badge>
+              ) : null}
               {refreshing ? <Spinner size="sm" /> : null}
             </div>
 
             {readOnlyTechView && !previewOnly ? (
-              <Link
-                href="/tech/ranking"
-                className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to ranking</span>
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={resettingAttempts}
+                  onClick={() => void handleResetAttempts()}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset login attempts</span>
+                </Button>
+                <Link
+                  href="/tech/ranking"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  <span>Back to ranking</span>
+                </Link>
+              </div>
             ) : null}
           </div>
           <CardDescription>

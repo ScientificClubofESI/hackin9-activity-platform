@@ -12,7 +12,10 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return {
-    title: eventName ? `${PRODUCT_NAME} — ${eventName}` : PRODUCT_NAME,
+    title: {
+      default: PRODUCT_NAME,
+      template: `%s · ${PRODUCT_NAME}`,
+    },
     description: eventName
       ? `${PRODUCT_NAME} activity points and live presentation evaluation for ${eventName}`
       : `${PRODUCT_NAME} activity points and live presentation evaluation`,

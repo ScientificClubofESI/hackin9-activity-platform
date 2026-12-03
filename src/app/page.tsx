@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccessForm } from "@/components/access/AccessForm";
 import { getSession } from "@/lib/auth/session";
@@ -5,6 +6,10 @@ import { getConfig } from "@/lib/config/loader";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Access",
+};
 
 export default async function AccessPage() {
   const session = await getSession();

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { getConfig } from "@/lib/config/loader";
-import { getServerEnv } from "@/lib/env";
+import { getServerEnv, isCookieSecure } from "@/lib/env";
 import { UI_TEXT } from "@/lib/i18n";
 
 export const SESSION_COOKIE_NAME = "hackin_session";
@@ -70,7 +70,7 @@ export async function setSessionCookie(payload: SessionPayload): Promise<void> {
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isCookieSecure(),
     path: "/",
     maxAge: durationHours * 60 * 60,
   });
@@ -81,7 +81,7 @@ export async function clearSessionCookie(): Promise<void> {
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isCookieSecure(),
     path: "/",
     maxAge: 0,
   });

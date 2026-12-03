@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { TeamShell } from "@/components/shells";
@@ -8,6 +9,10 @@ import { formatTeamLabel } from "@/lib/formatters";
 import { getTeamHistoryData } from "@/lib/team/historyService";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Team",
+};
 
 export default async function TeamPage() {
   const session = await getSession();

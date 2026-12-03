@@ -9,7 +9,10 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "import:config": "tsx scripts/import-config.ts"
+    "import:config": "tsx scripts/import-config.ts",
+    "export:backup": "tsx scripts/export-backup.ts",
+    "loadtest:cleanup": "tsx scripts/loadtest-cleanup.ts",
+    "audit:bundle": "tsx scripts/audit-bundle.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

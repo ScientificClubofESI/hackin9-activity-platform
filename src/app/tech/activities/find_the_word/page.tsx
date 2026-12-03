@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { getConfig } from "@/lib/config/loader";
@@ -5,6 +6,10 @@ import type { LettersWordsCounterParams } from "@/lib/rules";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Find the Word",
+};
 
 export default async function FindTheWordPage() {
   const config = getConfig();

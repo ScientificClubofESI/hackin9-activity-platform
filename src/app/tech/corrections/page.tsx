@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { CorrectionsView } from "@/components/tech/CorrectionsView";
 import { getConfig } from "@/lib/config/loader";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Corrections",
+};
 
 export default async function TechCorrectionsPage() {
   const config = getConfig();

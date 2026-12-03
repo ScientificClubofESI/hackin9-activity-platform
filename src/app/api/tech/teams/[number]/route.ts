@@ -19,6 +19,7 @@ export async function GET(
   try {
     const data = await getTeamHistoryData(teamNumber, {
       includeCancelled: true,
+      includeLoginStatus: true,
     });
     if (!data) {
       return NextResponse.json({ error: "Team not found." }, { status: 404 });

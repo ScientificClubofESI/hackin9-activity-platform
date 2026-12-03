@@ -24,11 +24,15 @@ export interface TeamDashboardPayload {
   total: number;
   activities: TeamActivitySummaryRow[];
   otherEntries: TeamOtherEntryRow[];
+  loginStatus?: {
+    failedAttempts: number;
+    lockedUntil: string | null;
+  };
 }
 
 export async function getTeamHistoryData(
   teamNumber: number,
-  options: { includeCancelled: boolean },
+  options: { includeCancelled: boolean; includeLoginStatus?: boolean },
 ): Promise<TeamDashboardPayload | null> {
   const config = getConfig();
   const admin = getSupabaseAdminClient();
@@ -37,7 +41,11 @@ export async function getTeamHistoryData(
     await Promise.all([
       admin
         .from("teams")
-        .select("number, name")
+        .select(
+          options.includeLoginStatus
+            ? "number, name, failed_attempts, locked_until"
+            : "number, name",
+        )
         .eq("number", teamNumber)
         .maybeSingle(),
       admin
@@ -109,13 +117,31 @@ export async function getTeamHistoryData(
     includeCancelled: options.includeCancelled,
   });
 
+  const teamRow = teamRes.data as unknown as {
+    number: number;
+    name: string;
+    failed_attempts?: number;
+    locked_until?: string | null;
+  };
+
   return {
     eventName: config.settings.event_name,
     labels: config.settings.labels,
-    team: teamRes.data,
+    team: {
+      number: teamRow.number,
+      name: teamRow.name,
+    },
     members: membersRes.data ?? [],
     total: totalsRes.data?.total ?? config.scoring.starting_points,
     activities: viewModel.activities,
     otherEntries: viewModel.otherEntries,
+    ...(options.includeLoginStatus
+      ? {
+          loginStatus: {
+            failedAttempts: Number(teamRow.failed_attempts ?? 0),
+            lockedUntil: teamRow.locked_until ?? null,
+          },
+        }
+      : {}),
   };
 }

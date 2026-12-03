@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { BrandLogo, Card, CardDescription, CardHeader, CardTitle } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -5,6 +6,10 @@ import { getConfig } from "@/lib/config/loader";
 import { getEvaluationClientConfig } from "@/lib/evaluations/service";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Evaluate",
+};
 
 export default function PublicEvaluatePage() {
   const config = getConfig();

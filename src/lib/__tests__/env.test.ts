@@ -47,12 +47,17 @@ describe("environment loaders", () => {
     process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/postgres";
     process.env.SESSION_SECRET = "a".repeat(32);
 
-    const { getServerEnv } = await import("@/lib/env");
+    const { getServerEnv, isCookieSecure } = await import("@/lib/env");
     const { getPublicEnv } = await import("@/lib/env.public");
 
     expect(getServerEnv().SUPABASE_SECRET_KEY).toBe("sb_secret_test");
+    expect(getServerEnv().COOKIE_SECURE).toBe(false);
+    expect(isCookieSecure()).toBe(false);
     expect(getPublicEnv().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).toBe(
       "sb_publishable_test",
     );
+
+    process.env.COOKIE_SECURE = "true";
+    expect(isCookieSecure()).toBe(true);
   });
 });

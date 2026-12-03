@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
 import {
@@ -10,6 +11,10 @@ import {
 import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
 import { RULE_TYPE_LABELS } from "@/lib/rules/format";
+
+export const metadata: Metadata = {
+  title: "Activities",
+};
 import type { RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 

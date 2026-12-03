@@ -1,9 +1,14 @@
+import type { Metadata } from "next";
 import { RankingView } from "@/components/tech/RankingView";
 import { getConfig } from "@/lib/config/loader";
 import { sortGlobalStandings } from "@/lib/ranking/utils";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Ranking",
+};
 
 export default async function TechRankingPage({
   searchParams,
