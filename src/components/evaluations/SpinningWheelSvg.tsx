@@ -145,8 +145,14 @@ export function SpinningWheelSvg({
                   cy={cy}
                   r={outerR}
                   fill={TONE_FILL.blue}
-                  stroke="var(--color-background)"
-                  strokeWidth="3"
+                  stroke={
+                    winningTeamNumber === teams[0].teamNumber
+                      ? "var(--color-brand-white)"
+                      : "var(--color-background)"
+                  }
+                  strokeWidth={
+                    winningTeamNumber === teams[0].teamNumber ? "4" : "3"
+                  }
                 />
                 <text
                   x={cx}

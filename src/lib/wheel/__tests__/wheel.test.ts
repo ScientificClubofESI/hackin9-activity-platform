@@ -325,7 +325,7 @@ describe("Presentation order wheel server state & spin transactions", () => {
     expect(initial.slotDrawDone).toBe(false);
 
     // Spin 1: mock crypto picker returns index 1 -> Team 3; assigned to lowest start_time free slot (#4 at 10:10)
-    const mockPicker = vi.fn().mockReturnValueOnce(1);
+    const mockPicker = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1);
     const spin1 = await spinWheelInTx(tx, {
       organizerName: "Hamza",
       baseMinutes: 5,
@@ -336,6 +336,7 @@ describe("Presentation order wheel server state & spin transactions", () => {
     expect(spin1.slot.slotNumber).toBe(4);
     expect(spin1.slot.startTime).toBe("10:10");
     expect(spin1.slot.origin).toBe("draw");
+    expect(spin1.lastRemaining).toBe(false);
     expect(db.slotDrawDone).toBe(false);
     expect(db.slotDrawLog).toHaveLength(1);
     expect(db.slotDrawLog[0]).toMatchObject({
@@ -343,6 +344,7 @@ describe("Presentation order wheel server state & spin transactions", () => {
       team: 3,
       organizer: "Hamza",
     });
+    expect(db.slotDrawLog[0].last_remaining).toBeUndefined();
 
     // Reload snapshot mid-draw -> reflects 2 assigned slots and remaining teams [1, 4]
     const reloaded = await loadWheelSnapshotInTx(tx, 5);
@@ -354,31 +356,124 @@ describe("Presentation order wheel server state & spin transactions", () => {
     const spin2 = await spinWheelInTx(tx, {
       organizerName: "Dalila",
       baseMinutes: 5,
-      randomIntFn: () => 1,
+      randomIntFn: mockPicker,
     });
+    expect(mockPicker).toHaveBeenCalledWith(0, 2);
     expect(spin2.team.teamNumber).toBe(4);
     expect(spin2.slot.slotNumber).toBe(2);
+    expect(spin2.lastRemaining).toBe(false);
     expect(db.slotDrawDone).toBe(false);
 
-    // Spin 3 (last spin): picks index 0 -> Team 1 assigned to slot 3 (10:30) and sets slot_draw_done = true
+    // Reveal 3 (last team left): NO random call is made -> Team 1 assigned directly to slot 3 (10:30), last_remaining: true
     const spin3 = await spinWheelInTx(tx, {
       organizerName: "Dalila",
       baseMinutes: 5,
-      randomIntFn: () => 0,
+      randomIntFn: mockPicker,
     });
+    expect(mockPicker).toHaveBeenCalledTimes(2);
     expect(spin3.team.teamNumber).toBe(1);
     expect(spin3.slot.slotNumber).toBe(3);
     expect(spin3.slot.grantedTimeLabel).toBe("5 min + 30 s");
+    expect(spin3.lastRemaining).toBe(true);
     expect(spin3.remainingTeams).toEqual([]);
     expect(spin3.remainingSlots).toEqual([]);
     expect(db.slotDrawDone).toBe(true);
     expect(db.slotDrawLog).toHaveLength(3);
+    expect(db.slotDrawLog[2]).toMatchObject({
+      slot: 3,
+      team: 1,
+      organizer: "Dalila",
+      last_remaining: true,
+    });
 
     // Further spin refused when no free slots remain
     await expect(
       spinWheelInTx(tx, {
         organizerName: "Hamza",
         baseMinutes: 5,
+      }),
+    ).rejects.toMatchObject({ code: "DRAW_ALREADY_DONE", status: 409 });
+  });
+
+  it("handles starting with 1 eligible team without random draw and guards concurrent double call / open purchases / zero teams", async () => {
+    const mockPicker = vi.fn(() => {
+      throw new Error("Random picker must never be called when 1 team remains");
+    });
+
+    const singleStartDb = createFakeWheelTx({
+      teams: [
+        { number: 1, name: "Team Alpha" },
+        { number: 2, name: "Team Beta" },
+      ],
+      slots: [
+        {
+          number: 1,
+          start_time: "10:00:00",
+          team_number: 2,
+          origin: "purchase",
+          assigned_at: "2026-12-03T09:00:00Z",
+        },
+        {
+          number: 2,
+          start_time: "10:15:00",
+          team_number: null,
+          origin: null,
+          assigned_at: null,
+        },
+      ],
+    });
+
+    // Refuses last-team reveal when purchases are still open
+    singleStartDb.db.slotPurchasesStatus = "open";
+    await expect(
+      spinWheelInTx(singleStartDb.tx, {
+        organizerName: "Hamza",
+        baseMinutes: 5,
+        randomIntFn: mockPicker,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION", status: 409 });
+    expect(mockPicker).not.toHaveBeenCalled();
+
+    // Close purchases -> first action is already last-remaining team assignment without random draw
+    singleStartDb.db.slotPurchasesStatus = "closed";
+    const [firstCall, secondCall] = await Promise.allSettled([
+      spinWheelInTx(singleStartDb.tx, {
+        organizerName: "Hamza",
+        baseMinutes: 5,
+        randomIntFn: mockPicker,
+      }),
+      spinWheelInTx(singleStartDb.tx, {
+        organizerName: "Hamza",
+        baseMinutes: 5,
+        randomIntFn: mockPicker,
+      }),
+    ]);
+
+    expect(mockPicker).not.toHaveBeenCalled();
+    expect(firstCall.status).toBe("fulfilled");
+    expect(secondCall.status).toBe("rejected");
+    if (firstCall.status === "fulfilled") {
+      expect(firstCall.value.team.teamNumber).toBe(1);
+      expect(firstCall.value.slot.slotNumber).toBe(2);
+      expect(firstCall.value.slot.origin).toBe("draw");
+      expect(firstCall.value.lastRemaining).toBe(true);
+    }
+    if (secondCall.status === "rejected") {
+      expect(["SLOT_TAKEN", "DRAW_ALREADY_DONE"]).toContain(
+        (secondCall.reason as { code?: string }).code,
+      );
+      expect(secondCall.reason).toMatchObject({ status: 409 });
+    }
+    expect(singleStartDb.db.slotDrawDone).toBe(true);
+    expect(singleStartDb.db.slotDrawLog).toHaveLength(1);
+    expect(singleStartDb.db.slotDrawLog[0].last_remaining).toBe(true);
+
+    // Subsequent call when 0 teams remain is rejected with DRAW_ALREADY_DONE
+    await expect(
+      spinWheelInTx(singleStartDb.tx, {
+        organizerName: "Hamza",
+        baseMinutes: 5,
+        randomIntFn: mockPicker,
       }),
     ).rejects.toMatchObject({ code: "DRAW_ALREADY_DONE", status: 409 });
   });

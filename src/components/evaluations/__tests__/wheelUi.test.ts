@@ -198,6 +198,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   WheelView,
   FULLSCREEN_CONTROLS_IDLE_MS,
+  AUTO_REVEAL_LAST_TEAM,
 } from "@/components/evaluations/WheelView";
 import {
   WinnerPopup,
@@ -379,13 +380,13 @@ function getElementText(node: ReactNode): string {
   return "";
 }
 
-function findSpinButtons(tree: ReactNode) {
+function findSpinButtons(tree: ReactNode, label: "Spin" | "Reveal last team" = "Spin") {
   return collectElements(
     tree,
     (el) =>
       typeof el.props?.onClick === "function" &&
       "disabled" in el.props &&
-      getElementText(el.props?.children as ReactNode).includes("Spin"),
+      getElementText(el.props?.children as ReactNode).includes(label),
   );
 }
 
@@ -630,7 +631,7 @@ describe("Wheel UI & WinnerPopup", () => {
     }
     expect(apiFetchMock).toHaveBeenCalledTimes(1);
 
-    // Wait 4000ms + 220ms exit timer
+    // Wait 4000ms + 220ms exit timer -> 1 team (Team Beta) now remains: label becomes "Reveal last team"
     await vi.advanceTimersByTimeAsync(
       WINNER_POPUP_DURATION_MS + WINNER_POPUP_EXIT_MS,
     );
@@ -638,6 +639,8 @@ describe("Wheel UI & WinnerPopup", () => {
     expect(afterClose.html).not.toContain('role="dialog"');
     expect(afterClose.html).toContain("Drawn");
     expect(afterClose.html).toContain("1 · Team Alpha");
+    expect(afterClose.html).toContain(">Reveal last team<");
+    expect(afterClose.html).not.toContain(">Spin<");
   });
 
   it("omits radial burst and letter stagger on WinnerPopup when reduced motion is enabled", () => {
@@ -651,7 +654,9 @@ describe("Wheel UI & WinnerPopup", () => {
     expect(html).not.toContain("wheel-letter-in");
   });
 
-  it("renders simple centered Draw complete + Exit state after final team popup closes in fullscreen", async () => {
+  it("reveals single remaining team via 'Reveal last team' with NO spin/whoosh/ticks, shows name-only popup, then shows Draw complete", async () => {
+    expect(AUTO_REVEAL_LAST_TEAM).toBe(false);
+
     const lastSnapshot = makeSnapshot({
       remainingTeams: [{ teamNumber: 3, teamName: "Team Gamma" }],
       slots: [makeSlot(1, "09:00")],
@@ -681,25 +686,42 @@ describe("Wheel UI & WinnerPopup", () => {
         remainingTeams: [],
         remainingSlots: [],
         snapshot: finalSnapshot,
+        lastRemaining: true,
       }),
     });
+
+    const rafSpy = vi.fn(browser.windowStub.requestAnimationFrame);
+    vi.stubGlobal("requestAnimationFrame", rafSpy);
 
     const props = { initialSnapshot: lastSnapshot, initialBigScreen: true };
     const start = renderWheel(props);
 
-    const spinButtons = findSpinButtons(start.tree);
-    expect(spinButtons).toHaveLength(1);
-    (spinButtons[0].props.onClick as () => void)();
+    expect(start.html).toContain(">Reveal last team<");
+    expect(start.html).not.toContain(">Spin<");
+    expect(start.html).toContain("Team Gamma");
+    // Manual reveal waits for presenter action (no automatic API call on mount)
+    await vi.advanceTimersByTimeAsync(200);
+    expect(apiFetchMock).not.toHaveBeenCalled();
+
+    const revealButtons = findSpinButtons(start.tree, "Reveal last team");
+    expect(revealButtons).toHaveLength(1);
+    (revealButtons[0].props.onClick as () => void)();
     await vi.advanceTimersByTimeAsync(0);
 
-    // Advance RAF spin deceleration (5800ms) + suspense (800ms) so it settles into WinnerPopup reveal
-    await vi.advanceTimersByTimeAsync(6700);
+    // No spin animation, no whoosh, no ticks; immediate name-only popup + chime + confetti
+    expect(rafSpy).not.toHaveBeenCalled();
+    expect(soundSpies.playWhoosh).not.toHaveBeenCalled();
+    expect(soundSpies.playTick).not.toHaveBeenCalled();
+    expect(soundSpies.playChime).toHaveBeenCalledTimes(1);
+
     const revealed = renderWheel(props);
     expect(revealed.html).toContain('role="dialog"');
     expect(revealed.html).toContain("Team Gamma");
+    expect(revealed.html).not.toContain("Position");
+    expect(revealed.html).not.toContain("09:00");
     expect(revealed.html).toContain("<canvas"); // WheelConfetti active during reveal
 
-    // Advance popup 4000ms + 220ms exit -> Draw complete screen
+    // Wait 4000ms + 220ms exit -> 0 teams: Draw complete + confetti
     await vi.advanceTimersByTimeAsync(
       WINNER_POPUP_DURATION_MS + WINNER_POPUP_EXIT_MS,
     );
@@ -709,5 +731,85 @@ describe("Wheel UI & WinnerPopup", () => {
     expect(completed.html).toContain(">Exit<");
     expect(completed.html).toContain("<canvas"); // Final confetti active
     expect(completed.html).not.toContain("Presentation Order");
+  });
+
+  it("supports keyboard shortcut and reduced-motion fade for 'Reveal last team' leading to filled Presentation Order", async () => {
+    const lastSnapshot = makeSnapshot({
+      remainingTeams: [{ teamNumber: 3, teamName: "Team Gamma" }],
+      slots: [
+        makeSlot(1, "09:00", {
+          teamNumber: 4,
+          teamName: "Team Delta",
+          origin: "purchase",
+          assignedAt: "2026-01-01T00:00:00Z",
+        }),
+        makeSlot(2, "09:15"),
+      ],
+      totalSlotsCount: 2,
+      remainingSlotsCount: 1,
+    });
+    const finalSnapshot = makeSnapshot({
+      slotDrawDone: true,
+      remainingTeams: [],
+      slots: [
+        makeSlot(1, "09:00", {
+          teamNumber: 4,
+          teamName: "Team Delta",
+          origin: "purchase",
+          assignedAt: "2026-01-01T00:00:00Z",
+        }),
+        makeSlot(2, "09:15", {
+          teamNumber: 3,
+          teamName: "Team Gamma",
+          origin: "draw",
+          assignedAt: "2026-01-01T00:02:00Z",
+        }),
+      ],
+      totalSlotsCount: 2,
+      remainingSlotsCount: 0,
+    });
+
+    apiFetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        team: { teamNumber: 3, teamName: "Team Gamma" },
+        slot: finalSnapshot.slots[1],
+        remainingTeams: [],
+        remainingSlots: [],
+        snapshot: finalSnapshot,
+        lastRemaining: true,
+      }),
+    });
+
+    browser.setReducedMotion(true);
+    const props = { initialSnapshot: lastSnapshot, initialBigScreen: false };
+    const start = renderWheel(props);
+    expect(start.html).toContain(">Reveal last team<");
+    expect(start.html).not.toContain(">Spin<");
+
+    // Trigger via Space keyboard shortcut
+    browser.dispatchWindow("keydown", { key: " " });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(soundSpies.playWhoosh).not.toHaveBeenCalled();
+    expect(soundSpies.playTick).not.toHaveBeenCalled();
+    expect(soundSpies.playChime).toHaveBeenCalledTimes(1);
+
+    const revealed = renderWheel(props);
+    expect(revealed.html).toContain('role="dialog"');
+    expect(revealed.html).toContain("Team Gamma");
+    // Reduced-motion fade keeps simple popup without burst, letter stagger, or confetti canvas
+    expect(revealed.html).not.toContain("wheel-popup-burst");
+    expect(revealed.html).not.toContain("wheel-letter-in");
+    expect(revealed.html).not.toContain("<canvas");
+
+    await vi.advanceTimersByTimeAsync(
+      WINNER_POPUP_DURATION_MS + WINNER_POPUP_EXIT_MS,
+    );
+    const completed = renderWheel(props);
+    expect(completed.html).toContain("Order complete");
+    expect(completed.html).toContain("3 · Team Gamma");
+    expect(completed.html).toContain("4 · Team Delta");
+    expect(completed.html).toContain("2/2");
   });
 });

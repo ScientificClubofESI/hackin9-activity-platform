@@ -16,6 +16,7 @@ import {
   Lock,
   Radio,
   Shrink,
+  Sparkles,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -56,6 +57,7 @@ import {
 type SpinPhase = "idle" | "spinning" | "suspense" | "reveal";
 
 export const FULLSCREEN_CONTROLS_IDLE_MS = 3000;
+export const AUTO_REVEAL_LAST_TEAM = false;
 
 export interface WheelViewProps {
   initialSnapshot: WheelSnapshot;
@@ -143,6 +145,7 @@ export function WheelView({
   const pendingResultRef = useRef<WheelSpinResult | null>(null);
   const popupClosingRef = useRef(false);
   const enteredViaFullscreenApiRef = useRef(false);
+  const autoRevealedLastRef = useRef(false);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -388,6 +391,9 @@ export function WheelView({
   const drawComplete =
     snapshot.slotDrawDone ||
     (snapshot.totalSlotsCount > 0 && snapshot.remainingSlotsCount === 0);
+  const isLastTeam =
+    !purchasesOpen && !drawComplete && snapshot.remainingTeams.length === 1;
+  const actionLabel = isLastTeam ? "Reveal last team" : "Spin";
   const canSpin =
     phase === "idle" &&
     !purchasesOpen &&
@@ -396,8 +402,11 @@ export function WheelView({
     (previewOnly || Boolean(organizer.trim()));
 
   const runPreviewSpin = useCallback(async (): Promise<WheelSpinResult> => {
-    await new Promise((r) => setTimeout(r, 250));
-    const idx = Math.floor(Math.random() * snapshot.remainingTeams.length);
+    const isLast = snapshot.remainingTeams.length === 1;
+    await new Promise((r) => setTimeout(r, isLast ? 80 : 250));
+    const idx = isLast
+      ? 0
+      : Math.floor(Math.random() * snapshot.remainingTeams.length);
     const chosen = snapshot.remainingTeams[idx];
     const nextSlot = snapshot.slots.find((s) => s.teamNumber === null)!;
     const updatedSlot: WheelOrderRow = {
@@ -427,17 +436,17 @@ export function WheelView({
       remainingTeams: nextTeams,
       remainingSlots: nextFreeSlots,
       snapshot: nextSnapshot,
+      lastRemaining: isLast,
     };
   }, [snapshot]);
 
   const triggerRevealSequence = useCallback(
-    (result: WheelSpinResult) => {
+    (result: WheelSpinResult, immediate = false) => {
       pendingResultRef.current = result;
       setPendingResult(result);
       setWinningTeamNumber(result.team.teamNumber);
-      setPhase("suspense");
 
-      scheduleTimer(() => {
+      const openPopup = () => {
         soundRef.current?.playChime();
         setPopupClosing(false);
         popupClosingRef.current = false;
@@ -449,7 +458,15 @@ export function WheelView({
         scheduleTimer(() => {
           dismissPopup();
         }, WINNER_POPUP_DURATION_MS);
-      }, reducedMotion ? 120 : 800);
+      };
+
+      if (immediate) {
+        openPopup();
+        return;
+      }
+
+      setPhase("suspense");
+      scheduleTimer(openPopup, reducedMotion ? 120 : 800);
     },
     [dismissPopup, reducedMotion, scheduleTimer],
   );
@@ -460,6 +477,7 @@ export function WheelView({
     const preSpinTeams = snapshot.remainingTeams;
     if (preSpinTeams.length === 0) return;
 
+    const isLastTeamSpin = preSpinTeams.length === 1;
     clearPhaseTimers();
     setError(null);
     setRecentSlotNumber(null);
@@ -468,7 +486,9 @@ export function WheelView({
     pendingResultRef.current = null;
     setOrderCompleteCelebrate(false);
     setPhase("spinning");
-    soundRef.current?.playWhoosh();
+    if (!isLastTeamSpin) {
+      soundRef.current?.playWhoosh();
+    }
 
     let spinRequest: Promise<WheelSpinResult>;
     if (previewOnly) {
@@ -490,11 +510,11 @@ export function WheelView({
       });
     }
 
-    if (reducedMotion) {
+    if (isLastTeamSpin || reducedMotion) {
       try {
         const result = await spinRequest;
         if (!mountedRef.current) return;
-        triggerRevealSequence(result);
+        triggerRevealSequence(result, isLastTeamSpin);
       } catch (err) {
         if (!mountedRef.current) return;
         setError(
@@ -645,6 +665,28 @@ export function WheelView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canSpin, closeOpen, handleSpin, previewOnly]);
 
+  useEffect(() => {
+    if (snapshot.remainingTeams.length > 1) {
+      autoRevealedLastRef.current = false;
+    }
+  }, [snapshot.remainingTeams.length]);
+
+  useEffect(() => {
+    if (
+      !AUTO_REVEAL_LAST_TEAM ||
+      phase !== "idle" ||
+      !isLastTeam ||
+      !canSpin ||
+      autoRevealedLastRef.current
+    ) {
+      return;
+    }
+    autoRevealedLastRef.current = true;
+    scheduleTimer(() => {
+      void handleSpin();
+    }, 50);
+  }, [canSpin, handleSpin, isLastTeam, phase, scheduleTimer]);
+
   async function handleConfirmClosePurchases() {
     if (previewOnly) {
       setSnapshot((prev) => ({ ...prev, slotPurchasesStatus: "closed" }));
@@ -759,8 +801,12 @@ export function WheelView({
               loading={phase !== "idle"}
               onClick={() => void handleSpin()}
             >
-              <Disc3 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Spin</span>
+              {isLastTeam ? (
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Disc3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{actionLabel}</span>
             </Button>
 
             <Button
@@ -952,11 +998,17 @@ export function WheelView({
                   onClick={() => void handleSpin()}
                   className="min-w-[200px]"
                 >
-                  <Disc3 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>Spin</span>
+                  {isLastTeam ? (
+                    <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Disc3 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{actionLabel}</span>
                 </Button>
                 <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  Press Space or Enter to spin · Committed immediately
+                  {isLastTeam
+                    ? "Press Space or Enter to reveal last team · No spin needed"
+                    : "Press Space or Enter to spin · Committed immediately"}
                 </p>
               </div>
             </div>

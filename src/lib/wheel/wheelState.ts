@@ -30,6 +30,7 @@ export interface WheelSpinLogEntry {
   team: number;
   organizer: string;
   at: string;
+  last_remaining?: boolean;
 }
 
 export interface WheelSnapshot {
@@ -48,6 +49,7 @@ export interface WheelSpinResult {
   remainingTeams: WheelTeam[];
   remainingSlots: WheelOrderRow[];
   snapshot: WheelSnapshot;
+  lastRemaining: boolean;
 }
 
 const WHEEL_ADVISORY_LOCK_KEY = 902026;
@@ -208,14 +210,20 @@ export async function spinWheelInTx(
     );
   }
 
-  const pickRandom = input.randomIntFn ?? ((min, max) => randomInt(min, max));
-  const winnerIndex = pickRandom(0, eligibleTeams.length);
-  if (winnerIndex < 0 || winnerIndex >= eligibleTeams.length) {
-    throw new MovementError(
-      "VALIDATION",
-      500,
-      "Random index out of bounds during wheel spin.",
-    );
+  const isLastRemaining = eligibleTeams.length === 1;
+  let winnerIndex = 0;
+
+  if (!isLastRemaining) {
+    const pickRandom =
+      input.randomIntFn ?? ((min, max) => randomInt(min, max));
+    winnerIndex = pickRandom(0, eligibleTeams.length);
+    if (winnerIndex < 0 || winnerIndex >= eligibleTeams.length) {
+      throw new MovementError(
+        "VALIDATION",
+        500,
+        "Random index out of bounds during wheel spin.",
+      );
+    }
   }
 
   const winnerRow = eligibleTeams[winnerIndex];
@@ -256,15 +264,21 @@ export async function spinWheelInTx(
   const existingLog = Array.isArray(logRes.rows[0]?.value)
     ? (logRes.rows[0].value as WheelSpinLogEntry[])
     : [];
-  const nextLog: WheelSpinLogEntry[] = [
-    ...existingLog,
-    {
-      slot: targetSlotNumber,
-      team: winner.teamNumber,
-      organizer: input.organizerName,
-      at: assignedAt,
-    },
-  ];
+  const logEntry: WheelSpinLogEntry = isLastRemaining
+    ? {
+        slot: targetSlotNumber,
+        team: winner.teamNumber,
+        organizer: input.organizerName,
+        at: assignedAt,
+        last_remaining: true,
+      }
+    : {
+        slot: targetSlotNumber,
+        team: winner.teamNumber,
+        organizer: input.organizerName,
+        at: assignedAt,
+      };
+  const nextLog: WheelSpinLogEntry[] = [...existingLog, logEntry];
   await tx.query(
     `INSERT INTO settings (key, value)
      VALUES ('slot_draw_log', $1::jsonb)
@@ -299,5 +313,6 @@ export async function spinWheelInTx(
     remainingTeams: snapshot.remainingTeams,
     remainingSlots: snapshot.slots.filter((s) => s.teamNumber === null),
     snapshot,
+    lastRemaining: isLastRemaining,
   };
 }
