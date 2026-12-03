@@ -3,7 +3,9 @@ import { getConfig } from "@/lib/config/loader";
 import { withPgTransaction } from "@/lib/db/pg";
 import { MovementError, mapPgError } from "@/lib/movements";
 import { cryptoShuffle } from "@/lib/purchases/purchasesState";
+import { formatSlotStartTime } from "@/lib/purchases/formatters";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
+import { toSafeInt } from "@/lib/validation/ids";
 import {
   cancelStartInTx,
   finishPresentationInTx,
@@ -124,7 +126,38 @@ export interface TechEvaluationsByTeam {
   items: TechEvaluationEntry[];
 }
 
-export async function getTechEvaluationsLive(): Promise<{
+function assembleTeamEvaluations(
+  meta: {
+    teamNumber: number;
+    teamName: string;
+    status: PresentationRow["status"];
+    slotLabel: string;
+  },
+  rawItems: TechEvaluationEntry[],
+  scale: { min: number; max: number },
+): { team: TechEvaluationsByTeam; exports: ExportableEvaluationRow[] } {
+  const items = cryptoShuffle(rawItems);
+  const stats = computeTeamEvaluationStats(items, scale);
+  return {
+    team: {
+      teamNumber: meta.teamNumber,
+      teamName: meta.teamName,
+      status: meta.status,
+      slotLabel: meta.slotLabel,
+      stats,
+      items,
+    },
+    exports: items.map((item) => ({
+      teamNumber: meta.teamNumber,
+      teamName: meta.teamName,
+      score: item.score,
+      justification: item.justification,
+      hidden: item.hidden,
+    })),
+  };
+}
+
+export async function getTechEvaluationsLive(teamNumber?: number): Promise<{
   scale: { min: number; max: number };
   teams: TechEvaluationsByTeam[];
   exportRows: ExportableEvaluationRow[];
@@ -135,6 +168,59 @@ export async function getTechEvaluationsLive(): Promise<{
 
   try {
     return await withPgTransaction(async (client) => {
+      if (teamNumber !== undefined) {
+        // Single SQL query fetching ONLY the followed team's row & evaluations (omits created_at).
+        const singleRes = await client.query<{
+          team_number: number;
+          team_name: string;
+          status: PresentationRow["status"] | null;
+          start_time: string | null;
+          items: TechEvaluationEntry[] | null;
+        }>(
+          `SELECT
+             t.number AS team_number,
+             t.name AS team_name,
+             COALESCE(p.status, 'upcoming') AS status,
+             to_char(s.start_time, 'HH24:MI') AS start_time,
+             COALESCE(
+               (
+                 SELECT json_agg(json_build_object(
+                   'id', e.id,
+                   'score', e.score,
+                   'justification', e.justification,
+                   'hidden', e.hidden
+                 ))
+                 FROM evaluations e
+                 WHERE e.team_number = t.number
+               ),
+               '[]'::json
+             ) AS items
+           FROM teams t
+           LEFT JOIN presentations p ON p.team_number = t.number
+           LEFT JOIN slots s ON s.team_number = t.number
+           WHERE t.number = $1
+           LIMIT 1`,
+          [teamNumber],
+        );
+        const row = singleRes.rows[0];
+        if (!row) {
+          throw new MovementError("NOT_FOUND", 404, `Team ${teamNumber} not found.`);
+        }
+        const built = assembleTeamEvaluations(
+          {
+            teamNumber: toSafeInt(row.team_number),
+            teamName: row.team_name,
+            status: row.status ?? "upcoming",
+            slotLabel: row.start_time
+              ? formatSlotStartTime(row.start_time)
+              : "No slot",
+          },
+          Array.isArray(row.items) ? row.items : [],
+          scale,
+        );
+        return { scale, teams: [built.team], exportRows: built.exports };
+      }
+
       const [overview, evalRes] = await Promise.all([
         loadPresentationsOverviewInTx(client, baseMinutes),
         // Intentionally omit created_at from tech/juror reads so timing never leaks.
@@ -163,29 +249,13 @@ export async function getTechEvaluationsLive(): Promise<{
       const exportRows: ExportableEvaluationRow[] = [];
 
       for (const pres of overview) {
-        const shuffledItems = cryptoShuffle(
+        const built = assembleTeamEvaluations(
+          pres,
           evalsByTeam.get(pres.teamNumber) ?? [],
+          scale,
         );
-        const stats = computeTeamEvaluationStats(shuffledItems, scale);
-
-        teams.push({
-          teamNumber: pres.teamNumber,
-          teamName: pres.teamName,
-          status: pres.status,
-          slotLabel: pres.slotLabel,
-          stats,
-          items: shuffledItems,
-        });
-
-        for (const item of shuffledItems) {
-          exportRows.push({
-            teamNumber: pres.teamNumber,
-            teamName: pres.teamName,
-            score: item.score,
-            justification: item.justification,
-            hidden: item.hidden,
-          });
-        }
+        teams.push(built.team);
+        exportRows.push(...built.exports);
       }
 
       return { scale, teams, exportRows };

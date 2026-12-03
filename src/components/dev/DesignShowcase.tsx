@@ -16,6 +16,7 @@ import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
 import { EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
+import { CurrentTeamButton } from "@/components/evaluations/LiveEvaluationsView";
 import { WheelView } from "@/components/evaluations/WheelView";
 import { WinnerPopup } from "@/components/evaluations/WinnerPopup";
 import {
@@ -1632,9 +1633,30 @@ export function DesignShowcase() {
 
             <div className="space-y-[var(--space-2)]">
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Winner Popup (Team Name Only)
+                Current Team Follow Button (Off · On · Disabled)
               </p>
-              <WinnerPopup teamName="Team Alpha" inlinePreview />
+              <div className="flex flex-wrap items-center gap-3">
+                <CurrentTeamButton
+                  currentTeam={{ number: 2, name: "Team Beta" }}
+                  active={false}
+                />
+                <CurrentTeamButton
+                  currentTeam={{ number: 2, name: "Team Beta" }}
+                  active
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <CurrentTeamButton currentTeam={null} active={false} />
+                  <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    No presentation in progress
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-[var(--space-2)]">
+                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                  Winner Popup (Team Name Only)
+                </p>
+                <WinnerPopup teamName="Team Alpha" inlinePreview />
+              </div>
             </div>
           </div>
         </Card>

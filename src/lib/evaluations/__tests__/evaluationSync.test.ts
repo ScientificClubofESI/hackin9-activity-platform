@@ -104,11 +104,13 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const eventsLog: string[] = [];
+let queryCallCount = 0;
 
 vi.mock("@/lib/db/pg", () => ({
   withPgTransaction: async <T>(fn: (tx: TxClient) => Promise<T>): Promise<T> => {
     const tx: TxClient = {
       async query<R>(sql: string, values: unknown[] = []) {
+        queryCallCount += 1;
         if (sql.includes("FROM teams WHERE number = $1")) {
           const team = dbState.teams.find((t) => t.number === values[0]);
           return { rows: (team ? [team] : []) as R[], rowCount: team ? 1 : 0 };
@@ -171,6 +173,31 @@ vi.mock("@/lib/db/pg", () => ({
             p.closed_at = null;
           }
           return { rows: [] as R[], rowCount: p ? 1 : 0 };
+        }
+        if (sql.includes("FROM teams t") && sql.includes("WHERE t.number = $1")) {
+          const team = dbState.teams.find((t) => t.number === values[0]);
+          const pres = team ? dbState.presentations.get(team.number) : undefined;
+          return {
+            rows: (team
+              ? [
+                  {
+                    team_number: team.number,
+                    team_name: team.name,
+                    status: pres?.status ?? "upcoming",
+                    start_time: "10:15",
+                    items: [
+                      {
+                        id: "e1",
+                        score: 5,
+                        justification: "Single team live eval",
+                        hidden: false,
+                      },
+                    ],
+                  },
+                ]
+              : []) as R[],
+            rowCount: team ? 1 : 0,
+          };
         }
         if (sql.includes("SELECT number, name FROM teams")) {
           return { rows: dbState.teams as R[], rowCount: dbState.teams.length };
@@ -329,5 +356,29 @@ describe("Evaluation sync backend & /api/evaluations/current", () => {
         event: "evaluation_window_updated",
       }),
     );
+  });
+
+  it("supports single-team GET /api/tech/evaluations?team=<n> in ONE query without created_at", async () => {
+    const { GET } = await import("@/app/api/tech/evaluations/route");
+    queryCallCount = 0;
+
+    const badRes = await GET(
+      new Request("http://localhost/api/tech/evaluations?team=abc"),
+    );
+    expect(badRes.status).toBe(400);
+    expect(queryCallCount).toBe(0);
+
+    const okRes = await GET(
+      new Request("http://localhost/api/tech/evaluations?team=2"),
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Cache-Control")).toContain("no-store");
+    expect(queryCallCount).toBe(1);
+    const body = (await okRes.json()) as {
+      teams: Array<{ teamNumber: number; items: Array<Record<string, unknown>> }>;
+    };
+    expect(body.teams).toHaveLength(1);
+    expect(body.teams[0].teamNumber).toBe(2);
+    expect(body.teams[0].items[0]).not.toHaveProperty("created_at");
   });
 });

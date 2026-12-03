@@ -11,12 +11,29 @@ import { MovementError } from "@/lib/movements";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+const teamQuerySchema = z.string().regex(/^[1-9]\d*$/, "Invalid team number.");
+
+export async function GET(request?: Request) {
   const auth = await requireTechSession();
   if (!auth.ok) return auth.response;
 
+  const rawTeam = request
+    ? new URL(request.url).searchParams.get("team")
+    : null;
+  let teamNumber: number | undefined;
+  if (rawTeam !== null) {
+    const parsed = teamQuerySchema.safeParse(rawTeam.trim());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid team parameter." },
+        { status: 400 },
+      );
+    }
+    teamNumber = Number(parsed.data);
+  }
+
   try {
-    const payload = await getTechEvaluationsLive();
+    const payload = await getTechEvaluationsLive(teamNumber);
     return NextResponse.json(payload, { headers: NO_STORE_HEADERS });
   } catch (err) {
     if (err instanceof MovementError) {
