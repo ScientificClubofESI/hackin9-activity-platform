@@ -1,11 +1,16 @@
 import { RankingView } from "@/components/tech/RankingView";
 import { getConfig } from "@/lib/config/loader";
+import { sortGlobalStandings } from "@/lib/ranking/utils";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function TechRankingPage() {
-  const config = getConfig();
+export default async function TechRankingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ screen?: string }>;
+}) {
+  const [{ screen }, config] = await Promise.all([searchParams, getConfig()]);
   const admin = getSupabaseAdminClient();
 
   const [totalsRes, movementsRes] = await Promise.all([
@@ -26,16 +31,20 @@ export default async function TechRankingPage() {
     movementCountByTeam.set(teamNum, (movementCountByTeam.get(teamNum) ?? 0) + 1);
   }
 
-  const standings = (totalsRes.data ?? []).map((row) => ({
-    teamNumber: row.team_number as number,
-    name: row.name as string,
-    total: row.total as number,
-    rank: Number(row.rank),
-    activeMovements: movementCountByTeam.get(row.team_number as number) ?? 0,
-  }));
+  const standings = sortGlobalStandings(
+    (totalsRes.data ?? []).map((row) => ({
+      teamNumber: row.team_number as number,
+      name: row.name as string,
+      total: row.total as number,
+      rank: Number(row.rank),
+      activeMovements: movementCountByTeam.get(row.team_number as number) ?? 0,
+    })),
+  );
 
   return (
     <RankingView
+      key={screen === "1" ? "big-screen" : "normal"}
+      initialBigScreen={screen === "1"}
       initialData={{
         eventName: config.settings.event_name,
         labels: {

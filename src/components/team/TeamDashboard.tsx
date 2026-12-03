@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Clock, History, Users } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Clock, History, Lock, Radio, Users, WifiOff } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -10,159 +11,267 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Spinner,
   Table,
+  type TableColumn,
 } from "@/components/ui";
-import { formatTeamLabel } from "@/lib/formatters";
+import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import {
-  formatExtraTimeDuration,
-  formatMovementDisplayTitle,
-  formatSlotStartTime,
-} from "@/lib/purchases/formatters";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import type {
+  TeamActivitySummaryRow,
+  TeamOtherEntryRow,
+} from "@/lib/team/historyPresenter";
+import type { TeamDashboardPayload } from "@/lib/team/historyService";
 
-interface TeamHistoryRow {
-  id: number;
-  team_number: number;
-  kind: "activity" | "slot_purchase" | "time_purchase" | "transfer" | "manual";
-  points: number;
-  status: "active" | "cancelled";
-  title: string | null;
-  result: Record<string, unknown> | null;
-  entered_by: string;
-  created_at: string;
-  cancelled_by: string | null;
-  cancelled_at: string | null;
-}
-
-interface TeamHistoryPayload {
-  eventName: string;
-  labels: {
-    currency_short: string;
-    currency_name: string;
-    team: string;
-  };
-  team: { number: number; name: string };
-  members: Array<{ id: number; name: string }>;
-  total: number;
-  history: TeamHistoryRow[];
-}
-
-function formatKindLabel(kind: TeamHistoryRow["kind"]): string {
-  switch (kind) {
-    case "slot_purchase":
-    case "time_purchase":
-      return UI_TEXT.team.purchaseLabel;
-    case "transfer":
-      return UI_TEXT.team.transferLabel;
-    case "manual":
-      return UI_TEXT.team.manualEntryLabel;
-    case "activity":
-    default:
-      return "Activity";
-  }
-}
-
-function formatResultSummary(result: Record<string, unknown> | null): string | null {
-  if (!result || Object.keys(result).length === 0) return null;
-  if (
-    typeof result.lettersCount === "number" &&
-    typeof result.validWordsCount === "number"
-  ) {
-    return `${result.lettersCount} letters, ${result.validWordsCount} words`;
-  }
-  if (
-    typeof result.validatedCount === "number" &&
-    typeof result.totalMembers === "number"
-  ) {
-    return `${result.validatedCount}/${result.totalMembers} members validated`;
-  }
-  if (typeof result.place === "number") {
-    return `Place #${result.place}`;
-  }
-  if (typeof result.slotNumber === "number") {
-    const start =
-      typeof result.startTime === "string"
-        ? ` (${formatSlotStartTime(result.startTime)})`
-        : "";
-    return `Slot #${result.slotNumber}${start}`;
-  }
-  if (typeof result.addedSeconds === "number") {
-    const prev =
-      typeof result.previousSeconds === "number" && result.previousSeconds > 0
-        ? ` (upgrade from ${formatExtraTimeDuration(result.previousSeconds)})`
-        : "";
-    return `${formatExtraTimeDuration(result.addedSeconds)}${prev}`;
-  }
-  if (
-    typeof result.relatedTeamNumber === "number" &&
-    typeof result.digitPosition === "number"
-  ) {
-    const teamName =
-      typeof result.relatedTeamName === "string"
-        ? result.relatedTeamName
-        : `Team ${result.relatedTeamNumber}`;
-    const label = formatTeamLabel(result.relatedTeamNumber, teamName);
-    return result.role === "buyer"
-      ? `Seller: ${label} · Digit #${result.digitPosition}`
-      : `Buyer: ${label} · Digit #${result.digitPosition}`;
-  }
-  if (typeof result.count === "number") {
-    return `${result.count} correct`;
-  }
-  return null;
+export interface TeamDashboardProps {
+  initialData: TeamDashboardPayload;
+  readOnlyTechView?: boolean;
+  previewOnly?: boolean;
 }
 
 export function TeamDashboard({
   initialData,
-}: {
-  initialData: TeamHistoryPayload;
-}) {
-  const [data, setData] = useState<TeamHistoryPayload>(initialData);
+  readOnlyTechView = false,
+  previewOnly = false,
+}: TeamDashboardProps) {
+  const [data, setData] = useState<TeamDashboardPayload>(initialData);
+  const [refreshing, setRefreshing] = useState(false);
+  const [connectionState, setConnectionState] = useState<
+    "live" | "reconnecting"
+  >("live");
   const [error, setError] = useState<string | null>(null);
 
+  const currencyShort = data.labels.currency_short;
+
   const refresh = useCallback(async () => {
+    if (previewOnly) return;
+    setRefreshing(true);
     try {
-      const res = await fetch("/api/team/history", { cache: "no-store" });
-      if (!res.ok) return;
-      const payload = (await res.json()) as TeamHistoryPayload;
+      const endpoint = readOnlyTechView
+        ? `/api/tech/teams/${data.team.number}`
+        : "/api/team/history";
+      const res = await fetch(endpoint, { cache: "no-store" });
+      if (!res.ok) {
+        setError("Failed to refresh team history.");
+        return;
+      }
+      const payload = (await res.json()) as TeamDashboardPayload;
       setData(payload);
       setError(null);
     } catch {
       setError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setRefreshing(false);
     }
-  }, []);
+  }, [data.team.number, previewOnly, readOnlyTechView]);
 
   useEffect(() => {
+    if (previewOnly) return;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
       .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "ranking_updated" }, () => {
         void refresh();
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setConnectionState("live");
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          setConnectionState("reconnecting");
+        }
+      });
+
+    // 15-second fallback refetch
+    const interval = setInterval(() => {
+      void refresh();
+    }, 15_000);
 
     return () => {
+      clearInterval(interval);
       void supabase.removeChannel(channel);
     };
-  }, [refresh]);
+  }, [previewOnly, refresh]);
+
+  const activityColumns: TableColumn<TeamActivitySummaryRow>[] = [
+    {
+      key: "activity",
+      header: "Activity",
+      cell: (row) => (
+        <span className="font-bold text-[var(--color-text-primary)]">
+          {row.activityName}
+        </span>
+      ),
+    },
+    {
+      key: "result",
+      header: "Result",
+      cell: (row) => (
+        <span
+          className={
+            row.done
+              ? "text-[var(--color-text-primary)]"
+              : "text-[var(--color-text-muted)]"
+          }
+        >
+          {row.resultText}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (row) => (
+        <Badge variant={row.done ? "open" : "muted"}>{row.statusLabel}</Badge>
+      ),
+    },
+    {
+      key: "points",
+      header: currencyShort,
+      align: "right",
+      cell: (row) => {
+        const sign = row.points > 0 ? "+" : "";
+        return (
+          <span
+            className={`font-bold tabular-nums ${
+              row.points > 0
+                ? "text-[var(--color-success)]"
+                : row.points < 0
+                  ? "text-[var(--color-danger-border)]"
+                  : "text-[var(--color-text-muted)]"
+            }`}
+          >
+            {`${sign}${row.points} ${currencyShort}`}
+          </span>
+        );
+      },
+    },
+  ];
+
+  const otherColumns: TableColumn<TeamOtherEntryRow>[] = [
+    {
+      key: "time",
+      header: "Time",
+      cell: (row) => (
+        <span
+          className={`tabular-nums text-[var(--text-xs)] ${
+            row.status === "cancelled"
+              ? "line-through text-[var(--color-text-muted)]"
+              : "text-[var(--color-text-muted)]"
+          }`}
+        >
+          {formatAlgiersTime(row.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: "entry",
+      header: "Entry",
+      cell: (row) => (
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`font-bold ${
+                row.status === "cancelled"
+                  ? "line-through text-[var(--color-text-muted)]"
+                  : "text-[var(--color-text-primary)]"
+              }`}
+            >
+              {row.title}
+            </span>
+            {row.status === "cancelled" ? (
+              <Badge variant="danger">{UI_TEXT.team.cancelledBadge}</Badge>
+            ) : null}
+          </div>
+          {row.detailText ? (
+            <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+              {row.detailText}
+            </p>
+          ) : null}
+          {readOnlyTechView && row.status === "cancelled" && row.cancelledBy ? (
+            <p className="text-[var(--text-xs)] text-[var(--color-danger-border)]">
+              {`Cancelled by ${row.cancelledBy} at ${formatAlgiersTime(row.cancelledAt)}`}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "points",
+      header: currencyShort,
+      align: "right",
+      cell: (row) => {
+        const isCancelled = row.status === "cancelled";
+        const sign = row.points > 0 ? "+" : "";
+        return (
+          <span
+            className={`font-bold tabular-nums ${
+              isCancelled
+                ? "line-through text-[var(--color-text-muted)]"
+                : row.points < 0
+                  ? "text-[var(--color-danger-border)]"
+                  : "text-[var(--color-success)]"
+            }`}
+          >
+            {`${sign}${row.points} ${currencyShort}`}
+          </span>
+        );
+      },
+    },
+  ];
+
+  const hasAnyMovement =
+    data.activities.some((a) => a.movements.length > 0) ||
+    data.otherEntries.length > 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-4">
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>
-              {formatTeamLabel(data.team.number, data.team.name)}
-            </CardTitle>
-            <Badge variant="cyan">
-              {`${data.total} ${data.labels.currency_short}`}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle>
+                {formatTeamLabel(data.team.number, data.team.name)}
+              </CardTitle>
+              <Badge variant={connectionState === "live" ? "open" : "muted"}>
+                {connectionState === "live" ? (
+                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{connectionState === "live" ? "Live" : "Reconnecting"}</span>
+              </Badge>
+              {readOnlyTechView ? (
+                <Badge variant="cyan">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  <span>Tech read-only</span>
+                </Badge>
+              ) : null}
+              {refreshing ? <Spinner size="sm" /> : null}
+            </div>
+
+            {readOnlyTechView && !previewOnly ? (
+              <Link
+                href="/tech/ranking"
+                className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Back to ranking</span>
+              </Link>
+            ) : null}
           </div>
-          <CardDescription>{UI_TEXT.team.pageTitle}</CardDescription>
+          <CardDescription>
+            {readOnlyTechView
+              ? "Technical read-only view including cancelled movements."
+              : UI_TEXT.team.pageTitle}
+          </CardDescription>
         </CardHeader>
 
         <div className="flex flex-wrap items-center gap-2 text-[var(--text-sm)] text-[var(--color-text-muted)]">
@@ -173,108 +282,152 @@ export function TeamDashboard({
           <span className="font-bold text-[var(--color-text-primary)]">
             {UI_TEXT.team.membersLabel}:
           </span>
-          <span>{data.members.map((m) => m.name).join(", ")}</span>
+          <span>
+            {data.members.length > 0
+              ? data.members.map((m) => m.name).join(", ")
+              : "No members configured"}
+          </span>
         </div>
+      </Card>
+
+      {!hasAnyMovement ? (
+        <Alert variant="info">
+          No points recorded for this team yet. Activity results and exchanges
+          will appear here automatically.
+        </Alert>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Activities</CardTitle>
+          <CardDescription>
+            All scheduled activities in order. Tap a row to inspect movement
+            times and details.
+          </CardDescription>
+        </CardHeader>
+
+        {data.activities.length === 0 ? (
+          <EmptyState
+            icon={<History className="h-7 w-7" aria-hidden="true" />}
+            title="No activities configured"
+          />
+        ) : (
+          <Table<TeamActivitySummaryRow>
+            rows={data.activities}
+            getRowKey={(row) => row.activityId}
+            caption="Team activity summary"
+            expandLabel="Show activity movements"
+            columns={activityColumns}
+            renderExpandedRow={(row) => {
+              if (row.movements.length === 0) {
+                return (
+                  <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    No movement recorded for this activity yet.
+                  </p>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  {row.movements.map((m) => {
+                    const isCancelled = m.status === "cancelled";
+                    const sign = m.points > 0 ? "+" : "";
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)]"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`font-bold ${
+                                isCancelled
+                                  ? "line-through text-[var(--color-text-muted)]"
+                                  : "text-[var(--color-text-primary)]"
+                              }`}
+                            >
+                              {m.label}
+                            </span>
+                            {m.resultText ? (
+                              <span className="text-[var(--color-text-muted)]">
+                                · {m.resultText}
+                              </span>
+                            ) : null}
+                            {isCancelled ? (
+                              <Badge variant="danger">Cancelled</Badge>
+                            ) : null}
+                          </div>
+                          <p className="flex flex-wrap items-center gap-2 text-[var(--color-text-muted)]">
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              {formatAlgiersTime(m.createdAt)}
+                            </span>
+                            <span>· Entered by {m.enteredBy}</span>
+                            {isCancelled && m.cancelledBy ? (
+                              <span className="text-[var(--color-danger-border)]">
+                                {`· Cancelled by ${m.cancelledBy} at ${formatAlgiersTime(m.cancelledAt)}`}
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`font-bold tabular-nums ${
+                            isCancelled
+                              ? "line-through text-[var(--color-text-muted)]"
+                              : m.points < 0
+                                ? "text-[var(--color-danger-border)]"
+                                : "text-[var(--color-success)]"
+                          }`}
+                        >
+                          {`${sign}${m.points} ${currencyShort}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }}
+          />
+        )}
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>{UI_TEXT.team.historyTitle}</CardTitle>
+          <CardTitle>Manual entries, purchases & exchanges</CardTitle>
+          <CardDescription>
+            Chronological record of slot purchases, extra time upgrades,
+            exchanges, and manual adjustments.
+          </CardDescription>
         </CardHeader>
 
-        {data.history.length === 0 ? (
+        {data.otherEntries.length === 0 ? (
           <EmptyState
             icon={<History className="h-7 w-7" aria-hidden="true" />}
-            title={UI_TEXT.team.historyEmpty}
+            title="No purchases, exchanges, or manual entries yet"
           />
         ) : (
-          <Table<TeamHistoryRow>
-            rows={data.history}
+          <Table<TeamOtherEntryRow>
+            rows={data.otherEntries}
             getRowKey={(row) => row.id}
-            caption={UI_TEXT.team.historyTitle}
-            expandLabel="Show entry details"
-            renderExpandedRow={(item) => {
-              const summary = formatResultSummary(item.result);
-              return (
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  <span>
-                    {UI_TEXT.team.resultLabel}: {summary ?? UI_TEXT.common.none}
-                  </span>
-                  <span>Entered by: {item.entered_by}</span>
-                  <span className="inline-flex items-center gap-1 tabular-nums">
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    {new Date(item.created_at).toLocaleString("en-GB", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                  {item.status === "cancelled" && item.cancelled_by ? (
-                    <span>Cancelled by: {item.cancelled_by}</span>
-                  ) : null}
-                </div>
-              );
-            }}
-            columns={[
-              {
-                key: "title",
-                header: "Entry",
-                cell: (item) => (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-bold ${
-                        item.status === "cancelled"
-                          ? "line-through text-[var(--color-text-muted)]"
-                          : "text-[var(--color-text-primary)]"
-                      }`}
-                    >
-                      {formatMovementDisplayTitle(
-                        item.kind,
-                        item.title,
-                        item.result,
-                      )}
-                    </span>
-                    <Badge variant="muted">{formatKindLabel(item.kind)}</Badge>
-                    {item.status === "cancelled" ? (
-                      <Badge variant="danger">{UI_TEXT.team.cancelledBadge}</Badge>
-                    ) : null}
-                  </div>
-                ),
-              },
-              {
-                key: "points",
-                header: data.labels.currency_short,
-                align: "right",
-                cell: (item) => {
-                  const isCancelled = item.status === "cancelled";
-                  const sign = item.points > 0 ? "+" : "";
-                  return (
-                    <span
-                      className={`font-bold tabular-nums ${
-                        isCancelled
-                          ? "line-through text-[var(--color-text-muted)]"
-                          : item.points >= 0
-                            ? "text-[var(--color-brand-cyan)]"
-                            : "text-[var(--color-text-primary)]"
-                      }`}
-                    >
-                      {`${sign}${item.points} ${data.labels.currency_short}`}
-                    </span>
-                  );
-                },
-              },
-            ]}
+            caption="Manual entries, purchases, and exchanges"
+            columns={otherColumns}
           />
         )}
-
-        <div className="mt-5 flex items-center justify-between border-t border-[var(--color-border-dark)] pt-4">
-          <span className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
-            {UI_TEXT.team.totalLabel}
-          </span>
-          <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
-            {`${data.total} ${data.labels.currency_short}`}
-          </span>
-        </div>
       </Card>
+
+      <div className="sticky bottom-2 z-20 sm:static">
+        <Card className="border-[var(--color-brand-cyan)]">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+              {UI_TEXT.team.totalLabel}
+            </span>
+            <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
+              {`${data.total} ${currencyShort}`}
+            </span>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

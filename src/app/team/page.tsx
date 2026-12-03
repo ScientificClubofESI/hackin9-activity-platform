@@ -3,9 +3,8 @@ import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { TeamShell } from "@/components/shells";
 import { TeamDashboard } from "@/components/team/TeamDashboard";
 import { getSession } from "@/lib/auth/session";
-import { getConfig } from "@/lib/config/loader";
 import { formatTeamLabel } from "@/lib/formatters";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { getTeamHistoryData } from "@/lib/team/historyService";
 
 export const dynamic = "force-dynamic";
 
@@ -18,56 +17,21 @@ export default async function TeamPage() {
     redirect("/tech/ranking");
   }
 
-  const config = getConfig();
-  const teamNumber = session.teamNumber;
-  const admin = getSupabaseAdminClient();
+  const data = await getTeamHistoryData(session.teamNumber, {
+    includeCancelled: false,
+  });
 
-  const [teamRes, membersRes, totalsRes, historyRes] = await Promise.all([
-    admin
-      .from("teams")
-      .select("number, name")
-      .eq("number", teamNumber)
-      .maybeSingle(),
-    admin
-      .from("members")
-      .select("id, name")
-      .eq("team_number", teamNumber)
-      .order("id", { ascending: true }),
-    admin
-      .from("team_totals")
-      .select("total")
-      .eq("team_number", teamNumber)
-      .maybeSingle(),
-    admin
-      .from("team_history")
-      .select(
-        "id, team_number, kind, points, status, title, result, entered_by, created_at, cancelled_by, cancelled_at",
-      )
-      .eq("team_number", teamNumber)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true }),
-  ]);
-
-  if (!teamRes.data) {
+  if (!data) {
     redirect("/");
   }
 
   return (
     <TeamShell
-      eventName={config.settings.event_name}
-      teamLabel={formatTeamLabel(teamRes.data.number, teamRes.data.name)}
+      eventName={data.eventName}
+      teamLabel={formatTeamLabel(data.team.number, data.team.name)}
       evaluationBar={<EvaluationBar />}
     >
-      <TeamDashboard
-        initialData={{
-          eventName: config.settings.event_name,
-          labels: config.settings.labels,
-          team: teamRes.data,
-          members: membersRes.data ?? [],
-          total: totalsRes.data?.total ?? config.scoring.starting_points,
-          history: historyRes.data ?? [],
-        }}
-      />
+      <TeamDashboard initialData={data} />
     </TeamShell>
   );
 }

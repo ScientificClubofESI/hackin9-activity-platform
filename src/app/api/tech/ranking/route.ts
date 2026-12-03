@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireTechSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
+import { sortGlobalStandings } from "@/lib/ranking/utils";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -36,13 +37,15 @@ export async function GET() {
     movementCountByTeam.set(teamNum, (movementCountByTeam.get(teamNum) ?? 0) + 1);
   }
 
-  const standings = (totalsRes.data ?? []).map((row) => ({
-    teamNumber: row.team_number as number,
-    name: row.name as string,
-    total: row.total as number,
-    rank: Number(row.rank),
-    activeMovements: movementCountByTeam.get(row.team_number as number) ?? 0,
-  }));
+  const standings = sortGlobalStandings(
+    (totalsRes.data ?? []).map((row) => ({
+      teamNumber: row.team_number as number,
+      name: row.name as string,
+      total: row.total as number,
+      rank: Number(row.rank),
+      activeMovements: movementCountByTeam.get(row.team_number as number) ?? 0,
+    })),
+  );
 
   return NextResponse.json({
     eventName: config.settings.event_name,
