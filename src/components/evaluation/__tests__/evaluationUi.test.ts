@@ -260,7 +260,7 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     vi.restoreAllMocks();
   });
 
-  it("places the Evaluation button inside TeamShell (/evaluate), TechShell (/tech/evaluations), and PublicShell when provided, while omitting it on AccessForm (/)", () => {
+  it("places the Evaluation button inside TeamShell (/evaluate) and PublicShell when provided, while keeping TechShell evaluation solely in the Evaluations nav tab and omitting it on AccessForm (/)", () => {
     const TeamShellComp = TeamShell as React.ComponentType<
       Omit<React.ComponentProps<typeof TeamShell>, "children">
     >;
@@ -275,7 +275,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       React.createElement(
         TeamShellComp,
         {
-          eventName: "HackIn9",
           teamLabel: "Team 1 — Team Alpha",
           evaluationButton: React.createElement(EvaluationBar, {
             href: "/evaluate",
@@ -296,25 +295,26 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       React.createElement(
         TechShellComp,
         {
-          eventName: "HackIn9",
           roleLabel: "Tech Team",
           organizers: ["Hamza"],
           initialOrganizer: "Hamza",
-          evaluationButton: React.createElement(EvaluationBar, {
-            href: "/tech/evaluations",
-            config: EVAL_CONFIG,
-            previewState: {
-              state: "open",
-              team: { number: 2, name: "Team Beta" },
-            },
-          }),
+          evaluationEnabled: true,
+          previewEvaluationState: {
+            state: "open",
+            team: { number: 2, name: "Team Beta" },
+          },
         },
         React.createElement("div", null, "Tech Body"),
       ),
     );
-    expect(techHtml).toContain('href="/tech/evaluations"');
-    expect(techHtml).toContain("Open: 2 · Team Beta");
-    expect(techHtml).toContain('aria-current="page"');
+    const techHeader = techHtml.match(/<header[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
+    const techNav = techHtml.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    expect(techHeader).not.toContain('href="/tech/evaluations"');
+    expect(techHeader).not.toContain("Open: 2 · Team Beta");
+    expect(techNav).toContain('href="/tech/evaluations"');
+    expect(techNav).toContain("Evaluations");
+    expect(techNav).toContain("Open: 2 · Team Beta");
+    expect(techNav).toContain('aria-current="page"');
 
     const publicWithButton = renderToStaticMarkup(
       React.createElement(

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { TechShell } from "@/components/shells";
 import { ORGANIZER_STORAGE_KEY } from "@/components/tech/OrganizerContext";
 import { getCachedOrganizers } from "@/lib/activities/organizersCache";
@@ -37,16 +36,10 @@ export default async function TechLayout({
 
   return (
     <TechShell
-      eventName={config.settings.event_name}
       roleLabel={config.settings.labels.technical_team}
       organizers={organizers}
       initialOrganizer={initialOrganizer}
-      evaluationButton={
-        <EvaluationBar
-          href="/tech/evaluations"
-          config={getEvaluationClientConfig()}
-        />
-      }
+      evaluationEnabled={getEvaluationClientConfig().enabled}
     >
       {children}
     </TechShell>

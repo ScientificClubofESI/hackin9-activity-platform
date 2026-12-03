@@ -4,11 +4,15 @@ import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  useLiveEvaluationWindow,
+  type CurrentEvaluationResponse,
+} from "@/components/evaluation/shared";
+import {
   OrganizerProvider,
   useOrganizer,
 } from "@/components/tech/OrganizerContext";
 import { Badge, Select } from "@/components/ui";
-import { formatRoleLabel } from "@/lib/formatters";
+import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { LogoutButton } from "./LogoutButton";
 import { ShellTopBar } from "./ShellTopBar";
@@ -49,7 +53,7 @@ export function OrganizerTopBarSelect({
       >
         {UI_TEXT.tech.organizerLabel}
       </label>
-      <div className={fullWidth ? "w-full" : "w-36 lg:w-44"}>
+      <div className={fullWidth ? "w-full" : "w-40 lg:w-44"}>
         <Select
           id={selectId}
           label={UI_TEXT.tech.organizerLabel}
@@ -75,25 +79,36 @@ export function OrganizerTopBarSelect({
 }
 
 export interface TechShellProps {
-  /** @deprecated Unused in top bar; kept optional for compatibility. */
-  eventName?: string;
   roleLabel: string;
   organizers: string[];
   initialOrganizer: string;
-  evaluationButton?: ReactNode;
+  /** Whether live presentation evaluations are enabled in config. */
+  evaluationEnabled?: boolean;
+  /** Optional preview state for /dev/design or unit tests. */
+  previewEvaluationState?: CurrentEvaluationResponse;
   children: ReactNode;
 }
 
-function TechShellInner({
-  roleLabel,
-  evaluationButton,
-  children,
-}: Pick<TechShellProps, "roleLabel" | "evaluationButton" | "children">) {
+export interface TechNavProps {
+  evaluationEnabled?: boolean;
+  previewEvaluationState?: CurrentEvaluationResponse;
+}
+
+/**
+ * Horizontal navigation row for TechShell. Reaches presentation evaluations strictly
+ * via the "Evaluations" tab, showing a static dot + "Open: Team X" hint while open.
+ */
+export function TechNav({
+  evaluationEnabled = true,
+  previewEvaluationState,
+}: TechNavProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { organizer } = useOrganizer();
-
-  const resolvedRoleLabel = formatRoleLabel(roleLabel, UI_TEXT.tech.navTitle);
+  const evalWindow = useLiveEvaluationWindow({
+    enabled: evaluationEnabled,
+    initialState: previewEvaluationState ?? { state: "closed" },
+    previewMode: previewEvaluationState !== undefined,
+  });
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") {
@@ -117,12 +132,89 @@ function TechShellInner({
   }, [router]);
 
   return (
+    <nav
+      aria-label={UI_TEXT.tech.navTitle}
+      className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
+    >
+      <div className="mx-auto flex w-full max-w-5xl items-center gap-[var(--space-2)] overflow-x-auto px-[var(--space-4)] py-[var(--space-2)] scrollbar-thin">
+        {TECH_NAV_ITEMS.map((item) => {
+          const active =
+            pathname === item.href ||
+            (item.href !== "/tech/ranking" &&
+              pathname.startsWith(`${item.href}/`));
+          const isEvaluationsTab = item.href === "/tech/evaluations";
+          const showOpenHint =
+            isEvaluationsTab &&
+            evaluationEnabled &&
+            evalWindow.state === "open";
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              onMouseEnter={
+                process.env.NODE_ENV === "production"
+                  ? () => router.prefetch(item.href)
+                  : undefined
+              }
+              className={`min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold transition-colors ${
+                active
+                  ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
+                  : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              <span>{item.label}</span>
+              {showOpenHint ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      active
+                        ? "bg-[var(--color-text-dark)]"
+                        : "bg-[var(--color-brand-cyan)]"
+                    }`}
+                  />
+                  <span
+                    className={
+                      active
+                        ? "text-[var(--color-text-dark)]"
+                        : "text-[var(--color-brand-cyan)]"
+                    }
+                  >
+                    {`Open: ${formatTeamLabel(
+                      evalWindow.team.number,
+                      evalWindow.team.name,
+                    )}`}
+                  </span>
+                </>
+              ) : null}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function TechShellInner({
+  roleLabel,
+  evaluationEnabled = true,
+  previewEvaluationState,
+  children,
+}: Pick<
+  TechShellProps,
+  "roleLabel" | "evaluationEnabled" | "previewEvaluationState" | "children"
+>) {
+  const { organizer } = useOrganizer();
+  const resolvedRoleLabel = formatRoleLabel(roleLabel, UI_TEXT.tech.navTitle);
+
+  return (
     <div className="min-h-screen bg-[var(--color-background)]">
       <ShellTopBar
         homeHref="/tech/activities"
         maxWidthClass="max-w-5xl"
         roleBadge={resolvedRoleLabel}
-        evaluationButton={evaluationButton}
         mobileMenuLabel="Organizer and account menu"
         mobileTriggerLabel={organizer || UI_TEXT.tech.organizerLabel}
         mobileTriggerWarning={!organizer}
@@ -149,38 +241,10 @@ function TechShellInner({
         }
       />
 
-      <nav
-        aria-label={UI_TEXT.tech.navTitle}
-        className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
-      >
-        <div className="mx-auto flex w-full max-w-5xl items-center gap-[var(--space-2)] overflow-x-auto px-[var(--space-4)] py-[var(--space-2)] scrollbar-thin">
-          {TECH_NAV_ITEMS.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href !== "/tech/ranking" &&
-                pathname.startsWith(`${item.href}/`));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                onMouseEnter={
-                  process.env.NODE_ENV === "production"
-                    ? () => router.prefetch(item.href)
-                    : undefined
-                }
-                className={`min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold transition-colors ${
-                  active
-                    ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
-                    : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      <TechNav
+        evaluationEnabled={evaluationEnabled}
+        previewEvaluationState={previewEvaluationState}
+      />
 
       <main className="mx-auto w-full max-w-5xl px-[var(--space-4)] py-[var(--space-5)]">
         {children}
@@ -191,13 +255,15 @@ function TechShellInner({
 
 /**
  * Authenticated technical team shell for HackPoints.
- * Displays the 3-zone top bar and persistent organizer identity across all write operations.
+ * Displays the balanced left/right top bar (no top-bar Evaluation button) and
+ * reaches evaluations strictly through the Evaluations navigation tab.
  */
 export function TechShell({
   roleLabel,
   organizers,
   initialOrganizer,
-  evaluationButton,
+  evaluationEnabled = true,
+  previewEvaluationState,
   children,
 }: TechShellProps) {
   return (
@@ -207,7 +273,8 @@ export function TechShell({
     >
       <TechShellInner
         roleLabel={roleLabel}
-        evaluationButton={evaluationButton}
+        evaluationEnabled={evaluationEnabled}
+        previewEvaluationState={previewEvaluationState}
       >
         {children}
       </TechShellInner>

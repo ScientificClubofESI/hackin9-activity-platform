@@ -26,8 +26,9 @@ export interface ShellTopBarProps {
 }
 
 /**
- * Shared 3-zone header bar for TeamShell and TechShell:
- * left = logo link + quiet role badge, middle = Evaluation button, right = secondary controls / mobile menu.
+ * Shared top bar for TeamShell and TechShell:
+ * - TeamShell uses 3 zones (left = logo link + quiet role badge, middle = Evaluation button, right = Logout / mobile menu).
+ * - TechShell uses 2 balanced groups (left = logo link + quiet role badge, right = Organizer + Logout / mobile menu).
  */
 export function ShellTopBar({
   homeHref,

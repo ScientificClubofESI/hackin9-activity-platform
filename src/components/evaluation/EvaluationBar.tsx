@@ -11,20 +11,21 @@ import {
 } from "./shared";
 
 export interface EvaluationBarProps {
-  /** Static route destination chosen by the enclosing shell (/evaluate or /tech/evaluations). */
-  href: string;
+  /** Destination route for participant/public evaluation (defaults to /evaluate). */
+  href?: string;
   config: EvaluationClientConfig;
   /** Optional static preview override for /dev/design or unit tests. */
   previewState?: CurrentEvaluationResponse;
 }
 
 /**
- * Compact header link button showing live presentation evaluation status.
+ * Compact header link button showing live presentation evaluation status
+ * for TeamShell and public pages.
  * Always clickable regardless of whether an evaluation window is open, and
  * uses only the public /api/evaluations/current endpoint + Realtime updates.
  */
 export function EvaluationBar({
-  href,
+  href = "/evaluate",
   config,
   previewState,
 }: EvaluationBarProps) {

@@ -15,8 +15,12 @@ let stateIdx = 0;
 let refIdx = 0;
 let effectIdx = 0;
 
+let mockPathname = "/tech/activities";
+type BroadcastHandler = () => void;
+const realtimeHandlers: BroadcastHandler[] = [];
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/tech/activities",
+  usePathname: () => mockPathname,
   useRouter: () => ({
     push: vi.fn(),
     refresh: vi.fn(),
@@ -74,6 +78,26 @@ vi.mock("react", async () => {
   };
 });
 
+vi.mock("@/lib/supabase/client", () => ({
+  getSupabaseBrowserClient: () => {
+    const channelObj = {
+      on: (
+        _eventType: string,
+        _filter: { event?: string },
+        handler: BroadcastHandler,
+      ) => {
+        realtimeHandlers.push(handler);
+        return channelObj;
+      },
+      subscribe: () => channelObj,
+    };
+    return {
+      channel: () => channelObj,
+      removeChannel: vi.fn(),
+    };
+  },
+}));
+
 vi.mock("@/components/shells/LogoutButton", () => ({
   LogoutButton: ({ className = "" }: { className?: string }) =>
     React.createElement(
@@ -86,7 +110,7 @@ vi.mock("@/components/shells/LogoutButton", () => ({
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { HeaderMenu } from "@/components/shells/HeaderMenu";
 import { TeamShell } from "@/components/shells/TeamShell";
-import { TechShell } from "@/components/shells/TechShell";
+import { TechNav, TechShell } from "@/components/shells/TechShell";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 const EVAL_CONFIG: EvaluationClientConfig = {
@@ -103,9 +127,26 @@ function resetHooks() {
   stateSlots.length = 0;
   refSlots.length = 0;
   effectQueue.length = 0;
+  realtimeHandlers.length = 0;
   stateIdx = 0;
   refIdx = 0;
   effectIdx = 0;
+}
+
+function extractText(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join("");
+  if (node && typeof node === "object") {
+    const el = node as PropsNode;
+    return extractText(el.props?.children);
+  }
+  return "";
+}
+
+async function flushMicrotasks() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 function flushEffects() {
@@ -154,10 +195,12 @@ function findElements(
 
 describe("Simplified TeamShell & TechShell top bars and responsive HeaderMenu", () => {
   const originalDocument = globalThis.document;
+  const originalFetch = globalThis.fetch;
   let listeners: Map<string, Array<(event: unknown) => void>>;
 
   beforeEach(() => {
     resetHooks();
+    mockPathname = "/tech/activities";
     listeners = new Map();
     globalThis.document = {
       addEventListener: (type: string, cb: (event: unknown) => void) => {
@@ -178,6 +221,7 @@ describe("Simplified TeamShell & TechShell top bars and responsive HeaderMenu", 
   afterEach(() => {
     resetHooks();
     globalThis.document = originalDocument;
+    globalThis.fetch = originalFetch;
   });
 
   it("renders TeamShell with /team logo link, quiet team badge, Evaluation button, Log out, and no product/event text", () => {
@@ -211,25 +255,21 @@ describe("Simplified TeamShell & TechShell top bars and responsive HeaderMenu", 
     expect(headerHtml).not.toContain("Organizer");
   });
 
-  it("renders TechShell with /tech/activities logo link, capitalized Technical Team badge, Evaluation, Organizer select, Log out, scrollable nav, and no product/event text", () => {
+  it("renders TechShell with /tech/activities logo link, capitalized Technical Team badge, Organizer select, Log out, no top-bar Evaluation button, and scrollable nav", () => {
     const html = renderToStaticMarkup(
       React.createElement(
         TechShell as React.ComponentType<
           Omit<React.ComponentProps<typeof TechShell>, "children">
         >,
         {
-          eventName: "HackIn9",
           roleLabel: "technical team",
           organizers: ["Hamza", "Dalila"],
           initialOrganizer: "Hamza",
-          evaluationButton: React.createElement(EvaluationBar, {
-            href: "/tech/evaluations",
-            config: EVAL_CONFIG,
-            previewState: {
-              state: "open",
-              team: { number: 2, name: "Team Beta" },
-            },
-          }),
+          evaluationEnabled: true,
+          previewEvaluationState: {
+            state: "open",
+            team: { number: 2, name: "Team Beta" },
+          },
         },
         React.createElement("div", null, "Activities content"),
       ),
@@ -239,11 +279,12 @@ describe("Simplified TeamShell & TechShell top bars and responsive HeaderMenu", 
     expect(headerHtml).toContain('href="/tech/activities"');
     expect(headerHtml).toContain(`aria-label="${PRODUCT_NAME} home"`);
     expect(headerHtml).toContain("Technical Team");
-    expect(headerHtml).toContain('href="/tech/evaluations"');
-    expect(headerHtml).toContain("Open: 2 · Team Beta");
     expect(headerHtml).toContain("Organizer");
     expect(headerHtml).toContain("Hamza");
     expect(headerHtml).toContain("Log out");
+    expect(headerHtml).not.toContain('href="/tech/evaluations"');
+    expect(headerHtml).not.toContain("Evaluation");
+    expect(headerHtml).not.toContain("Open: 2 · Team Beta");
     expect(headerHtml).not.toContain(`>${PRODUCT_NAME}`);
     expect(headerHtml).not.toContain("HackIn9");
 
@@ -251,7 +292,68 @@ describe("Simplified TeamShell & TechShell top bars and responsive HeaderMenu", 
     expect(navHtml).toContain("overflow-x-auto");
     expect(navHtml).toContain("scrollbar-thin");
     expect(navHtml).toContain("Activities");
+    expect(navHtml).toContain('href="/tech/evaluations"');
+    expect(navHtml).toContain("Evaluations");
+    expect(navHtml).toContain("Open: 2 · Team Beta");
     expect(navHtml).toContain("Corrections");
+  });
+
+  it("updates TechNav Evaluations tab live from /api/evaluations/current and Realtime events, returning to plain label when closed", async () => {
+    let windowOpen = false;
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () =>
+        windowOpen
+          ? { state: "open", team: { number: 2, name: "Team Beta" } }
+          : { state: "closed" },
+    })) as unknown as typeof fetch;
+
+    const renderNav = () => {
+      stateIdx = 0;
+      refIdx = 0;
+      effectIdx = 0;
+      return TechNav({ evaluationEnabled: true }) as ReactElement;
+    };
+
+    let tree = renderNav();
+    let evalTab = findElements(
+      tree,
+      (el) => el.props?.href === "/tech/evaluations",
+    )[0];
+    expect(evalTab).toBeDefined();
+    expect(evalTab.props?.disabled).toBeUndefined();
+    expect(evalTab.props?.["aria-disabled"]).toBeUndefined();
+    expect(extractText(evalTab)).toBe("Evaluations");
+
+    flushEffects();
+    await flushMicrotasks();
+
+    // Window opens via Realtime evaluation_window_updated
+    windowOpen = true;
+    for (const cb of realtimeHandlers) cb();
+    await flushMicrotasks();
+
+    mockPathname = "/tech/evaluations";
+    tree = renderNav();
+    evalTab = findElements(
+      tree,
+      (el) => el.props?.href === "/tech/evaluations",
+    )[0];
+    expect(evalTab.props?.["aria-current"]).toBe("page");
+    expect(extractText(evalTab)).toContain("Evaluations");
+    expect(extractText(evalTab)).toContain("Open: 2 · Team Beta");
+
+    // Window closes again -> returns to plain "Evaluations"
+    windowOpen = false;
+    for (const cb of realtimeHandlers) cb();
+    await flushMicrotasks();
+
+    tree = renderNav();
+    evalTab = findElements(
+      tree,
+      (el) => el.props?.href === "/tech/evaluations",
+    )[0];
+    expect(extractText(evalTab)).toBe("Evaluations");
   });
 
   it("opens and closes HeaderMenu on trigger click, outside pointerdown, and Escape key", () => {

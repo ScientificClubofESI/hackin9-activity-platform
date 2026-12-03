@@ -1223,17 +1223,17 @@ export function DesignShowcase() {
           <CardHeader>
             <CardTitle>Authenticated Shell Top Bars (Desktop &amp; Narrow)</CardTitle>
             <CardDescription>
-              3-zone baseline layout (logo link + quiet role badge, Evaluation focus CTA, Organizer &amp; ghost Log out) with mobile HeaderMenu from 360px up.
+              TechShell balances logo + badge left and Organizer + Log out right (reaching evaluation strictly via the Evaluations tab); TeamShell keeps the 3-zone bar with the Evaluation CTA.
             </CardDescription>
           </CardHeader>
 
           <div className="space-y-6">
             <div className="space-y-2">
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Desktop — Tech Shell (3 zones, uniform 44px height)
+                Desktop — Tech Shell (balanced top bar + live Evaluations tab)
               </p>
-              <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
-                <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)] overflow-x-auto scrollbar-thin">
+              <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
+                <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)] border-b border-[var(--color-border-dark)] px-[var(--space-4)] py-[var(--space-3)]">
                   <div className="flex shrink-0 items-center gap-[var(--space-3)]">
                     <BrandLogo variant="textual" height={24} />
                     <Badge
@@ -1243,19 +1243,6 @@ export function DesignShowcase() {
                       {UI_TEXT.tech.navTitle}
                     </Badge>
                   </div>
-                  <EvaluationBar
-                    href="/tech/evaluations"
-                    config={{
-                      enabled: true,
-                      scale: { min: 1, max: 5 },
-                      justification: { min_length: 10, max_length: 500 },
-                      oneSubmissionPerDevice: true,
-                    }}
-                    previewState={{
-                      state: "open",
-                      team: { number: 2, name: "Team Beta" },
-                    }}
-                  />
                   <div className="flex shrink-0 items-center gap-[var(--space-4)]">
                     <div className="flex shrink-0 items-center gap-[var(--space-2)]">
                       <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -1277,6 +1264,27 @@ export function DesignShowcase() {
                       <span>{UI_TEXT.common.logout}</span>
                     </Button>
                   </div>
+                </div>
+                <div className="flex items-center gap-[var(--space-2)] overflow-x-auto bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] scrollbar-thin">
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-dark)]">
+                    {UI_TEXT.tech.nav.activities}
+                  </span>
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                    {UI_TEXT.tech.nav.purchases}
+                  </span>
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                    {UI_TEXT.tech.nav.ranking}
+                  </span>
+                  <span className="min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                    <span>{UI_TEXT.tech.nav.evaluations}</span>
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-brand-cyan)]"
+                    />
+                    <span className="text-[var(--color-brand-cyan)]">
+                      {`Open: ${formatTeamLabel(2, "Team Beta")}`}
+                    </span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1322,19 +1330,6 @@ export function DesignShowcase() {
                 <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)] pb-56">
                   <div className="flex items-center justify-between gap-[var(--space-2)]">
                     <BrandLogo variant="textual" height={24} />
-                    <EvaluationBar
-                      href="/tech/evaluations"
-                      config={{
-                        enabled: true,
-                        scale: { min: 1, max: 5 },
-                        justification: { min_length: 10, max_length: 500 },
-                        oneSubmissionPerDevice: true,
-                      }}
-                      previewState={{
-                        state: "open",
-                        team: { number: 2, name: "Team Beta" },
-                      }}
-                    />
                     <HeaderMenu
                       ariaLabel="Preview tech mobile menu"
                       triggerLabel="Hamza"
@@ -1429,19 +1424,6 @@ export function DesignShowcase() {
                 />
                 <EvaluationBar
                   href="/evaluate"
-                  config={{
-                    enabled: true,
-                    scale: { min: 1, max: 5 },
-                    justification: { min_length: 10, max_length: 500 },
-                    oneSubmissionPerDevice: true,
-                  }}
-                  previewState={{
-                    state: "open",
-                    team: { number: 2, name: "Team Beta" },
-                  }}
-                />
-                <EvaluationBar
-                  href="/tech/evaluations"
                   config={{
                     enabled: true,
                     scale: { min: 1, max: 5 },
