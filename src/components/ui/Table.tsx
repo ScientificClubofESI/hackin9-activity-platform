@@ -57,7 +57,7 @@ export function Table<T>({
   const colSpan = columns.length + (renderExpandedRow ? 1 : 0);
 
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]">
+    <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] scrollbar-thin">
       <table className="w-full border-collapse text-left">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead>

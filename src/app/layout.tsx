@@ -30,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="scrollbar-default">
       <body className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased">
         <Suspense fallback={null}>
           <NavigationProgress />

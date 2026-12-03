@@ -39,8 +39,15 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 - **Tables:** Solid `--color-surface-dark` frame, uppercase `xs` muted header, `1px` `--color-border-dark` dividers, expandable row details via accessible `aria-expanded` trigger.
 - **Shells & Logos:** Place `TextualLogo.svg` top-left in app shells (`MainLogo.svg` on Big Screen ranking). Reserve the `EvaluationBar` slot at the very top of every page except the access page (`/`).
 
-## 7. Forbidden
+## 7. Scrollbars
+- **Tokens Only:** All scrollbar colors, sizes, radii, and insets live exclusively in `src/styles/theme.css` (`--scrollbar-track`, `--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-thumb-active`, `--scrollbar-radius`, `--scrollbar-size`, `--scrollbar-size-thin`, `--scrollbar-inset`, `--scrollbar-inset-thin`), with `color-scheme: dark` and `scrollbar-gutter: stable` on the page scroll container. Normal thumb contrast against the track must remain at least `3:1`.
+- **Shared Classes Only:** Use `.scrollbar-default` for page-level and full-screen scrollers (`10px` on desktop) and `.scrollbar-thin` for inner panels (`Select` option lists, `Textarea`, `Table` horizontal overflow, `Modal` content, and narrow horizontal nav strips; `6px` on desktop). Custom width rules are scoped to `@media (hover: hover) and (pointer: fine)` so touch devices keep native dark overlay scrollbars.
+- **Accessibility:** Never hide scrollbars (`scrollbar-width: none`, `display: none` on `::-webkit-scrollbar`, or hidden overflow used to mask scrollable content). Keep scrollbars visible and keyboard-usable.
+- **No Ad-Hoc Scrollbar CSS:** Never write `scrollbar-*` or `::-webkit-scrollbar*` rules or hex colors outside `src/styles/theme.css`.
+
+## 8. Forbidden
 - Gradients on buttons, cards, or backgrounds.
 - Glow effects, heavy shadows, or glassmorphism (`backdrop-blur`).
 - Decorative illustrations or emojis used as UI icons (use `lucide-react` only).
 - Hardcoded hex colors, ad-hoc fonts, or one-off styled elements outside `src/components/ui`.
+- Hiding scrollbars or writing scrollbar CSS outside `src/styles/theme.css`.

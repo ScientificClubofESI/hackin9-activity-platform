@@ -79,6 +79,7 @@ export function DesignShowcase() {
   const [selectVal, setSelectVal] = useState("1");
   const [selectDefaultVal, setSelectDefaultVal] = useState("");
   const [selectSearchVal, setSelectSearchVal] = useState("3");
+  const [scrollbarSelectVal, setScrollbarSelectVal] = useState("6");
 
   const longTeamOptions = [
     "Team Alpha",
@@ -92,6 +93,54 @@ export function DesignShowcase() {
     "Team India",
     "Team Juliet",
     "Team Kilo",
+  ];
+
+  const extendedScrollbarOptions = [
+    ...longTeamOptions,
+    "Team Lima",
+    "Team Mike",
+    "Team November",
+    "Team Oscar",
+    "Team Papa",
+  ];
+
+  const scrollbarTableRows = [
+    {
+      teamNumber: 1,
+      name: "Team Alpha",
+      checkin: "+15 HP",
+      findTheWord: "+18 HP",
+      secretCard: "+12 HP",
+      sharkTank: "+15 HP",
+      randomObject: "+14 HP",
+      purchases: "-10 HP",
+      transfers: "+10 HP",
+      total: "74 HP",
+    },
+    {
+      teamNumber: 2,
+      name: "Team Bravo",
+      checkin: "+15 HP",
+      findTheWord: "+11 HP",
+      secretCard: "+16 HP",
+      sharkTank: "+13 HP",
+      randomObject: "+4 HP",
+      purchases: "-45 HP",
+      transfers: "-10 HP",
+      total: "4 HP",
+    },
+    {
+      teamNumber: 3,
+      name: "Team Charlie",
+      checkin: "+5 HP",
+      findTheWord: "+20 HP",
+      secretCard: "+8 HP",
+      sharkTank: "+10 HP",
+      randomObject: "+24 HP",
+      purchases: "0 HP",
+      transfers: "0 HP",
+      total: "67 HP",
+    },
   ];
 
   return (
@@ -421,6 +470,236 @@ export function DesignShowcase() {
               },
             ]}
           />
+        </Card>
+
+        {/* Scrollbars */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Scrollbars</CardTitle>
+            <CardDescription>
+              Theme-token scrollbars for desktop pointer devices (10px page-level
+              default, 6px thin inner panels, native dark overlay on touch).
+              Hover or drag any thumb below to preview the cyan active state.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="space-y-6">
+            {/* Hover & Active State Tokens */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                {
+                  label: "Track",
+                  token: "--scrollbar-track",
+                  bg: "var(--scrollbar-track)",
+                },
+                {
+                  label: "Thumb (Normal)",
+                  token: "--scrollbar-thumb",
+                  bg: "var(--scrollbar-thumb)",
+                },
+                {
+                  label: "Thumb (Hover)",
+                  token: "--scrollbar-thumb-hover",
+                  bg: "var(--scrollbar-thumb-hover)",
+                },
+                {
+                  label: "Thumb (Active)",
+                  token: "--scrollbar-thumb-active",
+                  bg: "var(--scrollbar-thumb-active)",
+                },
+              ].map((item) => (
+                <div
+                  key={item.token}
+                  className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-2.5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-7 w-7 shrink-0 rounded-[var(--scrollbar-radius)] border border-[var(--color-border-strong)]"
+                    style={{ backgroundColor: item.bg }}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[var(--text-xs)] font-bold text-[var(--color-text-primary)]">
+                      {item.label}
+                    </p>
+                    <p className="truncate text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                      {item.token}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Page-Level (.scrollbar-default) vs Inner Panel (.scrollbar-thin) */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                    Page-Level Scrollbar (.scrollbar-default)
+                  </p>
+                  <Badge variant="muted">10px · 2px inset</Badge>
+                </div>
+                <div
+                  tabIndex={0}
+                  aria-label="Page-level scrollbar preview"
+                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3 scrollbar-default"
+                >
+                  <ul className="space-y-2 text-[var(--text-sm)] text-[var(--color-text-muted)]">
+                    {Array.from({ length: 14 }, (_, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-3 py-2"
+                      >
+                        <span className="font-bold text-[var(--color-text-primary)]">
+                          {`Page section ${idx + 1}`}
+                        </span>
+                        <span className="tabular-nums text-[var(--text-xs)]">
+                          10px track
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                    Inner Panel Scrollbar (.scrollbar-thin)
+                  </p>
+                  <Badge variant="cyan">6px · 1px inset</Badge>
+                </div>
+                <div
+                  tabIndex={0}
+                  aria-label="Inner panel thin scrollbar preview"
+                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3 scrollbar-thin"
+                >
+                  <ul className="space-y-2 text-[var(--text-sm)] text-[var(--color-text-muted)]">
+                    {extendedScrollbarOptions.map((team, idx) => (
+                      <li
+                        key={team}
+                        className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-3 py-2"
+                      >
+                        <span className="font-bold text-[var(--color-text-primary)]">
+                          {formatTeamLabel(idx + 1, team)}
+                        </span>
+                        <Badge variant="open" className="tabular-nums">
+                          {`${(idx + 1) * 5} HP`}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            {/* Horizontally Scrollable Table */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                  Horizontally Scrollable Table (.scrollbar-thin)
+                </p>
+                <Badge variant="muted">Horizontal overflow</Badge>
+              </div>
+              <div className="max-w-xl">
+                <Table<(typeof scrollbarTableRows)[number]>
+                  rows={scrollbarTableRows}
+                  getRowKey={(r) => r.teamNumber}
+                  caption="Scrollbar showcase horizontal table"
+                  columns={[
+                    {
+                      key: "team",
+                      header: "Team",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap",
+                      cell: (r) => (
+                        <span className="font-bold text-[var(--color-text-primary)]">
+                          {formatTeamLabel(r.teamNumber, r.name)}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "checkin",
+                      header: "Check-in",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.checkin,
+                    },
+                    {
+                      key: "ftw",
+                      header: "Find the Word",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.findTheWord,
+                    },
+                    {
+                      key: "secret",
+                      header: "Secret Card",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.secretCard,
+                    },
+                    {
+                      key: "shark",
+                      header: "Shark Tank",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.sharkTank,
+                    },
+                    {
+                      key: "random",
+                      header: "Random Object",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.randomObject,
+                    },
+                    {
+                      key: "purchases",
+                      header: "Purchases",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.purchases,
+                    },
+                    {
+                      key: "transfers",
+                      header: "Transfers",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap tabular-nums",
+                      cell: (r) => r.transfers,
+                    },
+                    {
+                      key: "total",
+                      header: "Total",
+                      align: "right",
+                      headerClassName: "whitespace-nowrap",
+                      cellClassName: "whitespace-nowrap",
+                      cell: (r) => (
+                        <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                          {r.total}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* Select Panel With Long List */}
+            <div className="max-w-md pb-72">
+              <Select
+                label="Select Panel — Long Scrollable List (.scrollbar-thin)"
+                value={scrollbarSelectVal}
+                initialOpen
+                onChange={(e) => setScrollbarSelectVal(e.target.value)}
+                hint="Listbox uses .scrollbar-thin with cyan hover/active thumb"
+              >
+                {extendedScrollbarOptions.map((name, idx) => (
+                  <option key={name} value={String(idx + 1)}>
+                    {formatTeamLabel(idx + 1, name)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
         </Card>
 
         {/* Shared Activity Foundation */}

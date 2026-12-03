@@ -137,7 +137,7 @@ export function TechShell({
           aria-label={UI_TEXT.tech.navTitle}
           className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
         >
-          <div className="mx-auto flex w-full max-w-5xl items-center gap-1.5 overflow-x-auto px-4 py-2">
+          <div className="mx-auto flex w-full max-w-5xl items-center gap-1.5 overflow-x-auto px-4 py-2 scrollbar-thin">
             {TECH_NAV_ITEMS.map((item) => {
               const active =
                 pathname === item.href ||

@@ -92,6 +92,18 @@
   --radius-md: 12px;
   --radius-lg: 20px;
   --radius-pill: 9999px;
+
+  /* Native dark controls & scrollbars */
+  color-scheme: dark;
+  --scrollbar-track: #031842;
+  --scrollbar-thumb: #617493;
+  --scrollbar-thumb-hover: var(--color-brand-cyan);
+  --scrollbar-thumb-active: var(--color-brand-cyan);
+  --scrollbar-radius: var(--radius-pill);
+  --scrollbar-size: 10px;
+  --scrollbar-size-thin: 6px;
+  --scrollbar-inset: 2px;
+  --scrollbar-inset-thin: 1px;
 }
 
 @theme inline {
@@ -117,4 +129,139 @@
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-pill: var(--radius-pill);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-gutter: stable;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    html,
+    * {
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      html,
+      * {
+        scrollbar-width: auto;
+      }
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: var(--scrollbar-size);
+      height: var(--scrollbar-size);
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border-radius: var(--scrollbar-radius);
+      border: var(--scrollbar-inset) solid transparent;
+      background-clip: padding-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--scrollbar-thumb-active);
+    }
+
+    ::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+  }
+}
+
+@layer utilities {
+  /* Override Tailwind's built-in .scrollbar-thin so WebKit/Chromium keeps ::-webkit-scrollbar
+     and touch devices keep native overlay scrollbars. */
+  .scrollbar-default,
+  .scrollbar-thin {
+    scrollbar-width: auto;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .scrollbar-default,
+    .scrollbar-thin {
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .scrollbar-default {
+        scrollbar-width: auto;
+      }
+
+      .scrollbar-thin {
+        scrollbar-width: thin;
+      }
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .scrollbar-default::-webkit-scrollbar {
+      width: var(--scrollbar-size);
+      height: var(--scrollbar-size);
+    }
+
+    .scrollbar-default::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    .scrollbar-default::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border-radius: var(--scrollbar-radius);
+      border: var(--scrollbar-inset) solid transparent;
+      background-clip: padding-box;
+    }
+
+    .scrollbar-default::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+
+    .scrollbar-default::-webkit-scrollbar-thumb:active {
+      background-color: var(--scrollbar-thumb-active);
+    }
+
+    .scrollbar-default::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar {
+      width: var(--scrollbar-size-thin);
+      height: var(--scrollbar-size-thin);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border-radius: var(--scrollbar-radius);
+      border: var(--scrollbar-inset-thin) solid transparent;
+      background-clip: padding-box;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb:active {
+      background-color: var(--scrollbar-thumb-active);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+  }
 }

@@ -481,7 +481,7 @@ export function Select({
             id={listboxId}
             role="listbox"
             aria-label={label}
-            className="overflow-y-auto p-1.5"
+            className="overflow-y-auto p-1.5 scrollbar-thin"
             style={{ maxHeight: `${maxListHeight}px` }}
           >
             {filteredOptions.length === 0 ? (
