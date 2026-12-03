@@ -28,6 +28,7 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 ## 5. Interactive States
 - **Hover:** Solid brightness step on filled buttons; `--color-surface-hover` on secondary buttons, tabs, and expandable table rows.
 - **Focus:** `2px solid var(--color-focus)` (`#1FFAEE`) with `2px` offset (`focus-visible`).
+- **Loading:** Every async action shows a loading state (Button `loading` prop). Page transitions use `loading.tsx` and the top progress bar.
 - **Disabled:** `opacity: 0.5`, `cursor: not-allowed`, no hover shift.
 - **Error / Success:** Highlight border (`--color-danger` / `--color-success`), `role="alert"` inline message, and `Alert` banner with icon.
 

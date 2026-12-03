@@ -33,6 +33,7 @@ import {
   Table,
   Tabs,
   Textarea,
+  TopProgressBar,
 } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { formatTeamLabel } from "@/lib/formatters";
@@ -197,7 +198,10 @@ export function DesignShowcase() {
               <Button variant="primary" shape="control">
                 Control Radius
               </Button>
-              <Button variant="primary" loading>
+              <Button variant="primary" loading loadingText="Signing in...">
+                Sign in
+              </Button>
+              <Button variant="secondary" loading>
                 Saving
               </Button>
               <Button variant="secondary" disabled>
@@ -894,22 +898,30 @@ export function DesignShowcase() {
             items={[
               {
                 id: "dialogs",
-                label: "Dialogs & Spinner",
+                label: "Dialogs, Spinner & Progress Bar",
                 content: (
-                  <div className="flex flex-wrap items-center gap-4">
-                    <Button variant="primary" onClick={() => setModalOpen(true)}>
-                      Open Modal
-                    </Button>
-                    <Button
-                      variant="danger"
-                      onClick={() => setConfirmOpen(true)}
-                    >
-                      Open Confirm Dialog
-                    </Button>
-                    <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3 py-2">
-                      <Spinner size="sm" />
-                      <Spinner size="md" />
-                      <Spinner size="lg" />
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <Button variant="primary" onClick={() => setModalOpen(true)}>
+                        Open Modal
+                      </Button>
+                      <Button
+                        variant="danger"
+                        onClick={() => setConfirmOpen(true)}
+                      >
+                        Open Confirm Dialog
+                      </Button>
+                      <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3 py-2">
+                        <Spinner size="sm" />
+                        <Spinner size="md" />
+                        <Spinner size="lg" />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3">
+                      <p className="text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                        Top Navigation Progress Bar (3px solid accent)
+                      </p>
+                      <TopProgressBar visible progress={65} fixed={false} />
                     </div>
                   </div>
                 ),

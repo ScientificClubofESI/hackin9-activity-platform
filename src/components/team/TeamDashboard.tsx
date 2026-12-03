@@ -305,6 +305,7 @@ export function TeamDashboard({
                   variant="secondary"
                   size="sm"
                   loading={resettingAttempts}
+                  loadingText="Resetting..."
                   onClick={() => void handleResetAttempts()}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

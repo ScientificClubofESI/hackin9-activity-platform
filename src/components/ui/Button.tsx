@@ -1,4 +1,13 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+"use client";
+
+import {
+  useLayoutEffect,
+  useRef,
+  type ButtonHTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Spinner } from "./Spinner";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
@@ -10,6 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   shape?: ButtonShape;
   loading?: boolean;
+  loadingText?: string;
   children: ReactNode;
 }
 
@@ -40,24 +50,77 @@ export function Button({
   size = "md",
   shape = "pill",
   loading = false,
+  loadingText,
   disabled,
   className = "",
   type = "button",
+  style,
+  onClick,
+  onKeyDown,
   children,
   ...rest
 }: ButtonProps) {
-  const isDisabled = Boolean(disabled || loading);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const idleWidthRef = useRef<number | null>(null);
+
+  const isBlocked = Boolean(disabled || loading);
+  const isDisabledOnly = Boolean(disabled && !loading);
+
+  useLayoutEffect(() => {
+    const el = buttonRef.current;
+    if (!el) return;
+    if (!loading) {
+      el.style.minWidth = style?.minWidth ? String(style.minWidth) : "";
+      const width = el.offsetWidth;
+      if (width > 0) {
+        idleWidthRef.current = width;
+      }
+    } else if (!style?.minWidth && idleWidthRef.current && idleWidthRef.current > 0) {
+      el.style.minWidth = `${idleWidthRef.current}px`;
+    }
+  }, [loading, style?.minWidth]);
+
+  function handleClick(e: MouseEvent<HTMLButtonElement>) {
+    if (isBlocked) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    onClick?.(e);
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    if (isBlocked && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    onKeyDown?.(e);
+  }
+
+  const stateClasses = loading
+    ? "cursor-wait"
+    : isDisabledOnly
+      ? "cursor-not-allowed opacity-50"
+      : "cursor-pointer";
 
   return (
     <button
-      type={type}
-      disabled={isDisabled}
-      className={`inline-flex items-center justify-center gap-2 font-bold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${SHAPE_CLASSES[shape]} ${className}`}
+      ref={buttonRef}
+      type={loading ? "button" : type}
+      disabled={isDisabledOnly}
+      aria-busy={loading ? "true" : undefined}
+      aria-disabled={isBlocked ? "true" : undefined}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      style={style}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap font-bold transition-colors ${stateClasses} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${SHAPE_CLASSES[shape]} ${className}`}
       {...rest}
     >
       {loading ? (
         <Spinner
           size="sm"
+          label={loadingText ?? "Loading"}
           className={
             variant === "primary"
               ? "text-[var(--color-text-dark)]"
@@ -65,7 +128,9 @@ export function Button({
           }
         />
       ) : null}
-      <span className="inline-flex items-center gap-2">{children}</span>
+      <span className="inline-flex items-center gap-2">
+        {loading && loadingText ? loadingText : children}
+      </span>
     </button>
   );
 }

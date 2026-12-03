@@ -707,16 +707,15 @@ export function PurchasesView({
                           type="submit"
                           variant="primary"
                           size="lg"
+                          loading={slotSubmitting}
+                          loadingText="Purchasing..."
                           disabled={
-                            slotSubmitting ||
                             !slotTeamObj ||
                             !selectedSlotObj ||
                             (!previewOnly && !organizer.trim())
                           }
                         >
-                          {slotSubmitting
-                            ? "Purchasing..."
-                            : `Buy slot (${snapshot.slotPrice} ${currencyShort})`}
+                          {`Buy slot (${snapshot.slotPrice} ${currencyShort})`}
                         </Button>
                       </div>
                     </form>
@@ -893,8 +892,9 @@ export function PurchasesView({
                           type="submit"
                           variant="primary"
                           size="lg"
+                          loading={timeSubmitting}
+                          loadingText="Purchasing..."
                           disabled={
-                            timeSubmitting ||
                             !timeTeamObj ||
                             !selectedTierObj ||
                             upgradeCost === null ||
@@ -903,11 +903,9 @@ export function PurchasesView({
                             (!previewOnly && !organizer.trim())
                           }
                         >
-                          {timeSubmitting
-                            ? "Purchasing..."
-                            : upgradeCost !== null
-                              ? `Buy (${upgradeCost} ${currencyShort})`
-                              : "Buy"}
+                          {upgradeCost !== null
+                            ? `Buy (${upgradeCost} ${currencyShort})`
+                            : "Buy"}
                         </Button>
                       </div>
                     </form>
@@ -991,10 +989,11 @@ export function PurchasesView({
             <Button
               type="button"
               variant="primary"
-              disabled={drawing}
+              loading={drawing}
+              loadingText="Drawing..."
               onClick={() => void handleConfirmDraw()}
             >
-              {drawing ? "Drawing..." : "Confirm draw"}
+              Confirm draw
             </Button>
           </>
         }

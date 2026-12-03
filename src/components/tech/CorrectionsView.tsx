@@ -612,7 +612,8 @@ export function CorrectionsView({
               type="submit"
               variant="primary"
               loading={manualSubmitting}
-              disabled={!organizer || manualSubmitting}
+              loadingText="Recording..."
+              disabled={!organizer}
             >
               <PlusCircle className="h-4 w-4" aria-hidden="true" />
               <span>{UI_TEXT.tech.corrections.manualSubmit}</span>
@@ -676,7 +677,8 @@ export function CorrectionsView({
               type="submit"
               variant="primary"
               loading={correcting}
-              disabled={correcting || !organizer}
+              loadingText="Saving..."
+              disabled={!organizer}
             >
               {UI_TEXT.common.confirm}
             </Button>

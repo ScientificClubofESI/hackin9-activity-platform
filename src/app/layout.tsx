@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { NavigationProgress } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { getConfig } from "@/lib/config/loader";
 import "./globals.css";
@@ -30,6 +32,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         {children}
       </body>
     </html>

@@ -644,17 +644,13 @@ export function FindTheWordView({
                     type="button"
                     variant="primary"
                     size="md"
-                    disabled={
-                      isSavingThisTeam || (!previewOnly && !organizer.trim())
-                    }
+                    loading={isSavingThisTeam}
+                    loadingText="Saving..."
+                    disabled={!previewOnly && !organizer.trim()}
                     onClick={() => void handleSaveTeam(row)}
                   >
                     <Save className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {isSavingThisTeam
-                        ? "Saving..."
-                        : `Save (${computed.points} ${currencyShort})`}
-                    </span>
+                    <span>{`Save (${computed.points} ${currencyShort})`}</span>
                   </Button>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { PublicShell } from "@/components/shells";
@@ -13,6 +13,7 @@ import {
   CardTitle,
   Input,
   Select,
+  startNavigationProgress,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
@@ -36,8 +37,22 @@ export function AccessForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+  const focusCodeAfterResetRef = useRef(false);
+
+  useEffect(() => {
+    if (!submitting && focusCodeAfterResetRef.current) {
+      focusCodeAfterResetRef.current = false;
+      codeInputRef.current?.focus();
+    }
+  }, [submitting]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) {
+      return;
+    }
+
     setError(null);
 
     if (!target) {
@@ -71,10 +86,15 @@ export function AccessForm({
       };
 
       if (!res.ok) {
+        setCode("");
         setError(payload.error ?? UI_TEXT.access.invalidCodeError);
+        focusCodeAfterResetRef.current = true;
+        setSubmitting(false);
         return;
       }
 
+      // Keep submitting=true until the next route replaces this view.
+      startNavigationProgress();
       if (payload.role === "tech") {
         router.push("/tech/ranking");
       } else {
@@ -82,8 +102,9 @@ export function AccessForm({
       }
       router.refresh();
     } catch {
+      setCode("");
       setError(UI_TEXT.common.unexpectedError);
-    } finally {
+      focusCodeAfterResetRef.current = true;
       setSubmitting(false);
     }
   }
@@ -101,6 +122,7 @@ export function AccessForm({
             label={UI_TEXT.access.roleSelectLabel}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
+            disabled={submitting}
             required
           >
             <option value="">{UI_TEXT.access.roleSelectPlaceholder}</option>
@@ -115,6 +137,7 @@ export function AccessForm({
           </Select>
 
           <Input
+            ref={codeInputRef}
             label={UI_TEXT.access.codeLabel}
             type="password"
             inputMode="numeric"
@@ -122,6 +145,7 @@ export function AccessForm({
             placeholder={UI_TEXT.access.codePlaceholder}
             maxLength={codeLength}
             value={code}
+            disabled={submitting}
             onChange={(e) =>
               setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
             }
@@ -136,11 +160,10 @@ export function AccessForm({
             size="lg"
             className="w-full"
             loading={submitting}
+            loadingText={UI_TEXT.access.signingIn}
           >
             <KeyRound className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {submitting ? UI_TEXT.access.signingIn : UI_TEXT.access.submitButton}
-            </span>
+            <span>{UI_TEXT.access.submitButton}</span>
           </Button>
         </form>
       </Card>

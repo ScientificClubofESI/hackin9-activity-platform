@@ -23,9 +23,18 @@ export function Spinner({
     <span
       role="status"
       aria-label={label}
-      className={`inline-flex items-center gap-2 text-[var(--color-brand-cyan)] ${className}`}
+      className={`inline-flex items-center gap-1.5 text-[var(--color-brand-cyan)] ${className}`}
     >
-      <Loader2 className={`animate-spin ${SIZE_CLASSES[size]}`} aria-hidden="true" />
+      <Loader2
+        className={`motion-safe:animate-spin motion-reduce:hidden ${SIZE_CLASSES[size]}`}
+        aria-hidden="true"
+      />
+      <span
+        aria-hidden="true"
+        className="hidden font-bold leading-none tracking-widest motion-reduce:inline"
+      >
+        ...
+      </span>
       <span className="sr-only">{label}</span>
     </span>
   );

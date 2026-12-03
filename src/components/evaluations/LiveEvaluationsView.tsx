@@ -281,7 +281,7 @@ export function LiveEvaluationsView({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={togglingId === item.id}
+                      loading={togglingId === item.id}
                       onClick={() => void toggleHidden(item.id, !item.hidden)}
                     >
                       {item.hidden ? (

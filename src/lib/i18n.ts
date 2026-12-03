@@ -31,7 +31,7 @@ export const UI_TEXT = {
     codeLabel: "4-digit access code",
     codePlaceholder: "••••",
     submitButton: "Sign in",
-    signingIn: "Verifying code...",
+    signingIn: "Signing in...",
     invalidCodeError: "Invalid access code. Please check your code and try again.",
     lockedOutError: "Too many failed attempts. Please wait before trying again.",
     teamPrefix: "Team",

@@ -318,7 +318,8 @@ export function EvaluationBar({
                     type="button"
                     variant="secondary"
                     size="sm"
-                    disabled={submitting}
+                    loading={submitting}
+                    loadingText="Retrying..."
                     onClick={() => void submitEvaluation()}
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -334,9 +335,9 @@ export function EvaluationBar({
                 variant="primary"
                 size="lg"
                 loading={submitting}
-                disabled={submitting}
+                loadingText="Sending..."
               >
-                {submitting ? "Sending..." : "Send"}
+                Send
               </Button>
             </div>
           </form>

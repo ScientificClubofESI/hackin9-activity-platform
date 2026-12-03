@@ -164,15 +164,12 @@ export function ConfirmationScreen({
             type="button"
             variant="primary"
             loading={submitting}
-            disabled={submitting || missingOrganizer || entries.length === 0}
+            loadingText={UI_TEXT.tech.activities.submitting}
+            disabled={missingOrganizer || entries.length === 0}
             onClick={onConfirm}
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {submitting
-                ? UI_TEXT.tech.activities.submitting
-                : UI_TEXT.tech.activities.confirmSubmit}
-            </span>
+            <span>{UI_TEXT.tech.activities.confirmSubmit}</span>
           </Button>
         </div>
       </div>

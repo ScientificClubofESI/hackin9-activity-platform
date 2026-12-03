@@ -115,6 +115,10 @@ export function CheckinView({
     Set<string | number>
   >(() => new Set());
   const [mutating, setMutating] = useState(false);
+  const [activeMemberMutation, setActiveMemberMutation] = useState<{
+    kind: "validate" | "cancel";
+    id: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submittingFinish, setSubmittingFinish] = useState(false);
@@ -222,6 +226,7 @@ export function CheckinView({
 
       setError(null);
       setMutating(true);
+      setActiveMemberMutation({ kind: "validate", id: memberId });
       try {
         const res = await fetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/validate`,
@@ -250,6 +255,7 @@ export function CheckinView({
         setError(UI_TEXT.common.unexpectedError);
       } finally {
         setMutating(false);
+        setActiveMemberMutation(null);
       }
     },
     [
@@ -285,6 +291,7 @@ export function CheckinView({
 
       setError(null);
       setMutating(true);
+      setActiveMemberMutation({ kind: "cancel", id: validationId });
       try {
         const res = await fetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/cancel`,
@@ -312,6 +319,7 @@ export function CheckinView({
         setError(UI_TEXT.common.unexpectedError);
       } finally {
         setMutating(false);
+        setActiveMemberMutation(null);
       }
     },
     [
@@ -698,6 +706,10 @@ export function CheckinView({
                               type="button"
                               variant="secondary"
                               size="md"
+                              loading={
+                                activeMemberMutation?.kind === "cancel" &&
+                                activeMemberMutation.id === member.validationId
+                              }
                               disabled={
                                 mutating || (!previewOnly && !organizer.trim())
                               }
@@ -713,6 +725,10 @@ export function CheckinView({
                               type="button"
                               variant="primary"
                               size="md"
+                              loading={
+                                activeMemberMutation?.kind === "validate" &&
+                                activeMemberMutation.id === member.id
+                              }
                               disabled={
                                 mutating || (!previewOnly && !organizer.trim())
                               }

@@ -579,9 +579,11 @@ export function TransfersView({
                 type="submit"
                 variant="primary"
                 size="lg"
-                disabled={!canRecord || submitting}
+                loading={submitting}
+                loadingText="Recording..."
+                disabled={!canRecord}
               >
-                {submitting ? "Recording..." : "Record transfer"}
+                Record transfer
               </Button>
             </div>
           </form>

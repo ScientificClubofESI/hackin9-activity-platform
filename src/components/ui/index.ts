@@ -22,6 +22,12 @@ export {
   type ConfirmDialogProps,
   type ModalProps,
 } from "./Modal";
+export {
+  NavigationProgress,
+  TopProgressBar,
+  startNavigationProgress,
+  type TopProgressBarProps,
+} from "./NavigationProgress";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner";
 export { Switch, type SwitchProps } from "./Switch";

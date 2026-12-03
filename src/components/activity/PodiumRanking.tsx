@@ -169,6 +169,7 @@ export function PodiumRanking({
   const [states, setStates] = useState(initialStates);
   const [movements, setMovements] = useState(initialMovements);
   const [mutating, setMutating] = useState(false);
+  const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submittingFinish, setSubmittingFinish] = useState(false);
@@ -313,6 +314,11 @@ export function PodiumRanking({
 
       setError(null);
       setMutating(true);
+      setActiveActionKey(
+        action.type === "set_status"
+          ? `${action.teamNumber}:${action.status}`
+          : `place:${action.teamNumber}`,
+      );
       try {
         const res = await fetch(
           `/api/tech/activities/${activity.id}/ranking-state`,
@@ -338,6 +344,7 @@ export function PodiumRanking({
         setError(UI_TEXT.common.unexpectedError);
       } finally {
         setMutating(false);
+        setActiveActionKey(null);
       }
     },
     [activity.id, isFinished, organizer, params.participation_default, previewOnly, refresh],
@@ -541,6 +548,9 @@ export function PodiumRanking({
                           type="button"
                           variant="secondary"
                           size="sm"
+                          loading={
+                            activeActionKey === `${row.teamNumber}:upcoming`
+                          }
                           disabled={disabled}
                           onClick={() =>
                             void sendDraftAction({
@@ -558,6 +568,9 @@ export function PodiumRanking({
                           type="button"
                           variant="primary"
                           size="sm"
+                          loading={
+                            activeActionKey === `${row.teamNumber}:pitched`
+                          }
                           disabled={disabled}
                           onClick={() =>
                             void sendDraftAction({
@@ -580,6 +593,9 @@ export function PodiumRanking({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          loading={
+                            activeActionKey === `${row.teamNumber}:absent`
+                          }
                           disabled={disabled}
                           onClick={() =>
                             void sendDraftAction({
@@ -597,6 +613,9 @@ export function PodiumRanking({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          loading={
+                            activeActionKey === `${row.teamNumber}:upcoming`
+                          }
                           disabled={disabled}
                           onClick={() =>
                             void sendDraftAction({
