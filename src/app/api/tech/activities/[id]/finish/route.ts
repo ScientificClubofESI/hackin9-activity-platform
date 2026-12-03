@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { finishActivity, MovementError } from "@/lib/movements";
+import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 
 export async function POST(
   _request: Request,
@@ -14,6 +15,10 @@ export async function POST(
 
   try {
     const updated = await finishActivity(id);
+    await broadcastRealtimeEvent("ranking_updated", {
+      activityId: id,
+      status: "finished",
+    });
     return NextResponse.json({ activity: updated });
   } catch (err) {
     if (err instanceof MovementError) {

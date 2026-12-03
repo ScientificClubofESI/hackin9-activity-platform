@@ -5,9 +5,10 @@ import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
 import { createActivityMovements, MovementError } from "@/lib/movements";
 import {
-  computeActivityPoints,
+  computeLettersWords,
   type LettersWordsCounterParams,
 } from "@/lib/rules";
+import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export async function GET(
@@ -72,13 +73,16 @@ export async function GET(
   });
 }
 
+const wordEntrySchema = z.object({
+  text: z.string().trim(),
+  valid: z.boolean(),
+});
+
 const lettersWordsBodySchema = z.object({
   teamNumber: z.number().int().positive(),
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
-  played: z.boolean(),
   lettersCount: z.number().int().min(0),
-  validWordsCount: z.number().int().min(0),
-  words: z.array(z.string().trim().min(1)).optional(),
+  words: z.array(z.union([wordEntrySchema, z.string()])).default([]),
 });
 
 export async function POST(
@@ -127,16 +131,33 @@ export async function POST(
     );
   }
 
-  const { teamNumber, organizer, played, lettersCount, validWordsCount, words } =
-    parsed.data;
+  const { teamNumber, organizer, lettersCount, words } = parsed.data;
+
+  const normalizedWords = words
+    .map((entry) =>
+      typeof entry === "string"
+        ? { text: entry.trim(), valid: true }
+        : { text: entry.text.trim(), valid: entry.valid },
+    )
+    .filter((entry) => entry.text.length > 0);
 
   const ruleParams = activity.params as LettersWordsCounterParams;
-  const computed = computeActivityPoints("letters_words_counter", ruleParams, {
-    played,
-    lettersCount,
-    validWordsCount,
-    words,
+  const computed = computeLettersWords(ruleParams, {
+    letters: lettersCount,
+    words: normalizedWords,
   });
+
+  const movementResultDetail = {
+    played: true,
+    lettersCount: computed.lettersCount,
+    validWordsCount: computed.validWordsCount,
+    totalWordsCount: computed.totalWordsCount,
+    words: normalizedWords,
+    rawPoints: computed.rawPoints,
+    floorApplied: computed.floorApplied,
+    capApplied: computed.capApplied,
+    detailText: computed.detailText,
+  };
 
   try {
     const result = await createActivityMovements(
@@ -144,17 +165,21 @@ export async function POST(
       [
         {
           teamNumber,
-          points: computed.value,
-          result: computed.detail,
+          points: computed.points,
+          result: movementResultDetail,
         },
       ],
       organizer,
     );
 
+    await broadcastRealtimeEvent("activity_state_updated", {
+      activityId: activity.id,
+    });
+
     return NextResponse.json(
       {
-        points: computed.value,
-        detail: computed.detail,
+        points: computed.points,
+        detail: movementResultDetail,
         movementId: result.recorded[0]?.movementId ?? null,
       },
       { status: 201 },

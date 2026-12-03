@@ -13,6 +13,7 @@ export interface CounterProps {
   hint?: string;
   error?: string;
   disabled?: boolean;
+  hideLabel?: boolean;
   id?: string;
 }
 
@@ -26,6 +27,7 @@ export function Counter({
   hint,
   error,
   disabled = false,
+  hideLabel = false,
   id,
 }: CounterProps) {
   const generatedId = useId();
@@ -43,7 +45,11 @@ export function Counter({
     <div className="space-y-1.5">
       <label
         htmlFor={inputId}
-        className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+        className={
+          hideLabel
+            ? "sr-only"
+            : "block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+        }
       >
         {label}
       </label>

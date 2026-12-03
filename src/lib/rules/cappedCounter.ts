@@ -7,23 +7,25 @@ import type {
 
 export function computeCappedCounter(
   params: CappedCounterParams,
-  input: CappedCounterInput,
+  input: CappedCounterInput | number,
 ): RuleComputationResult {
-  if (!Number.isInteger(input.count) || input.count < 0) {
+  const count = typeof input === "number" ? input : input.count;
+
+  if (!Number.isInteger(count) || count < 0) {
     throw new Error("count must be a non-negative integer.");
   }
-  if (input.count > params.max_units) {
+  if (count > params.max_units) {
     throw new Error(`count cannot exceed max_units (${params.max_units}).`);
   }
 
-  const rawPoints = input.count * params.points_per_unit;
+  const rawPoints = count * params.points_per_unit;
   const floored = Math.max(params.floor_points, rawPoints);
   const value = Math.min(params.cap_points, floored);
 
   return {
     value,
     detail: {
-      count: input.count,
+      count,
       unitLabel: params.unit_label,
       rawPoints,
       capped: rawPoints > params.cap_points,

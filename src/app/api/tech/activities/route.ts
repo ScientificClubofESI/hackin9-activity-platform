@@ -9,6 +9,7 @@ const IMPLEMENTED_ACTIVITY_IDS = new Set([
   "find_the_word",
   "shark_tank_pitch",
   "random_object_game",
+  "secret_card_deduction",
 ]);
 
 export async function GET() {

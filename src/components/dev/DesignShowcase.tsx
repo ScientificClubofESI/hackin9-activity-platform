@@ -6,9 +6,11 @@ import {
   ActivityHeader,
   CheckinView,
   ConfirmationScreen,
+  CounterTable,
   PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
+import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import {
   Alert,
   Badge,
@@ -672,6 +674,99 @@ export function DesignShowcase() {
                       validatedBy: null,
                     },
                   ],
+                },
+              ],
+            }}
+          />
+
+          <FindTheWordView
+            previewOnly
+            currencyShort="HP"
+            activity={{
+              id: "preview_find_the_word",
+              name: "Find the Word — Preview",
+              min_points: 0,
+              max_points: 20,
+              status: "open",
+              params: {
+                points_per_letter: 1,
+                points_per_word: 3,
+                floor_points: 5,
+                cap_points: 20,
+                absence_points: 0,
+              },
+            }}
+            teams={[
+              { number: 1, name: "Team Alpha" },
+              { number: 2, name: "Team Beta" },
+              { number: 3, name: "Team Gamma" },
+            ]}
+            initialMovements={[
+              {
+                id: 1,
+                team_number: 1,
+                points: 11,
+                result: {
+                  lettersCount: 5,
+                  validWordsCount: 2,
+                  words: [
+                    { text: "CODE", valid: true },
+                    { text: "HACK", valid: true },
+                    { text: "XYZ", valid: false },
+                  ],
+                  detailText: "5 letters + 2 valid words × 3 = 11 points",
+                },
+                entered_by: "Hamza",
+                created_at: "2026-12-03T10:00:00Z",
+              },
+            ]}
+            initialStates={[]}
+          />
+
+          <CounterTable
+            previewOnly
+            currencyShort="HP"
+            initialSnapshot={{
+              activity: {
+                id: "preview_secret_card",
+                name: "Secret Card Deduction — Preview",
+                rule_type: "capped_counter",
+                params: {
+                  points_per_unit: 4,
+                  unit_label: "chiffre correct",
+                  max_units: 4,
+                  cap_points: 16,
+                  floor_points: 0,
+                },
+                min_points: 0,
+                max_points: 16,
+                status: "open",
+                finished_at: null,
+              },
+              rows: [
+                {
+                  teamNumber: 1,
+                  teamName: "Team Alpha",
+                  count: 3,
+                  points: 12,
+                  rawPoints: 12,
+                  capped: false,
+                },
+                {
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  count: 4,
+                  points: 16,
+                  rawPoints: 16,
+                  capped: false,
+                },
+                {
+                  teamNumber: 3,
+                  teamName: "Team Gamma",
+                  count: 0,
+                  points: 0,
+                  rawPoints: 0,
+                  capped: false,
                 },
               ],
             }}

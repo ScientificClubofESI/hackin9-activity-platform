@@ -67,3 +67,79 @@ export function boundsLettersWordsCounter(
     max_points: params.cap_points,
   };
 }
+
+export interface WordEntryInput {
+  text: string;
+  valid: boolean;
+}
+
+export interface ComputeLettersWordsInput {
+  letters: number;
+  words: WordEntryInput[];
+}
+
+export interface ComputeLettersWordsResult {
+  points: number;
+  rawPoints: number;
+  floorApplied: boolean;
+  capApplied: boolean;
+  lettersCount: number;
+  validWordsCount: number;
+  totalWordsCount: number;
+  detailText: string;
+}
+
+/**
+ * Pure calculation for Find the Word (letters_words_counter) from explicit
+ * letter count and a list of { text, valid } word entries.
+ */
+export function computeLettersWords(
+  params: LettersWordsCounterParams,
+  input: ComputeLettersWordsInput,
+): ComputeLettersWordsResult {
+  assertNonNegativeInt(input.letters, "letters");
+
+  const validWordsCount = input.words.filter(
+    (w) => w.valid && w.text.trim().length > 0,
+  ).length;
+  const totalWordsCount = input.words.filter(
+    (w) => w.text.trim().length > 0,
+  ).length;
+
+  const rawPoints =
+    input.letters * params.points_per_letter +
+    validWordsCount * params.points_per_word;
+
+  const floored = Math.max(params.floor_points, rawPoints);
+  const points = Math.min(params.cap_points, floored);
+  const floorApplied = rawPoints < params.floor_points;
+  const capApplied = rawPoints > params.cap_points;
+
+  const letterUnit = input.letters === 1 ? "letter" : "letters";
+  const wordUnit = validWordsCount === 1 ? "valid word" : "valid words";
+  const lettersPart =
+    params.points_per_letter === 1
+      ? `${input.letters} ${letterUnit}`
+      : `${input.letters} ${letterUnit} × ${params.points_per_letter}`;
+  const baseText = `${lettersPart} + ${validWordsCount} ${wordUnit} × ${params.points_per_word} = ${rawPoints} points`;
+
+  let detailText = baseText;
+  if (floorApplied && capApplied) {
+    detailText = `${baseText}, clamped -> ${points}`;
+  } else if (floorApplied) {
+    detailText = `${baseText}, floor applied -> ${points}`;
+  } else if (capApplied) {
+    detailText = `${baseText}, cap applied -> ${points}`;
+  }
+
+  return {
+    points,
+    rawPoints,
+    floorApplied,
+    capApplied,
+    lettersCount: input.letters,
+    validWordsCount,
+    totalWordsCount,
+    detailText,
+  };
+}

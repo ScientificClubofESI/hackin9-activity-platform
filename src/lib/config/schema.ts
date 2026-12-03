@@ -55,7 +55,7 @@ export const rankingParamsSchema = z
     }
   });
 
-const cappedCounterParamsSchema = z
+export const cappedCounterParamsSchema = z
   .object({
     points_per_unit: nonNegativeInt,
     unit_label: nonEmptyTrimmedString,

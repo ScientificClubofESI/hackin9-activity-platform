@@ -63,7 +63,11 @@ export {
 } from "./cappedCounter";
 export {
   boundsLettersWordsCounter,
+  computeLettersWords,
   computeLettersWordsCounter,
+  type ComputeLettersWordsInput,
+  type ComputeLettersWordsResult,
+  type WordEntryInput,
 } from "./lettersWordsCounter";
 export {
   boundsMemberValidation,

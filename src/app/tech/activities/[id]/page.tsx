@@ -4,11 +4,13 @@ import { ArrowLeft, Clock } from "lucide-react";
 import {
   ActivityHeader,
   CheckinView,
+  CounterTable,
   PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { getCheckinStandings } from "@/lib/activities/checkinService";
+import { getCounterSnapshot } from "@/lib/activities/counterService";
 import { getConfig } from "@/lib/config/loader";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
@@ -67,6 +69,16 @@ export default async function ActivityDetailPlaceholderPage({
     const initialSnapshot = await getCheckinStandings(act.id);
     return (
       <CheckinView
+        initialSnapshot={initialSnapshot}
+        currencyShort={currencyShort}
+      />
+    );
+  }
+
+  if (act.rule_type === "capped_counter") {
+    const initialSnapshot = await getCounterSnapshot(act.id);
+    return (
+      <CounterTable
         initialSnapshot={initialSnapshot}
         currencyShort={currencyShort}
       />

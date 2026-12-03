@@ -5,6 +5,7 @@ export {
   type ConfirmationEntry,
   type ConfirmationScreenProps,
 } from "./ConfirmationScreen";
+export { CounterTable, type CounterTableProps } from "./CounterTable";
 export {
   PodiumRanking,
   type PodiumRankingActivity,

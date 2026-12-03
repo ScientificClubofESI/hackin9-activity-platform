@@ -26,6 +26,7 @@ export interface ConfirmationEntry {
 export interface ConfirmationScreenProps {
   title?: string;
   description?: string;
+  resultHeader?: string;
   entries: ConfirmationEntry[];
   currencyShort: string;
   organizerName: string;
@@ -38,6 +39,7 @@ export interface ConfirmationScreenProps {
 export function ConfirmationScreen({
   title = UI_TEXT.tech.activities.confirmScreenTitle,
   description = UI_TEXT.tech.activities.confirmScreenDesc,
+  resultHeader = "Result",
   entries,
   currencyShort,
   organizerName,
@@ -117,7 +119,7 @@ export function ConfirmationScreen({
               : [
                   {
                     key: "result",
-                    header: "Result",
+                    header: resultHeader,
                     cell: (row: ConfirmationEntry) => (
                       <span className="text-[var(--color-text-muted)]">
                         {row.resultSummary}
