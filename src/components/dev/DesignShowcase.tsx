@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Inbox, Play, Trash2 } from "lucide-react";
+import { Check, Inbox, LogOut, Play, Trash2 } from "lucide-react";
+import { HeaderMenu } from "@/components/shells";
 import {
   ActivityHeader,
   CheckinView,
@@ -1226,6 +1227,190 @@ export function DesignShowcase() {
                   </div>
                 </div>
               </Card>
+            </div>
+          </div>
+        </Card>
+
+        {/* Simplified Team & Tech Shell Top Bars */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Authenticated Shell Top Bars (Desktop &amp; Narrow)</CardTitle>
+            <CardDescription>
+              3-zone baseline layout (logo link + quiet role badge, Evaluation focus CTA, Organizer &amp; ghost Log out) with mobile HeaderMenu from 360px up.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Desktop — Tech Shell (3 zones, uniform 44px height)
+              </p>
+              <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
+                <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)] overflow-x-auto scrollbar-thin">
+                  <div className="flex shrink-0 items-center gap-[var(--space-3)]">
+                    <BrandLogo variant="textual" height={24} />
+                    <Badge
+                      variant="muted"
+                      className="min-h-11 shrink-0 whitespace-nowrap px-[var(--space-3)] py-0 font-normal"
+                    >
+                      {UI_TEXT.tech.navTitle}
+                    </Badge>
+                  </div>
+                  <EvaluationBar
+                    href="/tech/evaluations"
+                    config={{
+                      enabled: true,
+                      scale: { min: 1, max: 5 },
+                      justification: { min_length: 10, max_length: 500 },
+                      oneSubmissionPerDevice: true,
+                    }}
+                    previewState={{
+                      state: "open",
+                      team: { number: 2, name: "Team Beta" },
+                    }}
+                  />
+                  <div className="flex shrink-0 items-center gap-[var(--space-4)]">
+                    <div className="flex shrink-0 items-center gap-[var(--space-2)]">
+                      <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                        {UI_TEXT.tech.organizerLabel}
+                      </span>
+                      <div className="w-40">
+                        <Select
+                          label={UI_TEXT.tech.organizerLabel}
+                          hideLabel
+                          defaultValue="Hamza"
+                        >
+                          <option value="Hamza">Hamza</option>
+                          <option value="Dalila">Dalila</option>
+                        </Select>
+                      </div>
+                    </div>
+                    <Button variant="ghost" size="md">
+                      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{UI_TEXT.common.logout}</span>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Desktop — Team Shell
+              </p>
+              <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
+                <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)]">
+                  <div className="flex shrink-0 items-center gap-[var(--space-3)]">
+                    <BrandLogo variant="textual" height={24} />
+                    <Badge
+                      variant="muted"
+                      className="min-h-11 shrink-0 whitespace-nowrap px-[var(--space-3)] py-0 font-normal"
+                    >
+                      {formatTeamLabel(1, "Team Alpha")}
+                    </Badge>
+                  </div>
+                  <EvaluationBar
+                    href="/evaluate"
+                    config={{
+                      enabled: true,
+                      scale: { min: 1, max: 5 },
+                      justification: { min_length: 10, max_length: 500 },
+                      oneSubmissionPerDevice: true,
+                    }}
+                    previewState={{ state: "closed" }}
+                  />
+                  <Button variant="ghost" size="md">
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{UI_TEXT.common.logout}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                  Narrow (360px) — Tech Shell + Compact Menu
+                </p>
+                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)] pb-56">
+                  <div className="flex items-center justify-between gap-[var(--space-2)]">
+                    <BrandLogo variant="textual" height={24} />
+                    <EvaluationBar
+                      href="/tech/evaluations"
+                      config={{
+                        enabled: true,
+                        scale: { min: 1, max: 5 },
+                        justification: { min_length: 10, max_length: 500 },
+                        oneSubmissionPerDevice: true,
+                      }}
+                      previewState={{
+                        state: "open",
+                        team: { number: 2, name: "Team Beta" },
+                      }}
+                    />
+                    <HeaderMenu
+                      ariaLabel="Preview tech mobile menu"
+                      triggerLabel="Hamza"
+                      initialOpen
+                    >
+                      <div className="space-y-[var(--space-3)]">
+                        <Badge
+                          variant="muted"
+                          className="min-h-11 w-full justify-center px-[var(--space-3)] py-0 font-normal"
+                        >
+                          {UI_TEXT.tech.navTitle}
+                        </Badge>
+                        <Select
+                          label={UI_TEXT.tech.organizerLabel}
+                          defaultValue="Hamza"
+                        >
+                          <option value="Hamza">Hamza</option>
+                          <option value="Dalila">Dalila</option>
+                        </Select>
+                        <Button variant="ghost" size="md" className="w-full">
+                          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{UI_TEXT.common.logout}</span>
+                        </Button>
+                      </div>
+                    </HeaderMenu>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                  Narrow (360px) — Team Shell
+                </p>
+                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
+                  <div className="flex items-center justify-between gap-[var(--space-2)]">
+                    <BrandLogo variant="textual" height={24} />
+                    <EvaluationBar
+                      href="/evaluate"
+                      config={{
+                        enabled: true,
+                        scale: { min: 1, max: 5 },
+                        justification: { min_length: 10, max_length: 500 },
+                        oneSubmissionPerDevice: true,
+                      }}
+                      previewState={{ state: "closed" }}
+                    />
+                    <HeaderMenu ariaLabel="Preview team mobile menu">
+                      <div className="space-y-[var(--space-3)]">
+                        <Badge
+                          variant="muted"
+                          className="min-h-11 w-full justify-center px-[var(--space-3)] py-0 font-normal"
+                        >
+                          {formatTeamLabel(1, "Team Alpha")}
+                        </Badge>
+                        <Button variant="ghost" size="md" className="w-full">
+                          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{UI_TEXT.common.logout}</span>
+                        </Button>
+                      </div>
+                    </HeaderMenu>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </Card>

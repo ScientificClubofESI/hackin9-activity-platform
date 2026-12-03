@@ -5,6 +5,7 @@ import type {
   KeyboardEvent,
   MouseEvent,
   ReactNode,
+  Ref,
 } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
@@ -21,6 +22,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * the top progress bar indicates in-flight requests globally.
    */
   loadingText?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 
@@ -58,6 +60,7 @@ export function Button({
   style,
   onClick,
   onKeyDown,
+  ref,
   children,
   ...rest
 }: ButtonProps) {
@@ -90,6 +93,7 @@ export function Button({
 
   return (
     <button
+      ref={ref}
       type={loading ? "button" : type}
       disabled={isBlocked}
       aria-busy={loading ? "true" : undefined}

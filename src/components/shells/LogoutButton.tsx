@@ -7,7 +7,11 @@ import { Button, startNavigationProgress } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 
-export function LogoutButton() {
+export interface LogoutButtonProps {
+  className?: string;
+}
+
+export function LogoutButton({ className = "" }: LogoutButtonProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -25,12 +29,13 @@ export function LogoutButton() {
 
   return (
     <Button
-      variant="secondary"
-      size="sm"
+      variant="ghost"
+      size="md"
       onClick={handleLogout}
       loading={loading}
+      className={className}
     >
-      <LogOut className="h-4 w-4" aria-hidden="true" />
+      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{UI_TEXT.common.logout}</span>
     </Button>
   );

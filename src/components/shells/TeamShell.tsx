@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { Badge, BrandLogo } from "@/components/ui";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { Badge } from "@/components/ui";
 import { LogoutButton } from "./LogoutButton";
+import { ShellTopBar } from "./ShellTopBar";
 
 export interface TeamShellProps {
-  eventName: string;
+  /** @deprecated Unused in top bar; kept optional for compatibility. */
+  eventName?: string;
   teamLabel: string;
   evaluationButton?: ReactNode;
   children: ReactNode;
@@ -12,39 +13,38 @@ export interface TeamShellProps {
 
 /**
  * Authenticated team shell for HackPoints.
- * Displays the compact Evaluation button inside the top header beside Logout.
+ * Displays a simplified 3-zone header: logo link + quiet team badge, Evaluation button, and Logout / mobile menu.
  */
 export function TeamShell({
-  eventName,
   teamLabel,
   evaluationButton,
   children,
 }: TeamShellProps) {
   return (
     <div className="min-h-screen bg-[var(--color-background)]">
-      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo variant="textual" height={26} />
-            <div className="hidden h-5 w-px bg-[var(--color-border-dark)] sm:block" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                  {`${PRODUCT_NAME} · ${eventName}`}
-                </span>
-                <Badge variant="blue">{teamLabel}</Badge>
-              </div>
-            </div>
+      <ShellTopBar
+        homeHref="/team"
+        maxWidthClass="max-w-4xl"
+        roleBadge={teamLabel}
+        evaluationButton={evaluationButton}
+        desktopRight={<LogoutButton />}
+        mobileMenuLabel="Team menu"
+        mobileMenuContent={
+          <div className="space-y-[var(--space-3)]">
+            <Badge
+              variant="muted"
+              className="min-h-11 w-full justify-center px-[var(--space-3)] py-0 font-normal"
+            >
+              {teamLabel}
+            </Badge>
+            <LogoutButton className="w-full" />
           </div>
+        }
+      />
 
-          <div className="flex items-center gap-2.5">
-            {evaluationButton}
-            <LogoutButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-3xl px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-3xl px-[var(--space-4)] py-[var(--space-5)]">
+        {children}
+      </main>
     </div>
   );
 }

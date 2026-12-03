@@ -54,7 +54,7 @@ export function EvaluationBar({
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
-      className={`inline-flex min-h-11 max-w-full shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-pill)] px-3.5 py-2 text-[var(--text-xs)] font-bold transition-colors sm:px-4 ${stateClasses}`}
+      className={`inline-flex min-h-11 max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-xs)] font-bold transition-colors sm:px-[var(--space-4)] ${stateClasses}`}
     >
       {isOpen ? (
         <>
@@ -62,7 +62,7 @@ export function EvaluationBar({
             aria-hidden="true"
             className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-text-dark)]"
           />
-          <span className="truncate max-w-[140px] sm:max-w-none">
+          <span className="max-w-[96px] truncate sm:max-w-[160px] lg:max-w-none">
             {`Open: ${formatTeamLabel(current.team.number, current.team.name)}`}
           </span>
         </>
