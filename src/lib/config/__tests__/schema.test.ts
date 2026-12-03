@@ -1,0 +1,191 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { parseAndValidateConfig } from "@/lib/config/loader";
+
+function buildValidConfig() {
+  return {
+    settings: {
+      event_name: "HackIN 2026",
+      ui_language: "en",
+      labels: {
+        currency_short: "HP",
+        currency_name: "Hack Points",
+        team: "team",
+        technical_team: "technical team",
+        secret_card: "Secret Card",
+      },
+      modules: { points: true, evaluation: true },
+    },
+    access: {
+      code_length: 4,
+      max_failed_attempts: 5,
+      lockout_minutes: 10,
+      session_duration_hours: 72,
+    },
+    technical_team: { code: "0000" },
+    organizers: ["Org A", "Org B"],
+    teams: [
+      { number: 1, name: "Alpha", code: "1111", members: ["Alice", "Bob"] },
+      { number: 2, name: "Bravo", code: "2222", members: ["Carol", "Dave"] },
+    ],
+    scoring: {
+      starting_points: 0,
+      allow_negative_total: false,
+      expected_max_total: 100,
+    },
+    activities: [
+      {
+        id: "on_time_checkin",
+        name: "On-Time Check-in",
+        order: 1,
+        rule_type: "member_validation",
+        input_mode: "member_validation_table",
+        params: {
+          participation_points: 5,
+          min_validated_members: 1,
+          completion_bonus: { top_n: 3, points: 10 },
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 15,
+      },
+      {
+        id: "find_the_word",
+        name: "Find the Word",
+        order: 2,
+        rule_type: "letters_words_counter",
+        input_mode: "counter_and_word_list",
+        params: {
+          points_per_letter: 1,
+          points_per_word: 3,
+          floor_points: 5,
+          cap_points: 20,
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 20,
+      },
+      {
+        id: "shark_tank_pitch",
+        name: "Shark Tank Pitch",
+        order: 3,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [15, 13, 10],
+          participation_points: 6,
+          participation_default: "absent",
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 15,
+      },
+      {
+        id: "random_object_game",
+        name: "Random Object Game",
+        order: 4,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [34, 24, 14],
+          participation_points: 4,
+          participation_default: "present",
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 34,
+      },
+      {
+        id: "secret_card_deduction",
+        name: "Secret Card Deduction",
+        order: 5,
+        rule_type: "capped_counter",
+        input_mode: "counter",
+        params: {
+          points_per_unit: 4,
+          unit_label: "correct digit",
+          max_units: 4,
+          cap_points: 16,
+          floor_points: 0,
+        },
+        min_points: 0,
+        max_points: 16,
+      },
+    ],
+    offers: {
+      presentation_slot: {
+        enabled: true,
+        name: "Slot",
+        price: 45,
+        max_per_team: 1,
+        slot_exclusive: true,
+        random_draw_for_remaining: true,
+        slots: [
+          { number: 1, start_time: "10:00" },
+          { number: 2, start_time: "10:12" },
+        ],
+        base_duration_minutes: 10,
+      },
+      extra_time: {
+        enabled: true,
+        name: "Extra Time",
+        step_seconds: 30,
+        tiers: [
+          { added_seconds: 30, total_cost: 10 },
+          { added_seconds: 60, total_cost: 22 },
+        ],
+        one_active_tier_per_team: true,
+        upgrade_pays_difference: true,
+        downgrade_allowed: false,
+      },
+      transfers: {
+        enabled: true,
+        min_amount: 1,
+        secret_card_digit_positions: [1, 2, 3, 4],
+        require_digit_verified: true,
+      },
+    },
+    evaluation: {
+      enabled: true,
+      scale: { min: 1, max: 5 },
+      justification: { min_length: 10, max_length: 300 },
+      ui_language: "en",
+      one_submission_per_device_per_team: true,
+    },
+  };
+}
+
+describe("hackinConfigSchema", () => {
+  it("accepts a valid configuration matching the schema", () => {
+    const cfg = parseAndValidateConfig(buildValidConfig());
+    expect(cfg.teams).toHaveLength(2);
+    expect(cfg.activities).toHaveLength(5);
+  });
+
+  it("rejects duplicate team numbers, duplicate organizers, and invalid 4-digit codes", () => {
+    const bad = buildValidConfig();
+    bad.teams[1].number = 1;
+    bad.teams[0].code = "12ab";
+    bad.organizers.push("org a");
+
+    expect(() => parseAndValidateConfig(bad)).toThrow(
+      /Duplicate team number: 1/,
+    );
+  });
+
+  it("rejects mismatched expected_max_total or invalid podium ordering", () => {
+    const bad = buildValidConfig();
+    bad.scoring.expected_max_total = 99;
+    expect(() => parseAndValidateConfig(bad)).toThrow(/expected_max_total/);
+
+    const badPodium = buildValidConfig();
+    (badPodium.activities[2].params as { podium_points: number[] }).podium_points = [
+      10, 15, 10,
+    ];
+    expect(() => parseAndValidateConfig(badPodium)).toThrow(
+      /ordered from highest to lowest/,
+    );
+  });
+});

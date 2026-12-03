@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "import:config": "tsx scripts/import-config.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

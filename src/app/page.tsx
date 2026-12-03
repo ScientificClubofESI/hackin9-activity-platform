@@ -1,31 +1,39 @@
-import {
-  Badge,
-  BrandLogo,
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
-import { UI_TEXT } from "@/lib/i18n";
+import { redirect } from "next/navigation";
+import { AccessForm } from "@/components/access/AccessForm";
+import { getSession } from "@/lib/auth/session";
+import { getConfig } from "@/lib/config/loader";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function AccessPage() {
+  const session = await getSession();
+  if (session?.role === "tech") {
+    redirect("/tech/ranking");
+  }
+  if (session?.role === "team") {
+    redirect("/team");
+  }
+
+  const config = getConfig();
+  const admin = getSupabaseAdminClient();
+  const { data: teams } = await admin
+    .from("teams")
+    .select("number, name")
+    .order("number", { ascending: true });
+
+  const fallbackTeams = config.teams.map((t) => ({
+    number: t.number,
+    name: t.name,
+  }));
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8">
-      <div className="mb-6 flex justify-center">
-        <BrandLogo variant="textual" height={40} />
-      </div>
-      <Card>
-        <CardHeader>
-          <div className="mb-2">
-            <Badge variant="cyan">{UI_TEXT.evaluationBar.barLabel}</Badge>
-          </div>
-          <CardTitle>{UI_TEXT.access.title}</CardTitle>
-          <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
-        </CardHeader>
-        <p className="text-sm text-[var(--color-text-muted)]">
-          {UI_TEXT.common.todoNotice}
-        </p>
-      </Card>
-    </main>
+    <AccessForm
+      eventName={config.settings.event_name}
+      technicalTeamLabel={config.settings.labels.technical_team}
+      teamLabel={config.settings.labels.team}
+      codeLength={config.access.code_length}
+      teams={teams && teams.length > 0 ? teams : fallbackTeams}
+    />
   );
 }
