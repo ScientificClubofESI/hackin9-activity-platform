@@ -54,13 +54,34 @@ export function formatMovementDisplayTitle(
     return "Extra time";
   }
 
+  if (kind === "transfer") {
+    const relatedTeamNumber =
+      result && typeof result.relatedTeamNumber === "number"
+        ? result.relatedTeamNumber
+        : null;
+    const relatedTeamName =
+      result && typeof result.relatedTeamName === "string"
+        ? result.relatedTeamName
+        : null;
+    const digitPosition =
+      result && typeof result.digitPosition === "number"
+        ? result.digitPosition
+        : null;
+
+    if (relatedTeamNumber !== null && digitPosition !== null) {
+      const teamDesc = relatedTeamName
+        ? `team ${relatedTeamNumber} (${relatedTeamName})`
+        : `team ${relatedTeamNumber}`;
+      return `Exchange with ${teamDesc}, digit ${digitPosition}`;
+    }
+    return "HP exchange";
+  }
+
   if (title && title.trim().length > 0) {
     return title;
   }
 
   switch (kind) {
-    case "transfer":
-      return "HP transfer";
     case "manual":
       return "Manual entry";
     case "activity":

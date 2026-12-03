@@ -12,6 +12,7 @@ import {
 } from "@/components/activity";
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { PurchasesView } from "@/components/tech/PurchasesView";
+import { TransfersView } from "@/components/tech/TransfersView";
 import {
   Alert,
   Badge,
@@ -843,6 +844,41 @@ export function DesignShowcase() {
                 { addedSeconds: 60, totalCost: 22 },
                 { addedSeconds: 90, totalCost: 36 },
                 { addedSeconds: 120, totalCost: 52 },
+              ],
+            }}
+          />
+
+          <TransfersView
+            previewOnly
+            currencyShort="HP"
+            initialSnapshot={{
+              config: {
+                enabled: true,
+                minAmount: 1,
+                digitPositions: [1, 2, 3, 4],
+                requireDigitVerified: true,
+              },
+              teams: [
+                { teamNumber: 3, teamName: "Team Charlie", balance: 62 },
+                { teamNumber: 5, teamName: "Team Echo", balance: 10 },
+                { teamNumber: 6, teamName: "Team Foxtrot", balance: 45 },
+              ],
+              transfers: [
+                {
+                  transferId: "preview-tr-1",
+                  movementId: 101,
+                  createdAt: "2026-12-03T11:05:12.000Z",
+                  buyerTeam: 3,
+                  buyerName: "Team Charlie",
+                  sellerTeam: 5,
+                  sellerName: "Team Echo",
+                  amount: 20,
+                  digitPosition: 2,
+                  organizer: "Hamza",
+                  status: "active",
+                  cancelledBy: null,
+                  cancelledAt: null,
+                },
               ],
             }}
           />

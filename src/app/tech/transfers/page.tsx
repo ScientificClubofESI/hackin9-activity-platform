@@ -1,12 +1,17 @@
-import { TechTodoPage } from "@/components/tech/TechTodoPage";
-import { UI_TEXT } from "@/lib/i18n";
+import { TransfersView } from "@/components/tech/TransfersView";
+import { getConfig } from "@/lib/config/loader";
+import { getTransfersSnapshot } from "@/lib/transfers/service";
 
-export default function TechTransfersPage() {
+export const dynamic = "force-dynamic";
+
+export default async function TechTransfersPage() {
+  const config = getConfig();
+  const initialSnapshot = await getTransfersSnapshot();
+
   return (
-    <TechTodoPage
-      title={UI_TEXT.tech.stubs.transfersTitle}
-      description={UI_TEXT.tech.stubs.transfersDesc}
-      todoDetails="TODO: Implement paired debit/credit point_movements linked by transfer_id, related_team, and digit_position (1-4)."
+    <TransfersView
+      initialSnapshot={initialSnapshot}
+      currencyShort={config.settings.labels.currency_short}
     />
   );
 }

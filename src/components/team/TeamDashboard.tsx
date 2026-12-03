@@ -95,6 +95,19 @@ function formatResultSummary(result: Record<string, unknown> | null): string | n
         : "";
     return `${formatExtraTimeDuration(result.addedSeconds)}${prev}`;
   }
+  if (
+    typeof result.relatedTeamNumber === "number" &&
+    typeof result.digitPosition === "number"
+  ) {
+    const teamName =
+      typeof result.relatedTeamName === "string"
+        ? result.relatedTeamName
+        : `Team ${result.relatedTeamNumber}`;
+    const label = formatTeamLabel(result.relatedTeamNumber, teamName);
+    return result.role === "buyer"
+      ? `Seller: ${label} · Digit #${result.digitPosition}`
+      : `Buyer: ${label} · Digit #${result.digitPosition}`;
+  }
   if (typeof result.count === "number") {
     return `${result.count} correct`;
   }
