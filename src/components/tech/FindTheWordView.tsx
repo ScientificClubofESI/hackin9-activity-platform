@@ -3,15 +3,19 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import {
+  ActivityHeader,
+  ConfirmationScreen,
+  TeamActivityTable,
+} from "@/components/activity";
+import { useOrganizer } from "@/components/tech/OrganizerContext";
+import {
   Alert,
   Badge,
   Button,
   Card,
-  CardDescription,
   CardHeader,
   CardTitle,
   Counter,
-  EmptyState,
   Select,
   Switch,
   Textarea,
@@ -41,11 +45,10 @@ export interface FindTheWordProps {
     name: string;
     min_points: number;
     max_points: number;
-    status: string;
+    status: "open" | "finished";
     params: LettersWordsCounterParams;
   };
   teams: Array<{ number: number; name: string }>;
-  organizers: Array<{ id: number; name: string }>;
   initialMovements: ActiveMovement[];
   initialStates: TeamState[];
 }
@@ -54,28 +57,40 @@ export function FindTheWordView({
   currencyShort,
   activity,
   teams,
-  organizers,
   initialMovements,
   initialStates,
 }: FindTheWordProps) {
+  const { organizer } = useOrganizer();
   const [movements, setMovements] = useState<ActiveMovement[]>(initialMovements);
   const [teamStates, setTeamStates] = useState<TeamState[]>(initialStates);
   const [teamNumber, setTeamNumber] = useState<string>("");
-  const [organizerName, setOrganizerName] = useState<string>(
-    organizers[0]?.name ?? "",
-  );
   const [played, setPlayed] = useState(true);
   const [lettersCount, setLettersCount] = useState<number>(0);
   const [validWordsCount, setValidWordsCount] = useState<number>(0);
   const [wordsText, setWordsText] = useState("");
+  const [confirmStep, setConfirmStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const scoredTeamNumbers = useMemo(
-    () => new Set(movements.map((m) => m.team_number)),
+  const movementByTeam = useMemo(
+    () => new Map(movements.map((m) => [m.team_number, m])),
     [movements],
   );
+  const stateByTeam = useMemo(
+    () => new Map(teamStates.map((s) => [s.team_number, s])),
+    [teamStates],
+  );
+
+  const recordedCount = useMemo(() => {
+    const recorded = new Set<number>(movements.map((m) => m.team_number));
+    for (const s of teamStates) {
+      if (s.status === "absent" || s.status === "scored") {
+        recorded.add(s.team_number);
+      }
+    }
+    return recorded.size;
+  }, [movements, teamStates]);
 
   const parsedWords = useMemo(
     () =>
@@ -99,6 +114,9 @@ export function FindTheWordView({
     }
   }, [activity.params, played, lettersCount, validWordsCount, parsedWords]);
 
+  const selectedTeam = teams.find((t) => String(t.number) === teamNumber);
+  const isFinished = activity.status === "finished";
+
   async function reloadActivity() {
     const res = await fetch(`/api/tech/activities/${activity.id}`, {
       cache: "no-store",
@@ -112,29 +130,34 @@ export function FindTheWordView({
     setTeamStates(payload.teamStates);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleReview(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSuccess(null);
 
-    const parsedTeam = Number(teamNumber);
-    if (!Number.isInteger(parsedTeam) || parsedTeam <= 0) {
+    if (!selectedTeam) {
       setError(UI_TEXT.tech.activities.selectTeamPlaceholder);
       return;
     }
-    if (!organizerName) {
-      setError(UI_TEXT.tech.activities.selectOrganizerPlaceholder);
+    if (!organizer) {
+      setError(UI_TEXT.tech.organizerRequired);
       return;
     }
+    setConfirmStep(true);
+  }
 
+  async function handleConfirmSubmit() {
+    if (!selectedTeam || !organizer) return;
+    setError(null);
     setSubmitting(true);
+
     try {
       const res = await fetch(`/api/tech/activities/${activity.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          teamNumber: parsedTeam,
-          organizerName,
+          teamNumber: selectedTeam.number,
+          organizer,
           played,
           lettersCount: played ? lettersCount : 0,
           validWordsCount: played ? validWordsCount : 0,
@@ -153,6 +176,7 @@ export function FindTheWordView({
       }
 
       await reloadActivity();
+      setConfirmStep(false);
       setSuccess(
         `${UI_TEXT.tech.activities.successMessage} (${payload.points ?? 0} ${currencyShort})`,
       );
@@ -168,23 +192,68 @@ export function FindTheWordView({
     }
   }
 
+  const teamRows = teams.map((t) => {
+    const m = movementByTeam.get(t.number);
+    const st = stateByTeam.get(t.number);
+    const status = m
+      ? "scored"
+      : st?.status === "absent"
+        ? "absent"
+        : "pending";
+    return {
+      teamNumber: t.number,
+      teamName: t.name,
+      status,
+      points: m ? m.points : st?.status === "absent" ? 0 : null,
+      enteredBy: m?.entered_by ?? null,
+    };
+  });
+
   return (
     <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{activity.name}</CardTitle>
-            <Badge variant="cyan">
-              {`${activity.min_points}–${activity.max_points} ${currencyShort}`}
-            </Badge>
-          </div>
-          <CardDescription>
-            {`${UI_TEXT.tech.activities.scaleTitle}: ${activity.params.points_per_letter} ${currencyShort}/letter + ${activity.params.points_per_word} ${currencyShort}/word · Floor ${activity.params.floor_points} ${currencyShort} (played) · Cap ${activity.params.cap_points} ${currencyShort} · Absent ${activity.params.absence_points} ${currencyShort}`}
-          </CardDescription>
-        </CardHeader>
+      <ActivityHeader
+        name={activity.name}
+        ruleType="letters_words_counter"
+        params={activity.params}
+        minPoints={activity.min_points}
+        maxPoints={activity.max_points}
+        currencyShort={currencyShort}
+        status={activity.status}
+        recordedCount={recordedCount}
+        totalTeams={teams.length}
+      />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+      {!isFinished && confirmStep && selectedTeam && preview ? (
+        <ConfirmationScreen
+          entries={[
+            {
+              teamNumber: selectedTeam.number,
+              teamName: selectedTeam.name,
+              resultSummary: played
+                ? `${lettersCount} letters, ${validWordsCount} words`
+                : "Absent",
+              points: preview.value,
+            },
+          ]}
+          currencyShort={currencyShort}
+          organizerName={organizer}
+          submitting={submitting}
+          error={error}
+          onConfirm={() => void handleConfirmSubmit()}
+          onBack={() => {
+            setConfirmStep(false);
+            setError(null);
+          }}
+        />
+      ) : null}
+
+      {!isFinished && !confirmStep ? (
+        <Card>
+          <form onSubmit={handleReview} className="space-y-4">
+            {!organizer ? (
+              <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
+            ) : null}
+
             <Select
               label={UI_TEXT.tech.activities.selectTeamLabel}
               value={teamNumber}
@@ -195,7 +264,9 @@ export function FindTheWordView({
                 {UI_TEXT.tech.activities.selectTeamPlaceholder}
               </option>
               {teams.map((t) => {
-                const alreadyScored = scoredTeamNumbers.has(t.number);
+                const alreadyScored =
+                  movementByTeam.has(t.number) ||
+                  stateByTeam.get(t.number)?.status === "absent";
                 return (
                   <option
                     key={t.number}
@@ -208,150 +279,136 @@ export function FindTheWordView({
               })}
             </Select>
 
-            <Select
-              label={UI_TEXT.tech.activities.selectOrganizerLabel}
-              value={organizerName}
-              onChange={(e) => setOrganizerName(e.target.value)}
-              required
-            >
-              <option value="">
-                {UI_TEXT.tech.activities.selectOrganizerPlaceholder}
-              </option>
-              {organizers.map((org) => (
-                <option key={org.id} value={org.name}>
-                  {org.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+            <Switch
+              label={UI_TEXT.tech.activities.absentLabel}
+              checked={!played}
+              onChange={(isAbsent) => setPlayed(!isAbsent)}
+            />
 
-          <Switch
-            label={UI_TEXT.tech.activities.absentLabel}
-            checked={!played}
-            onChange={(isAbsent) => setPlayed(!isAbsent)}
-          />
+            {played ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Counter
+                    label={UI_TEXT.tech.activities.lettersLabel}
+                    value={lettersCount}
+                    onChange={setLettersCount}
+                    min={0}
+                  />
 
-          {played ? (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Counter
-                  label={UI_TEXT.tech.activities.lettersLabel}
-                  value={lettersCount}
-                  onChange={setLettersCount}
-                  min={0}
+                  <Counter
+                    label={UI_TEXT.tech.activities.wordsLabel}
+                    value={validWordsCount}
+                    onChange={setValidWordsCount}
+                    min={0}
+                  />
+                </div>
+
+                <Textarea
+                  label={UI_TEXT.tech.activities.wordsListLabel}
+                  rows={2}
+                  value={wordsText}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setWordsText(next);
+                    const count = next
+                      .split(/[\n,]+/)
+                      .map((w) => w.trim())
+                      .filter(Boolean).length;
+                    if (count > 0) {
+                      setValidWordsCount(count);
+                    }
+                  }}
                 />
+              </>
+            ) : null}
 
-                <Counter
-                  label={UI_TEXT.tech.activities.wordsLabel}
-                  value={validWordsCount}
-                  onChange={setValidWordsCount}
-                  min={0}
-                />
+            {preview ? (
+              <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-cyan-tint)] px-4 py-3">
+                <div>
+                  <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    {UI_TEXT.tech.activities.previewTitle}
+                  </p>
+                  <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    {!played
+                      ? "Team absent (no movement created)"
+                      : `Raw: ${String(preview.detail.rawPoints)} ${currencyShort} (${String(preview.detail.clampedReason)} applied)`}
+                  </p>
+                </div>
+                <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                  {`${preview.value} ${currencyShort}`}
+                </span>
               </div>
+            ) : null}
 
-              <Textarea
-                label={UI_TEXT.tech.activities.wordsListLabel}
-                rows={2}
-                value={wordsText}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setWordsText(next);
-                  const count = next
-                    .split(/[\n,]+/)
-                    .map((w) => w.trim())
-                    .filter(Boolean).length;
-                  if (count > 0) {
-                    setValidWordsCount(count);
-                  }
-                }}
-              />
-            </>
-          ) : null}
+            {error ? <Alert variant="error">{error}</Alert> : null}
+            {success ? <Alert variant="success">{success}</Alert> : null}
 
-          {preview ? (
-            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-cyan-tint)] px-4 py-3">
-              <div>
-                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  {UI_TEXT.tech.activities.previewTitle}
-                </p>
-                <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  {!played
-                    ? "Team absent (no movement created)"
-                    : `Raw: ${String(preview.detail.rawPoints)} ${currencyShort} (${String(preview.detail.clampedReason)} applied)`}
-                </p>
-              </div>
-              <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
-                {`${preview.value} ${currencyShort}`}
-              </span>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={!organizer}
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>Review & confirm</span>
+              </Button>
             </div>
-          ) : null}
-
-          {error ? <Alert variant="error">{error}</Alert> : null}
-          {success ? <Alert variant="success">{success}</Alert> : null}
-
-          <div className="flex justify-end">
-            <Button type="submit" variant="primary" size="lg" loading={submitting}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {submitting
-                  ? UI_TEXT.tech.activities.submitting
-                  : UI_TEXT.tech.activities.confirmSubmit}
-              </span>
-            </Button>
-          </div>
-        </form>
-      </Card>
+          </form>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle>Recorded Entries ({movements.length})</CardTitle>
+          <CardTitle>Teams Progress</CardTitle>
         </CardHeader>
-        {movements.length === 0 && teamStates.length === 0 ? (
-          <EmptyState title={UI_TEXT.common.noData} />
-        ) : (
-          <ul className="divide-y divide-[var(--color-border-dark)] text-[var(--text-sm)]">
-            {movements.map((m) => {
-              const team = teams.find((t) => t.number === m.team_number);
-              return (
-                <li
-                  key={m.id}
-                  className="flex items-center justify-between gap-3 py-2.5"
+        <TeamActivityTable
+          readOnly={isFinished}
+          rows={teamRows}
+          columns={[
+            {
+              key: "team",
+              header: "Team",
+              cell: (row) => (
+                <span className="font-bold text-[var(--color-text-primary)]">
+                  {`${row.teamNumber}. ${row.teamName}`}
+                </span>
+              ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (row) => (
+                <Badge
+                  variant={
+                    row.status === "scored"
+                      ? "open"
+                      : row.status === "absent"
+                        ? "closed"
+                        : "muted"
+                  }
                 >
-                  <div>
-                    <span className="font-bold text-[var(--color-text-primary)]">
-                      {team ? `${team.number}. ${team.name}` : `Team ${m.team_number}`}
-                    </span>
-                    <span className="ml-2 text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                      by {m.entered_by}
-                    </span>
-                  </div>
-                  <Badge variant="open" className="tabular-nums">
-                    {`+${m.points} ${currencyShort}`}
-                  </Badge>
-                </li>
-              );
-            })}
-            {teamStates
-              .filter(
-                (s) =>
-                  s.status === "absent" && !scoredTeamNumbers.has(s.team_number),
-              )
-              .map((s) => {
-                const team = teams.find((t) => t.number === s.team_number);
-                return (
-                  <li
-                    key={`absent-${s.team_number}`}
-                    className="flex items-center justify-between gap-3 py-2.5"
-                  >
-                    <span className="font-bold text-[var(--color-text-muted)]">
-                      {team ? `${team.number}. ${team.name}` : `Team ${s.team_number}`}
-                    </span>
-                    <Badge variant="closed">Absent (0 {currencyShort})</Badge>
-                  </li>
-                );
-              })}
-          </ul>
-        )}
+                  {row.status}
+                </Badge>
+              ),
+            },
+            {
+              key: "points",
+              header: currencyShort,
+              align: "right",
+              cell: (row) => (
+                <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                  {row.points !== null ? `${row.points} ${currencyShort}` : "—"}
+                </span>
+              ),
+            },
+          ]}
+          renderExpandedRow={(row) => (
+            <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+              {row.enteredBy ? `Entered by ${row.enteredBy}` : "Not recorded yet"}
+            </span>
+          )}
+        />
       </Card>
     </div>
   );

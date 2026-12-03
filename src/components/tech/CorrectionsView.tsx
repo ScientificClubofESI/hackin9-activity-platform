@@ -1,0 +1,670 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Ban, Edit3, PlusCircle } from "lucide-react";
+import { useOrganizer } from "@/components/tech/OrganizerContext";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ConfirmDialog,
+  EmptyState,
+  Input,
+  Modal,
+  Select,
+  Spinner,
+  Table,
+} from "@/components/ui";
+import { UI_TEXT } from "@/lib/i18n";
+
+export interface LedgerMovement {
+  id: number;
+  team_number: number;
+  kind: "activity" | "slot_purchase" | "time_purchase" | "transfer" | "manual";
+  points: number;
+  status: "active" | "cancelled";
+  title: string | null;
+  result: Record<string, unknown> | null;
+  entered_by: string;
+  created_at: string;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  activity_id: string | null;
+  label: string | null;
+  transfer_id: string | null;
+  related_team: number | null;
+  replaces_id: number | null;
+}
+
+export interface CorrectionsViewProps {
+  currencyShort: string;
+  teams: Array<{ number: number; name: string }>;
+  activities: Array<{ id: string; name: string }>;
+}
+
+export function CorrectionsView({
+  currencyShort,
+  teams,
+  activities,
+}: CorrectionsViewProps) {
+  const { organizer } = useOrganizer();
+  const [selectedTeam, setSelectedTeam] = useState<string>(
+    teams[0] ? String(teams[0].number) : "",
+  );
+  const [total, setTotal] = useState<number>(0);
+  const [rank, setRank] = useState<number>(1);
+  const [movements, setMovements] = useState<LedgerMovement[]>([]);
+  const [loading, setLoading] = useState<boolean>(Boolean(teams[0]));
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [ledgerSuccess, setLedgerSuccess] = useState<string | null>(null);
+
+  // Cancel confirmation dialog state
+  const [cancelTarget, setCancelTarget] = useState<LedgerMovement | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  // Correction modal state
+  const [correctTarget, setCorrectTarget] = useState<LedgerMovement | null>(
+    null,
+  );
+  const [correctPoints, setCorrectPoints] = useState<string>("");
+  const [correctLabel, setCorrectLabel] = useState<string>("");
+  const [correctError, setCorrectError] = useState<string | null>(null);
+  const [correcting, setCorrecting] = useState(false);
+
+  // Manual entry form state
+  const [manualTeam, setManualTeam] = useState<string>(
+    teams[0] ? String(teams[0].number) : "",
+  );
+  const [manualActivity, setManualActivity] = useState<string>("other");
+  const [manualLabel, setManualLabel] = useState<string>("");
+  const [manualPoints, setManualPoints] = useState<string>("");
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [manualSuccess, setManualSuccess] = useState<string | null>(null);
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+
+  const loadTeamLedger = useCallback(async (teamNum: string) => {
+    if (!teamNum) {
+      setMovements([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setLedgerError(null);
+    try {
+      const res = await fetch(`/api/tech/movements?teamNumber=${teamNum}`, {
+        cache: "no-store",
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        total?: number;
+        rank?: number;
+        movements?: LedgerMovement[];
+      };
+      if (!res.ok) {
+        setLedgerError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+      setTotal(payload.total ?? 0);
+      setRank(payload.rank ?? 1);
+      setMovements(payload.movements ?? []);
+    } catch {
+      setLedgerError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchLedger() {
+      if (!selectedTeam) {
+        if (active) {
+          setMovements([]);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const res = await fetch(
+          `/api/tech/movements?teamNumber=${selectedTeam}`,
+          { cache: "no-store" },
+        );
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          total?: number;
+          rank?: number;
+          movements?: LedgerMovement[];
+        };
+        if (!active) return;
+        if (!res.ok) {
+          setLedgerError(payload.error ?? UI_TEXT.common.unexpectedError);
+          return;
+        }
+        setTotal(payload.total ?? 0);
+        setRank(payload.rank ?? 1);
+        setMovements(payload.movements ?? []);
+        setLedgerError(null);
+      } catch {
+        if (active) setLedgerError(UI_TEXT.common.unexpectedError);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void fetchLedger();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTeam]);
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget || !organizer) return;
+    setCancelling(true);
+    setLedgerError(null);
+    setLedgerSuccess(null);
+
+    try {
+      const res = await fetch("/api/tech/movements/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movementId: cancelTarget.id,
+          organizer,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        transferId?: string | null;
+      };
+      if (!res.ok) {
+        setLedgerError(payload.error ?? UI_TEXT.common.unexpectedError);
+        setCancelTarget(null);
+        return;
+      }
+
+      setCancelTarget(null);
+      setLedgerSuccess(
+        payload.transferId
+          ? `${UI_TEXT.tech.corrections.cancelSuccess} (Both sides of transfer cancelled.)`
+          : UI_TEXT.tech.corrections.cancelSuccess,
+      );
+      await loadTeamLedger(selectedTeam);
+    } catch {
+      setLedgerError(UI_TEXT.common.unexpectedError);
+      setCancelTarget(null);
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  function openCorrectModal(row: LedgerMovement) {
+    setCorrectTarget(row);
+    setCorrectPoints(String(row.points));
+    setCorrectLabel(row.label ?? "");
+    setCorrectError(null);
+  }
+
+  async function handleConfirmCorrect(e: React.FormEvent) {
+    e.preventDefault();
+    if (!correctTarget || !organizer) return;
+
+    const pts = Number(correctPoints);
+    if (!Number.isInteger(pts) || pts === 0) {
+      setCorrectError("Replacement points must be a non-zero integer.");
+      return;
+    }
+
+    setCorrecting(true);
+    setCorrectError(null);
+    setLedgerSuccess(null);
+
+    try {
+      const res = await fetch("/api/tech/movements/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movementId: correctTarget.id,
+          points: pts,
+          label: correctLabel.trim() || null,
+          organizer,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!res.ok) {
+        setCorrectError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+
+      setCorrectTarget(null);
+      setLedgerSuccess(UI_TEXT.tech.corrections.correctSuccess);
+      await loadTeamLedger(selectedTeam);
+    } catch {
+      setCorrectError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setCorrecting(false);
+    }
+  }
+
+  async function handleManualSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setManualError(null);
+    setManualSuccess(null);
+
+    if (!organizer) {
+      setManualError(UI_TEXT.tech.organizerRequired);
+      return;
+    }
+
+    const parsedTeam = Number(manualTeam);
+    const parsedPoints = Number(manualPoints);
+    if (!Number.isInteger(parsedTeam) || parsedTeam <= 0) {
+      setManualError(UI_TEXT.tech.activities.selectTeamPlaceholder);
+      return;
+    }
+    if (!Number.isInteger(parsedPoints) || parsedPoints === 0) {
+      setManualError("Points must be a non-zero integer.");
+      return;
+    }
+
+    const activityId = manualActivity === "other" ? null : manualActivity;
+    const trimmedLabel = manualLabel.trim() || null;
+    if (!activityId && !trimmedLabel) {
+      setManualError('A label is required when "Other" is selected.');
+      return;
+    }
+
+    setManualSubmitting(true);
+    try {
+      const res = await fetch("/api/tech/movements/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamNumber: parsedTeam,
+          activityId,
+          label: trimmedLabel,
+          points: parsedPoints,
+          organizer,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!res.ok) {
+        setManualError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+
+      setManualSuccess(UI_TEXT.tech.corrections.manualSuccess);
+      setManualPoints("");
+      setManualLabel("");
+
+      if (String(parsedTeam) === selectedTeam) {
+        await loadTeamLedger(selectedTeam);
+      } else {
+        setSelectedTeam(String(parsedTeam));
+      }
+    } catch {
+      setManualError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setManualSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {!organizer ? (
+        <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
+      ) : null}
+
+      {/* Team Ledger & Corrections */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>{UI_TEXT.tech.corrections.title}</CardTitle>
+              <CardDescription>
+                {UI_TEXT.tech.corrections.subtitle}
+              </CardDescription>
+            </div>
+            {selectedTeam ? (
+              <div className="flex items-center gap-2">
+                <Badge variant="neutral" className="tabular-nums">
+                  {`Rank #${rank}`}
+                </Badge>
+                <Badge variant="cyan" className="tabular-nums">
+                  {`Total: ${total} ${currencyShort}`}
+                </Badge>
+              </div>
+            ) : null}
+          </div>
+        </CardHeader>
+
+        <div className="space-y-4">
+          <div className="max-w-sm">
+            <Select
+              label={UI_TEXT.tech.corrections.selectTeamLabel}
+              value={selectedTeam}
+              onChange={(e) => {
+                const next = e.target.value;
+                setLoading(Boolean(next));
+                setSelectedTeam(next);
+                setManualTeam(next);
+                setLedgerSuccess(null);
+                setLedgerError(null);
+              }}
+            >
+              <option value="">
+                {UI_TEXT.tech.corrections.selectTeamPlaceholder}
+              </option>
+              {teams.map((t) => (
+                <option key={t.number} value={String(t.number)}>
+                  {`${t.number}. ${t.name}`}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {ledgerError ? <Alert variant="error">{ledgerError}</Alert> : null}
+          {ledgerSuccess ? (
+            <Alert variant="success">{ledgerSuccess}</Alert>
+          ) : null}
+
+          {loading ? (
+            <div className="flex items-center gap-2 py-6 text-[var(--text-sm)] text-[var(--color-text-muted)]">
+              <Spinner size="sm" />
+              <span>{UI_TEXT.common.loading}</span>
+            </div>
+          ) : movements.length === 0 ? (
+            <EmptyState title={UI_TEXT.team.historyEmpty} />
+          ) : (
+            <Table<LedgerMovement>
+              rows={movements}
+              getRowKey={(r) => r.id}
+              caption={UI_TEXT.tech.corrections.historyTitle}
+              renderExpandedRow={(row) => (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                  <span>ID: #{row.id}</span>
+                  <span>Entered by: {row.entered_by}</span>
+                  <span className="tabular-nums">
+                    Created:{" "}
+                    {new Date(row.created_at).toLocaleString("en-GB", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                  {row.replaces_id ? (
+                    <span>Replaces movement #{row.replaces_id}</span>
+                  ) : null}
+                  {row.transfer_id ? (
+                    <span>
+                      Transfer paired with Team {row.related_team ?? "?"}
+                    </span>
+                  ) : null}
+                  {row.status === "cancelled" && row.cancelled_by ? (
+                    <span className="font-bold text-[var(--color-danger-border)]">
+                      Cancelled by {row.cancelled_by}
+                      {row.cancelled_at
+                        ? ` on ${new Date(row.cancelled_at).toLocaleString(
+                            "en-GB",
+                            { dateStyle: "short", timeStyle: "short" },
+                          )}`
+                        : ""}
+                    </span>
+                  ) : null}
+                </div>
+              )}
+              columns={[
+                {
+                  key: "entry",
+                  header: "Entry",
+                  cell: (row) => (
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`font-bold ${
+                            row.status === "cancelled"
+                              ? "line-through text-[var(--color-text-muted)]"
+                              : "text-[var(--color-text-primary)]"
+                          }`}
+                        >
+                          {row.title ?? row.kind}
+                        </span>
+                        <Badge variant="muted">{row.kind}</Badge>
+                        {row.replaces_id ? (
+                          <Badge variant="blue">{`Replaces #${row.replaces_id}`}</Badge>
+                        ) : null}
+                        {row.status === "cancelled" ? (
+                          <Badge variant="danger">Cancelled</Badge>
+                        ) : (
+                          <Badge variant="open">Active</Badge>
+                        )}
+                      </div>
+                      {row.status === "cancelled" && row.cancelled_by ? (
+                        <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                          Cancelled by {row.cancelled_by}
+                          {row.cancelled_at
+                            ? ` (${new Date(row.cancelled_at).toLocaleString(
+                                "en-GB",
+                                { dateStyle: "short", timeStyle: "short" },
+                              )})`
+                            : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                  ),
+                },
+                {
+                  key: "points",
+                  header: currencyShort,
+                  align: "right",
+                  cell: (row) => (
+                    <span
+                      className={`font-bold tabular-nums ${
+                        row.status === "cancelled"
+                          ? "line-through text-[var(--color-text-muted)]"
+                          : "text-[var(--color-brand-cyan)]"
+                      }`}
+                    >
+                      {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right",
+                  cell: (row) =>
+                    row.status === "active" ? (
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {row.kind !== "transfer" ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!organizer}
+                            onClick={() => openCorrectModal(row)}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{UI_TEXT.tech.corrections.correctButton}</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={!organizer}
+                          onClick={() => setCancelTarget(row)}
+                        >
+                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{UI_TEXT.tech.corrections.cancelButton}</span>
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-[var(--text-xs)] text-[var(--color-disabled)]">
+                        —
+                      </span>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </div>
+      </Card>
+
+      {/* Manual Point Adjustment */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{UI_TEXT.tech.corrections.manualTitle}</CardTitle>
+          <CardDescription>
+            {UI_TEXT.tech.corrections.manualDesc}
+          </CardDescription>
+        </CardHeader>
+
+        <form onSubmit={handleManualSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select
+              label={UI_TEXT.tech.corrections.selectTeamLabel}
+              value={manualTeam}
+              onChange={(e) => setManualTeam(e.target.value)}
+              required
+            >
+              <option value="">
+                {UI_TEXT.tech.corrections.selectTeamPlaceholder}
+              </option>
+              {teams.map((t) => (
+                <option key={t.number} value={String(t.number)}>
+                  {`${t.number}. ${t.name}`}
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              label={UI_TEXT.tech.corrections.manualActivityLabel}
+              value={manualActivity}
+              onChange={(e) => setManualActivity(e.target.value)}
+            >
+              <option value="other">
+                {UI_TEXT.tech.corrections.manualOtherOption}
+              </option>
+              {activities.map((act) => (
+                <option key={act.id} value={act.id}>
+                  {act.name}
+                </option>
+              ))}
+            </Select>
+
+            <Input
+              label={UI_TEXT.tech.corrections.manualPointsLabel}
+              type="number"
+              step={1}
+              placeholder="e.g. 5 or -5"
+              value={manualPoints}
+              onChange={(e) => setManualPoints(e.target.value)}
+              required
+            />
+
+            <Input
+              label={UI_TEXT.tech.corrections.manualCustomLabel}
+              placeholder={
+                manualActivity === "other"
+                  ? "Required reason for adjustment"
+                  : "Optional note (defaults to activity name)"
+              }
+              value={manualLabel}
+              onChange={(e) => setManualLabel(e.target.value)}
+              required={manualActivity === "other"}
+            />
+          </div>
+
+          {manualError ? <Alert variant="error">{manualError}</Alert> : null}
+          {manualSuccess ? (
+            <Alert variant="success">{manualSuccess}</Alert>
+          ) : null}
+
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              variant="primary"
+              loading={manualSubmitting}
+              disabled={!organizer || manualSubmitting}
+            >
+              <PlusCircle className="h-4 w-4" aria-hidden="true" />
+              <span>{UI_TEXT.tech.corrections.manualSubmit}</span>
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* Cancel Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => void handleConfirmCancel()}
+        variant="danger"
+        loading={cancelling}
+        title={UI_TEXT.tech.corrections.cancelConfirmTitle}
+        message={
+          cancelTarget?.transfer_id
+            ? `${UI_TEXT.tech.corrections.cancelConfirmMessage} ${UI_TEXT.tech.corrections.cancelTransferWarning}`
+            : UI_TEXT.tech.corrections.cancelConfirmMessage
+        }
+        confirmLabel={UI_TEXT.tech.corrections.cancelButton}
+      />
+
+      {/* Correct Movement Modal */}
+      <Modal
+        open={Boolean(correctTarget)}
+        onClose={() => setCorrectTarget(null)}
+        title={UI_TEXT.tech.corrections.correctModalTitle}
+        description={UI_TEXT.tech.corrections.correctModalDesc}
+      >
+        <form onSubmit={handleConfirmCorrect} className="space-y-4">
+          <Input
+            label={UI_TEXT.tech.corrections.newPointsLabel}
+            type="number"
+            step={1}
+            value={correctPoints}
+            onChange={(e) => setCorrectPoints(e.target.value)}
+            required
+          />
+
+          <Input
+            label={UI_TEXT.tech.corrections.newLabelLabel}
+            value={correctLabel}
+            onChange={(e) => setCorrectLabel(e.target.value)}
+            required={correctTarget?.kind === "manual"}
+          />
+
+          {correctError ? <Alert variant="error">{correctError}</Alert> : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={correcting}
+              onClick={() => setCorrectTarget(null)}
+            >
+              {UI_TEXT.common.cancel}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={correcting}
+              disabled={correcting || !organizer}
+            >
+              {UI_TEXT.common.confirm}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

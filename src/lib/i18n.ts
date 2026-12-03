@@ -20,7 +20,7 @@ export const UI_TEXT = {
     unexpectedError: "An unexpected error occurred. Please try again.",
     unauthorized: "Session expired or unauthorized. Please sign in again.",
     forbidden: "You do not have permission to perform this action.",
-    todoNotice: "Scaffold placeholder — implementation planned for a later milestone.",
+    todoNotice: "Coming soon — screen implementation planned for a later milestone.",
   },
   access: {
     title: "Platform Access",
@@ -68,6 +68,10 @@ export const UI_TEXT = {
   },
   tech: {
     navTitle: "Technical Team",
+    organizerLabel: "Organizer",
+    organizerPlaceholder: "Select organizer...",
+    organizerRequired:
+      "Select your organizer name in the top bar before recording or modifying points.",
     nav: {
       ranking: "Ranking",
       activities: "Activities",
@@ -91,25 +95,62 @@ export const UI_TEXT = {
     },
     activities: {
       hubTitle: "Activities",
-      hubSubtitle: "Select an activity to enter or review team scores.",
-      referenceBadge: "Reference Flow",
+      hubSubtitle: "Select an activity to score teams or review progress.",
+      referenceBadge: "Available",
+      comingSoonBadge: "Coming soon",
       stubBadge: "TODO",
-      openActivity: "Open scoring",
+      openActivity: "Open activity",
+      comingSoonNote: "Activity scoring screen coming soon.",
+      statusOpen: "Open",
+      statusFinished: "Finished",
+      readOnlyNotice:
+        "This activity is finished and read-only. Use Corrections to adjust existing scores.",
       selectTeamLabel: "Target team",
       selectTeamPlaceholder: "Select a team...",
-      selectOrganizerLabel: "Organizer",
-      selectOrganizerPlaceholder: "Select organizer...",
       lettersLabel: "Validated letters count",
       wordsLabel: "Valid words count",
       wordsListLabel: "Validated words (optional, comma or newline separated)",
       absentLabel: "Team did not play (absent — 0 points)",
       previewTitle: "Computed Score Preview",
       scaleTitle: "Scoring Scale",
-      confirmSubmit: "Confirm & record score",
+      confirmScreenTitle: "Confirm Activity Submission",
+      confirmScreenDesc:
+        "Review the computed points below before saving to the ledger.",
+      confirmSubmit: "Confirm",
       submitting: "Recording...",
       successMessage: "Score recorded and ranking updated.",
       duplicateError:
         "An active entry already exists for this team and activity. Use Corrections to replace it.",
+    },
+    corrections: {
+      title: "Corrections & Manual Adjustments",
+      subtitle:
+        "Inspect full team history, cancel or replace movements atomically, or add manual adjustments.",
+      selectTeamLabel: "Team",
+      selectTeamPlaceholder: "Choose a team...",
+      historyTitle: "Team Ledger (Active & Cancelled)",
+      cancelButton: "Cancel",
+      correctButton: "Correct",
+      cancelConfirmTitle: "Cancel Movement?",
+      cancelConfirmMessage:
+        "This marks the movement as cancelled and records your organizer name and timestamp.",
+      cancelTransferWarning:
+        "This is a transfer movement: cancelling it will automatically cancel BOTH sides sharing this transfer.",
+      correctModalTitle: "Correct Movement",
+      correctModalDesc:
+        "Cancels the current movement and inserts a replacement referencing it in one transaction.",
+      newPointsLabel: "Replacement points (non-zero)",
+      newLabelLabel: "Label (optional)",
+      manualTitle: "Manual Point Adjustment",
+      manualDesc: "Record a manual positive or negative point movement.",
+      manualActivityLabel: "Activity (or Other)",
+      manualOtherOption: "Other (custom reason)",
+      manualCustomLabel: "Label / Reason",
+      manualPointsLabel: "Points (positive or negative, non-zero)",
+      manualSubmit: "Record manual entry",
+      manualSuccess: "Manual movement recorded.",
+      cancelSuccess: "Movement cancelled.",
+      correctSuccess: "Movement corrected.",
     },
     stubs: {
       purchasesTitle: "Offer Purchases",

@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { Check, Inbox, Play, Trash2 } from "lucide-react";
 import {
+  ActivityHeader,
+  ConfirmationScreen,
+  TeamActivityTable,
+} from "@/components/activity";
+import {
   Alert,
   Badge,
   BrandLogo,
@@ -331,6 +336,87 @@ export function DesignShowcase() {
             ]}
           />
         </Card>
+
+        {/* Shared Activity Foundation */}
+        <div className="space-y-4">
+          <ActivityHeader
+            name="Find the Word"
+            ruleType="letters_words_counter"
+            params={{
+              points_per_letter: 1,
+              points_per_word: 3,
+              floor_points: 5,
+              cap_points: 20,
+              absence_points: 0,
+            }}
+            minPoints={0}
+            maxPoints={20}
+            currencyShort="HP"
+            status="open"
+            recordedCount={4}
+            totalTeams={8}
+          />
+
+          <TeamActivityTable
+            readOnly
+            rows={[
+              { teamNumber: 1, teamName: "Team Alpha", status: "scored", points: 18 },
+              { teamNumber: 2, teamName: "Team Bravo", status: "absent", points: 0 },
+            ]}
+            renderExpandedRow={(r) => (
+              <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                Detailed activity state for {r.teamName}
+              </span>
+            )}
+            columns={[
+              {
+                key: "team",
+                header: "Team",
+                cell: (r) => (
+                  <span className="font-bold text-[var(--color-text-primary)]">
+                    {`${r.teamNumber}. ${r.teamName}`}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (r) => (
+                  <Badge variant={r.status === "scored" ? "open" : "closed"}>
+                    {r.status}
+                  </Badge>
+                ),
+              },
+              {
+                key: "points",
+                header: "Points",
+                align: "right",
+                cell: (r) => (
+                  <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                    {r.points} HP
+                  </span>
+                ),
+              },
+            ]}
+          />
+
+          <ConfirmationScreen
+            entries={[
+              {
+                teamNumber: 1,
+                teamName: "Team Alpha",
+                resultSummary: "9 letters, 3 words",
+                points: 18,
+              },
+            ]}
+            currencyShort="HP"
+            organizerName="Hamza"
+            submitting={false}
+            error={null}
+            onConfirm={() => undefined}
+            onBack={() => undefined}
+          />
+        </div>
 
         {/* Tabs, Modal, ConfirmDialog, Spinner, EmptyState */}
         <Card>

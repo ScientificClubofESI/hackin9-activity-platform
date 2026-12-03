@@ -1,12 +1,26 @@
-import { TechTodoPage } from "@/components/tech/TechTodoPage";
-import { UI_TEXT } from "@/lib/i18n";
+import { CorrectionsView } from "@/components/tech/CorrectionsView";
+import { getConfig } from "@/lib/config/loader";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
-export default function TechCorrectionsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function TechCorrectionsPage() {
+  const config = getConfig();
+  const admin = getSupabaseAdminClient();
+
+  const [teamsRes, activitiesRes] = await Promise.all([
+    admin.from("teams").select("number, name").order("number", { ascending: true }),
+    admin
+      .from("activities")
+      .select("id, name")
+      .order("sort_order", { ascending: true }),
+  ]);
+
   return (
-    <TechTodoPage
-      title={UI_TEXT.tech.stubs.correctionsTitle}
-      description={UI_TEXT.tech.stubs.correctionsDesc}
-      todoDetails="TODO: Implement single-transaction cancellation (status='cancelled', cancelled_by, cancelled_at) and replacement insert (replaces_id) enforced by trg_pm_non_negative."
+    <CorrectionsView
+      currencyShort={config.settings.labels.currency_short}
+      teams={teamsRes.data ?? []}
+      activities={activitiesRes.data ?? []}
     />
   );
 }

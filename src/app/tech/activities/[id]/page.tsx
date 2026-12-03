@@ -1,0 +1,159 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft, Clock } from "lucide-react";
+import { ActivityHeader, TeamActivityTable } from "@/components/activity";
+import { Badge, Card, EmptyState } from "@/components/ui";
+import { getConfig } from "@/lib/config/loader";
+import { UI_TEXT } from "@/lib/i18n";
+import type { RuleType } from "@/lib/rules/types";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+export default async function ActivityDetailPlaceholderPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  if (id === "find_the_word") {
+    redirect("/tech/activities/find_the_word");
+  }
+
+  const config = getConfig();
+  const admin = getSupabaseAdminClient();
+  const currencyShort = config.settings.labels.currency_short;
+
+  const [activityRes, teamsRes, movementsRes, statesRes] = await Promise.all([
+    admin
+      .from("activities")
+      .select(
+        "id, name, sort_order, rule_type, params, min_points, max_points, status",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    admin
+      .from("teams")
+      .select("number, name")
+      .order("number", { ascending: true }),
+    admin
+      .from("point_movements")
+      .select("team_number, points, entered_by")
+      .eq("activity_id", id)
+      .eq("kind", "activity")
+      .eq("status", "active"),
+    admin
+      .from("activity_team_state")
+      .select("team_number, status")
+      .eq("activity_id", id),
+  ]);
+
+  if (!activityRes.data) {
+    notFound();
+  }
+
+  const act = activityRes.data;
+  const teams = teamsRes.data ?? [];
+  const movementByTeam = new Map(
+    (movementsRes.data ?? []).map((m) => [m.team_number as number, m]),
+  );
+  const stateByTeam = new Map(
+    (statesRes.data ?? []).map((s) => [s.team_number as number, s]),
+  );
+
+  const recordedSet = new Set<number>(movementByTeam.keys());
+  for (const [teamNum, st] of stateByTeam.entries()) {
+    if (st.status === "scored" || st.status === "absent") {
+      recordedSet.add(teamNum);
+    }
+  }
+
+  const rows = teams.map((t) => {
+    const m = movementByTeam.get(t.number);
+    const st = stateByTeam.get(t.number);
+    return {
+      teamNumber: t.number,
+      teamName: t.name,
+      status: m ? "scored" : st?.status === "absent" ? "absent" : "pending",
+      points: m ? (m.points as number) : st?.status === "absent" ? 0 : null,
+    };
+  });
+
+  return (
+    <div className="space-y-5">
+      <ActivityHeader
+        name={act.name}
+        ruleType={act.rule_type as RuleType}
+        params={act.params}
+        minPoints={act.min_points}
+        maxPoints={act.max_points}
+        currencyShort={currencyShort}
+        status={act.status as "open" | "finished"}
+        recordedCount={recordedSet.size}
+        totalTeams={teams.length}
+        action={
+          <Link
+            href="/tech/activities"
+            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{UI_TEXT.common.back}</span>
+          </Link>
+        }
+      />
+
+      <Card>
+        <EmptyState
+          icon={<Clock className="h-7 w-7" aria-hidden="true" />}
+          title={UI_TEXT.tech.activities.comingSoonBadge}
+          description={UI_TEXT.tech.activities.comingSoonNote}
+        />
+      </Card>
+
+      <Card>
+        <TeamActivityTable
+          readOnly={act.status === "finished"}
+          rows={rows}
+          columns={[
+            {
+              key: "team",
+              header: "Team",
+              cell: (r) => (
+                <span className="font-bold text-[var(--color-text-primary)]">
+                  {`${r.teamNumber}. ${r.teamName}`}
+                </span>
+              ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (r) => (
+                <Badge
+                  variant={
+                    r.status === "scored"
+                      ? "open"
+                      : r.status === "absent"
+                        ? "closed"
+                        : "muted"
+                  }
+                >
+                  {r.status}
+                </Badge>
+              ),
+            },
+            {
+              key: "points",
+              header: currencyShort,
+              align: "right",
+              cell: (r) => (
+                <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                  {r.points !== null ? `${r.points} ${currencyShort}` : "—"}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </Card>
+    </div>
+  );
+}
