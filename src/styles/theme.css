@@ -13,34 +13,49 @@
   --color-brand-white: #ffffff;
   --color-brand-blue: #2568ff;
 
-  /* Backgrounds & surfaces */
+  /* Surfaces */
   --color-background: #02153b;
   --color-background-light: #ffffff;
   --color-surface-dark: #071d49;
+  --color-surface-hover: rgba(255, 255, 255, 0.06);
+  --color-backdrop: rgba(2, 21, 59, 0.8);
 
   /* Text */
   --color-text-primary: #ffffff;
   --color-text-dark: #02153b;
   --color-text-muted: #b8c7dd;
+  --color-disabled: #718096;
 
   /* Borders */
   --color-border-dark: rgba(255, 255, 255, 0.14);
+  --color-border-strong: rgba(255, 255, 255, 0.28);
   --color-border-light: rgba(2, 21, 59, 0.14);
 
-  /* Interactive states */
+  /* Interactive & semantic states */
   --color-focus: #1ffaee;
-  --color-disabled: #718096;
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
   --color-cyan-tint: rgba(31, 250, 238, 0.12);
-  --color-blue-tint: rgba(37, 104, 255, 0.18);
+  --color-blue-tint: rgba(37, 104, 255, 0.2);
 
-  /* Gradient (reserved strictly for selective hero/brand highlights) */
-  --gradient-brand: linear-gradient(90deg, #02153b 0%, #1ffaee 100%);
+  --color-success: #1ffaee;
+  --color-success-tint: rgba(31, 250, 238, 0.12);
+  --color-warning: #f59e0b;
+  --color-warning-tint: rgba(245, 158, 11, 0.14);
+  --color-danger: #dc2626;
+  --color-danger-border: #f87171;
+  --color-danger-tint: rgba(220, 38, 38, 0.16);
 
   /* Typography */
   --font-brand: "Satoshi", sans-serif;
   --font-weight-regular: 400;
   --font-weight-bold: 700;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-big-screen: clamp(2.25rem, 4.5vw, 3.75rem);
 
   /* Spacing scale */
   --space-1: 4px;
@@ -53,15 +68,12 @@
   --space-8: 64px;
   --space-9: 96px;
 
-  /* Radius */
+  /* Radii */
   --radius-sm: 6px;
   --radius-control: 10px;
   --radius-md: 12px;
   --radius-lg: 20px;
   --radius-pill: 9999px;
-
-  /* Shadows */
-  --shadow-brand-glow: 0 0 24px rgba(31, 250, 238, 0.16);
 }
 
 @theme inline {
@@ -77,10 +89,14 @@
   --color-border-dark: var(--color-border-dark);
   --color-focus: var(--color-focus);
   --color-disabled: var(--color-disabled);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-danger: var(--color-danger);
 
   --font-sans: var(--font-brand);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
+  --radius-pill: var(--radius-pill);
 }

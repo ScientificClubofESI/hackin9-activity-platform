@@ -10,14 +10,14 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
+  Counter,
+  EmptyState,
   Select,
+  Switch,
   Textarea,
 } from "@/components/ui";
 import { UI_TEXT } from "@/lib/i18n";
-import {
-  computeLettersWordsCounter,
-} from "@/lib/rules/lettersWordsCounter";
+import { computeLettersWordsCounter } from "@/lib/rules/lettersWordsCounter";
 import type { LettersWordsCounterParams } from "@/lib/rules/types";
 
 interface ActiveMovement {
@@ -191,7 +191,9 @@ export function FindTheWordView({
               onChange={(e) => setTeamNumber(e.target.value)}
               required
             >
-              <option value="">{UI_TEXT.tech.activities.selectTeamPlaceholder}</option>
+              <option value="">
+                {UI_TEXT.tech.activities.selectTeamPlaceholder}
+              </option>
               {teams.map((t) => {
                 const alreadyScored = scoredTeamNumbers.has(t.number);
                 return (
@@ -223,41 +225,27 @@ export function FindTheWordView({
             </Select>
           </div>
 
-          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3.5 py-2 text-sm">
-            <input
-              type="checkbox"
-              checked={!played}
-              onChange={(e) => setPlayed(!e.target.checked)}
-              className="h-4 w-4 accent-[var(--color-brand-cyan)]"
-            />
-            <span>{UI_TEXT.tech.activities.absentLabel}</span>
-          </label>
+          <Switch
+            label={UI_TEXT.tech.activities.absentLabel}
+            checked={!played}
+            onChange={(isAbsent) => setPlayed(!isAbsent)}
+          />
 
           {played ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input
+                <Counter
                   label={UI_TEXT.tech.activities.lettersLabel}
-                  type="number"
-                  min={0}
-                  step={1}
                   value={lettersCount}
-                  onChange={(e) =>
-                    setLettersCount(Math.max(0, Number(e.target.value) || 0))
-                  }
-                  required
+                  onChange={setLettersCount}
+                  min={0}
                 />
 
-                <Input
+                <Counter
                   label={UI_TEXT.tech.activities.wordsLabel}
-                  type="number"
-                  min={0}
-                  step={1}
                   value={validWordsCount}
-                  onChange={(e) =>
-                    setValidWordsCount(Math.max(0, Number(e.target.value) || 0))
-                  }
-                  required
+                  onChange={setValidWordsCount}
+                  min={0}
                 />
               </div>
 
@@ -283,16 +271,16 @@ export function FindTheWordView({
           {preview ? (
             <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-cyan-tint)] px-4 py-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                   {UI_TEXT.tech.activities.previewTitle}
                 </p>
-                <p className="text-xs text-[var(--color-text-muted)]">
+                <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
                   {!played
                     ? "Team absent (no movement created)"
                     : `Raw: ${String(preview.detail.rawPoints)} ${currencyShort} (${String(preview.detail.clampedReason)} applied)`}
                 </p>
               </div>
-              <span className="text-2xl font-bold text-[var(--color-brand-cyan)]">
+              <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
                 {`${preview.value} ${currencyShort}`}
               </span>
             </div>
@@ -319,11 +307,9 @@ export function FindTheWordView({
           <CardTitle>Recorded Entries ({movements.length})</CardTitle>
         </CardHeader>
         {movements.length === 0 && teamStates.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {UI_TEXT.common.noData}
-          </p>
+          <EmptyState title={UI_TEXT.common.noData} />
         ) : (
-          <ul className="divide-y divide-[var(--color-border-dark)] text-sm">
+          <ul className="divide-y divide-[var(--color-border-dark)] text-[var(--text-sm)]">
             {movements.map((m) => {
               const team = teams.find((t) => t.number === m.team_number);
               return (
@@ -335,16 +321,21 @@ export function FindTheWordView({
                     <span className="font-bold text-[var(--color-text-primary)]">
                       {team ? `${team.number}. ${team.name}` : `Team ${m.team_number}`}
                     </span>
-                    <span className="ml-2 text-xs text-[var(--color-text-muted)]">
+                    <span className="ml-2 text-[var(--text-xs)] text-[var(--color-text-muted)]">
                       by {m.entered_by}
                     </span>
                   </div>
-                  <Badge variant="cyan">{`+${m.points} ${currencyShort}`}</Badge>
+                  <Badge variant="open" className="tabular-nums">
+                    {`+${m.points} ${currencyShort}`}
+                  </Badge>
                 </li>
               );
             })}
             {teamStates
-              .filter((s) => s.status === "absent" && !scoredTeamNumbers.has(s.team_number))
+              .filter(
+                (s) =>
+                  s.status === "absent" && !scoredTeamNumbers.has(s.team_number),
+              )
               .map((s) => {
                 const team = teams.find((t) => t.number === s.team_number);
                 return (
@@ -355,7 +346,7 @@ export function FindTheWordView({
                     <span className="font-bold text-[var(--color-text-muted)]">
                       {team ? `${team.number}. ${team.name}` : `Team ${s.team_number}`}
                     </span>
-                    <Badge variant="muted">Absent (0 {currencyShort})</Badge>
+                    <Badge variant="closed">Absent (0 {currencyShort})</Badge>
                   </li>
                 );
               })}

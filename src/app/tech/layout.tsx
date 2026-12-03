@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
-import { AppHeader } from "@/components/layout/AppHeader";
-import { TechNav } from "@/components/layout/TechNav";
+import { TechShell } from "@/components/shells";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
 
@@ -24,14 +23,12 @@ export default async function TechLayout({
   const config = getConfig();
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)]">
-      <EvaluationBar />
-      <AppHeader
-        eventName={config.settings.event_name}
-        roleLabel={config.settings.labels.technical_team}
-      />
-      <TechNav />
-      <main className="mx-auto w-full max-w-5xl px-4 py-6">{children}</main>
-    </div>
+    <TechShell
+      eventName={config.settings.event_name}
+      roleLabel={config.settings.labels.technical_team}
+      evaluationBar={<EvaluationBar />}
+    >
+      {children}
+    </TechShell>
   );
 }

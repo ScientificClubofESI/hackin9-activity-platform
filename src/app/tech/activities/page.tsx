@@ -43,13 +43,13 @@ export default async function TechActivitiesPage() {
                     <h3 className="font-bold text-[var(--color-text-primary)]">
                       {`${act.sort_order}. ${act.name}`}
                     </h3>
-                    <Badge variant={isReference ? "cyan" : "muted"}>
+                    <Badge variant={isReference ? "open" : "muted"}>
                       {isReference
                         ? UI_TEXT.tech.activities.referenceBadge
                         : UI_TEXT.tech.activities.stubBadge}
                     </Badge>
                   </div>
-                  <p className="text-xs text-[var(--color-text-muted)]">
+                  <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
                     {`Rule: ${act.rule_type} · Scale: ${act.min_points}–${act.max_points} ${config.settings.labels.currency_short} · Status: ${act.status}`}
                   </p>
                 </div>
@@ -57,13 +57,13 @@ export default async function TechActivitiesPage() {
                 {isReference ? (
                   <Link
                     href="/tech/activities/find_the_word"
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-brand-blue)] px-3.5 py-2 text-sm font-bold text-[var(--color-brand-white)] hover:brightness-110"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] hover:brightness-95"
                   >
                     <span>{UI_TEXT.tech.activities.openActivity}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 ) : (
-                  <span className="text-xs text-[var(--color-disabled)]">
+                  <span className="text-[var(--text-xs)] text-[var(--color-disabled)]">
                     TODO: implement scoring UI & handler for `{act.rule_type}`
                   </span>
                 )}

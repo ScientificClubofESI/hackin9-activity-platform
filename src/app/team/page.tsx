@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
-import { AppHeader } from "@/components/layout/AppHeader";
+import { TeamShell } from "@/components/shells";
 import { TeamDashboard } from "@/components/team/TeamDashboard";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
@@ -52,25 +52,22 @@ export default async function TeamPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)]">
-      <EvaluationBar />
-      <AppHeader
-        eventName={config.settings.event_name}
-        roleLabel={`${config.settings.labels.team} ${teamRes.data.number}`}
-        subtitle={teamRes.data.name}
+    <TeamShell
+      eventName={config.settings.event_name}
+      teamLabel={`${config.settings.labels.team} ${teamRes.data.number}`}
+      teamName={teamRes.data.name}
+      evaluationBar={<EvaluationBar />}
+    >
+      <TeamDashboard
+        initialData={{
+          eventName: config.settings.event_name,
+          labels: config.settings.labels,
+          team: teamRes.data,
+          members: membersRes.data ?? [],
+          total: totalsRes.data?.total ?? config.scoring.starting_points,
+          history: historyRes.data ?? [],
+        }}
       />
-      <main>
-        <TeamDashboard
-          initialData={{
-            eventName: config.settings.event_name,
-            labels: config.settings.labels,
-            team: teamRes.data,
-            members: membersRes.data ?? [],
-            total: totalsRes.data?.total ?? config.scoring.starting_points,
-            history: historyRes.data ?? [],
-          }}
-        />
-      </main>
-    </div>
+    </TeamShell>
   );
 }

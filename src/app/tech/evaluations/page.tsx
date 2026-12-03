@@ -10,6 +10,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
+  Spinner,
 } from "@/components/ui";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -123,7 +125,7 @@ export default function TechEvaluationsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CardTitle>{UI_TEXT.tech.stubs.evaluationsTitle}</CardTitle>
-              <Badge variant="cyan">
+              <Badge variant="open">
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{UI_TEXT.tech.ranking.liveBadge}</span>
               </Badge>
@@ -155,13 +157,12 @@ export default function TechEvaluationsPage() {
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {loading ? (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {UI_TEXT.common.loading}
-          </p>
+          <div className="flex items-center gap-2 py-6 text-[var(--text-sm)] text-[var(--color-text-muted)]">
+            <Spinner size="sm" />
+            <span>{UI_TEXT.common.loading}</span>
+          </div>
         ) : evaluations.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {UI_TEXT.common.noData}
-          </p>
+          <EmptyState title={UI_TEXT.common.noData} />
         ) : (
           <ul className="divide-y divide-[var(--color-border-dark)]">
             {evaluations.map((item) => {
@@ -170,10 +171,12 @@ export default function TechEvaluationsPage() {
                 <li key={item.id} className="space-y-2 py-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[var(--color-text-primary)]">
+                      <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
                         {team ? `${team.number}. ${team.name}` : `Team ${item.team_number}`}
                       </span>
-                      <Badge variant="cyan">{`Score: ${item.score}/5`}</Badge>
+                      <Badge variant="cyan" className="tabular-nums">
+                        {`Score: ${item.score}/5`}
+                      </Badge>
                       {item.hidden ? <Badge variant="muted">Hidden</Badge> : null}
                     </div>
                     <Button
@@ -196,7 +199,7 @@ export default function TechEvaluationsPage() {
                   </div>
                   <p
                     dir="auto"
-                    className="rounded-[var(--radius-sm)] bg-[var(--color-background)] p-3 text-sm text-[var(--color-text-primary)]"
+                    className="rounded-[var(--radius-sm)] bg-[var(--color-background)] p-3 text-[var(--text-sm)] text-[var(--color-text-primary)]"
                   >
                     {item.justification}
                   </p>

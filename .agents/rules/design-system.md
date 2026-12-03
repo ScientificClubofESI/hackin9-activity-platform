@@ -1,126 +1,44 @@
-
 # HACK-IN — Mandatory Design System Rules
 
-These rules apply to every frontend task in this workspace.
+Source of truth for all frontend work. Visual direction matches the HACK-IN landing reference (deep navy `#02153B`, bright cyan `#1FFAEE`, crisp white `#FFFFFF`, Satoshi Variable, top-left logo) adapted for a sober, high-contrast operational tool.
 
-The HACK-IN brand guidelines and design tokens are the source of truth for all visual decisions.
+## 1. Workflow
+1. Read `.agents/rules/design-system.md`, `docs/design/brand-guidelines.md`, and `docs/design/design-tokens.md`.
+2. Reuse components from `src/components/ui` and tokens from `src/styles/theme.css`.
+3. Never write hex colors, font families, or arbitrary spacing/radii inside components or pages.
+4. If a UI component is missing, add it to `src/components/ui` and showcase every state on `/dev/design`.
 
-## 1. Read the Design Documentation First
+## 2. Color Tokens (Defined Only in `src/styles/theme.css`)
+- **Canvas & Surfaces:** `--color-background` (`#02153B` page background), `--color-surface-dark` (`#071D49` cards/bars/tables), `--color-surface-hover` (`rgba(255, 255, 255, 0.06)` row/item hover).
+- **Accents:** `--color-brand-cyan` (`#1FFAEE` primary CTA, key numbers, active tabs/nav, focus rings), `--color-brand-blue` (`#2568FF` secondary highlight/badge).
+- **Text:** `--color-text-primary` (`#FFFFFF`), `--color-text-muted` (`#B8C7DD`), `--color-text-dark` (`#02153B` on cyan buttons), `--color-disabled` (`#718096`).
+- **Borders:** `--color-border-dark` (`rgba(255, 255, 255, 0.14)`), `--color-border-strong` (`rgba(255, 255, 255, 0.28)`).
+- **Semantic Feedback:** `--color-success` (`#1FFAEE`), `--color-warning` (`#F59E0B`), `--color-danger` (`#DC2626`) with matching tinted surfaces. Never rely on color alone—pair with text and `lucide-react` icons.
 
-Before creating or modifying any frontend interface, read:
+## 3. Typography Scale (Satoshi Variable Only)
+- Font family: `--font-brand` (`Satoshi-Variable.woff2`), weights `400` (regular) and `700` (bold).
+- Scale: `xs` (`12px` captions/table headers), `sm` (`14px` body/labels/inputs), `base` (`16px` primary copy), `lg` (`18px` card titles), `xl` (`20px` section titles), `2xl` (`24px` page headings/totals), `big-screen` (`clamp(2.25rem, 4.5vw, 3.75rem)` stage ranking).
+- Use `tabular-nums` on scores, ranks, counters, and timestamps.
 
-- `docs/design/brand-guidelines.md`
-- `docs/design/design-tokens.md`
+## 4. Spacing & Radii
+- Spacing tokens: `--space-1` (`4px`) to `--space-9` (`96px`).
+- Radii: `--radius-sm` (`6px` badges/tags), `--radius-control` (`10px` inputs/counters/table containers), `--radius-md` (`12px` alerts/tabs), `--radius-lg` (`20px` cards/modals), `--radius-pill` (`9999px` pill buttons).
 
-Do not start designing from generic assumptions.
+## 5. Interactive States
+- **Hover:** Solid brightness step on filled buttons; `--color-surface-hover` on secondary buttons, tabs, and expandable table rows.
+- **Focus:** `2px solid var(--color-focus)` (`#1FFAEE`) with `2px` offset (`focus-visible`).
+- **Disabled:** `opacity: 0.5`, `cursor: not-allowed`, no hover shift.
+- **Error / Success:** Highlight border (`--color-danger` / `--color-success`), `role="alert"` inline message, and `Alert` banner with icon.
 
-## 2. Brand Identity Is Mandatory
+## 6. Forms, Tables & Layout Rules
+- **Mobile-first & Touch Targets:** Minimum `44px` (`min-h-11`) height on all buttons, inputs, selects, switches, and counter +/- controls. Zero horizontal overflow.
+- **Hierarchy:** Short labels, one primary action per screen, no hero sections or marketing copy.
+- **Forms:** Bold label above control, clear hint/error below, `dir="auto"` on free-text inputs supporting RTL languages (e.g. Arabic).
+- **Tables:** Solid `--color-surface-dark` frame, uppercase `xs` muted header, `1px` `--color-border-dark` dividers, expandable row details via accessible `aria-expanded` trigger.
+- **Shells & Logos:** Place `TextualLogo.svg` top-left in app shells (`MainLogo.svg` on Big Screen ranking). Reserve the `EvaluationBar` slot at the very top of every page except the access page (`/`).
 
-Every frontend page and component must respect the HACK-IN visual identity.
-
-Use:
-- Dark Blue `#02153B` as the primary brand color.
-- Cyan `#1FFAEE` as the primary highlight.
-- White `#FFFFFF` for text and contrast.
-- Crayola Blue `#2568FF` as a secondary accent.
-- Satoshi Variable for typography.
-
-Do not introduce unrelated colors or fonts without explicit approval.
-
-## 3. Logo Usage
-
-- Always use the original assets located in `public/brand/`.
-- Never recreate, approximate or generate the HACK-IN logo.
-- Never replace the logo with styled text.
-- Preserve the original proportions and colors.
-- Select the appropriate logo version according to the background.
-- Do not use low-resolution logo assets when a vector version exists.
-
-## 4. Design Before Coding
-
-Before implementing a new page or major component:
-
-1. Understand the page's purpose and content.
-2. Identify reusable components already available.
-3. Define a clear visual hierarchy.
-4. Apply the HACK-IN color palette and typography.
-5. Consider desktop, tablet and mobile layouts.
-6. Check accessibility and contrast.
-
-For major visual changes, explain the proposed layout briefly before implementation.
-
-## 5. UI Quality
-
-The interface must be:
-- Modern and professional.
-- Distinctive, not generic.
-- Clean and easy to navigate.
-- Visually consistent.
-- Responsive.
-- Accessible.
-- Built with reusable components.
-
-Avoid:
-- Generic AI-generated website patterns.
-- Excessive gradients.
-- Excessive glassmorphism.
-- Unnecessary decorative elements.
-- Random colors.
-- Inconsistent border radii.
-- Overloaded layouts.
-- Animations that distract from the content.
-
-Use cyan glow and lighting effects selectively, inspired by the official HACK-IN visual identity.
-
-## 6. Reusable Components
-
-- Reuse existing components before creating new ones.
-- Keep buttons, inputs, cards, badges and navigation elements visually consistent.
-- Use shared design tokens instead of duplicating values.
-- Keep components modular and maintainable.
-- Do not duplicate components with nearly identical behavior or styling.
-
-If a reusable component is missing and will be useful in multiple places, create it in the shared components directory.
-
-## 7. Responsive Design
-
-Every page must work on:
-- Mobile.
-- Tablet.
-- Desktop.
-
-Do not simply shrink the desktop layout.
-
-Adapt:
-- Navigation.
-- Grid columns.
-- Spacing.
-- Typography.
-- Buttons.
-- Forms.
-- Images and visual elements.
-
-Avoid horizontal overflow.
-
-## 8. Accessibility
-
-- Use semantic HTML.
-- Provide accessible labels for form controls.
-- Ensure keyboard navigation.
-- Provide visible focus states.
-- Maintain readable contrast.
-- Do not rely on color alone to communicate information.
-
-## 9. Before Finishing a Frontend Task
-
-Verify that:
-
-- The brand guidelines have been respected.
-- The correct logo assets are used.
-- Design tokens are reused.
-- The layout is responsive.
-- Components are consistent.
-- No unnecessary visual effects were added.
-- There are no obvious accessibility or readability issues.
-
-If the implementation requires a decision that conflicts with the brand guidelines, explain the conflict and ask for clarification instead of silently changing the identity.
+## 7. Forbidden
+- Gradients on buttons, cards, or backgrounds.
+- Glow effects, heavy shadows, or glassmorphism (`backdrop-blur`).
+- Decorative illustrations or emojis used as UI icons (use `lucide-react` only).
+- Hardcoded hex colors, ad-hoc fonts, or one-off styled elements outside `src/components/ui`.

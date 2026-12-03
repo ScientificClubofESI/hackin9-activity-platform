@@ -11,6 +11,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
+  Table,
 } from "@/components/ui";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -65,29 +67,31 @@ export function RankingView({ initialData }: { initialData: RankingData }) {
   }, [refresh]);
 
   const content = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          {bigScreen ? <BrandLogo variant="mark" height={40} /> : null}
+        <div className="flex items-center gap-4">
+          {bigScreen ? <BrandLogo variant="mark" height={48} /> : null}
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1
                 className={
                   bigScreen
-                    ? "text-2xl font-bold sm:text-4xl"
-                    : "text-xl font-bold sm:text-2xl"
+                    ? "text-[var(--text-big-screen)] font-bold leading-tight text-[var(--color-text-primary)]"
+                    : "text-[var(--text-xl)] font-bold text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]"
                 }
               >
-                {bigScreen ? `${data.eventName} — ${UI_TEXT.tech.ranking.title}` : UI_TEXT.tech.ranking.title}
+                {bigScreen
+                  ? `${data.eventName} — ${UI_TEXT.tech.ranking.title}`
+                  : UI_TEXT.tech.ranking.title}
               </h1>
-              <Badge variant="cyan">
+              <Badge variant="open">
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{UI_TEXT.tech.ranking.liveBadge}</span>
               </Badge>
             </div>
-            <p className="text-sm text-[var(--color-text-muted)]">
+            <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
               {UI_TEXT.tech.ranking.subtitle}
             </p>
           </div>
@@ -116,7 +120,10 @@ export function RankingView({ initialData }: { initialData: RankingData }) {
         {!bigScreen ? (
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-[var(--color-brand-cyan)]" aria-hidden="true" />
+              <Trophy
+                className="h-5 w-5 text-[var(--color-brand-cyan)]"
+                aria-hidden="true"
+              />
               <span>{UI_TEXT.tech.ranking.title}</span>
             </CardTitle>
             <CardDescription>
@@ -126,43 +133,61 @@ export function RankingView({ initialData }: { initialData: RankingData }) {
         ) : null}
 
         {data.standings.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {UI_TEXT.common.noData}
-          </p>
+          <EmptyState title={UI_TEXT.common.noData} />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[var(--color-border-dark)] text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  <th className="py-2.5 pr-4">{UI_TEXT.tech.ranking.rankHeader}</th>
-                  <th className="py-2.5 pr-4">{UI_TEXT.tech.ranking.teamHeader}</th>
-                  <th className="py-2.5 pr-4">{UI_TEXT.tech.ranking.movementsHeader}</th>
-                  <th className="py-2.5 text-right">{UI_TEXT.tech.ranking.totalHeader}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border-dark)]">
-                {data.standings.map((row) => (
-                  <tr
-                    key={row.teamNumber}
-                    className={bigScreen ? "text-lg sm:text-2xl" : "text-sm sm:text-base"}
+          <Table<StandingRow>
+            rows={data.standings}
+            getRowKey={(row) => row.teamNumber}
+            bigScreen={bigScreen}
+            caption={UI_TEXT.tech.ranking.title}
+            columns={[
+              {
+                key: "rank",
+                header: UI_TEXT.tech.ranking.rankHeader,
+                cell: (row) => (
+                  <span
+                    className={`font-bold tabular-nums text-[var(--color-brand-cyan)] ${
+                      bigScreen ? "text-[var(--text-2xl)] sm:text-[var(--text-big-screen)]" : ""
+                    }`}
                   >
-                    <td className="py-3 pr-4 font-bold text-[var(--color-brand-cyan)]">
-                      #{row.rank}
-                    </td>
-                    <td className="py-3 pr-4 font-bold text-[var(--color-text-primary)]">
-                      {`${row.teamNumber}. ${row.name}`}
-                    </td>
-                    <td className="py-3 pr-4 text-[var(--color-text-muted)]">
-                      {row.activeMovements}
-                    </td>
-                    <td className="py-3 text-right font-bold text-[var(--color-brand-cyan)]">
-                      {`${row.total} ${data.labels.currency_short}`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    #{row.rank}
+                  </span>
+                ),
+              },
+              {
+                key: "team",
+                header: UI_TEXT.tech.ranking.teamHeader,
+                cell: (row) => (
+                  <span className="font-bold text-[var(--color-text-primary)]">
+                    {`${row.teamNumber}. ${row.name}`}
+                  </span>
+                ),
+              },
+              {
+                key: "movements",
+                header: UI_TEXT.tech.ranking.movementsHeader,
+                cell: (row) => (
+                  <span className="tabular-nums text-[var(--color-text-muted)]">
+                    {row.activeMovements}
+                  </span>
+                ),
+              },
+              {
+                key: "total",
+                header: UI_TEXT.tech.ranking.totalHeader,
+                align: "right",
+                cell: (row) => (
+                  <span
+                    className={`font-bold tabular-nums text-[var(--color-brand-cyan)] ${
+                      bigScreen ? "text-[var(--text-2xl)] sm:text-[var(--text-big-screen)]" : ""
+                    }`}
+                  >
+                    {`${row.total} ${data.labels.currency_short}`}
+                  </span>
+                ),
+              },
+            ]}
+          />
         )}
       </Card>
     </div>

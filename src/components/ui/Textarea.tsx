@@ -30,7 +30,7 @@ export function Textarea({
     <div className="space-y-1.5">
       <label
         htmlFor={textareaId}
-        className="block text-sm font-bold text-[var(--color-text-primary)]"
+        className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
       >
         {label}
       </label>
@@ -39,15 +39,15 @@ export function Textarea({
         dir={dir}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
-        className={`w-full rounded-[var(--radius-control)] border bg-[var(--color-background)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] ${
+        className={`w-full rounded-[var(--radius-control)] border bg-[var(--color-background)] px-3.5 py-2.5 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] disabled:cursor-not-allowed disabled:opacity-50 ${
           error
-            ? "border-[var(--color-brand-cyan)]"
+            ? "border-[var(--color-danger-border)]"
             : "border-[var(--color-border-dark)]"
         } ${className}`}
         {...rest}
       />
       {hint ? (
-        <p id={hintId} className="text-xs text-[var(--color-text-muted)]">
+        <p id={hintId} className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
           {hint}
         </p>
       ) : null}
@@ -55,7 +55,7 @@ export function Textarea({
         <p
           id={errorId}
           role="alert"
-          className="text-xs font-bold text-[var(--color-brand-cyan)]"
+          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
         >
           {error}
         </p>

@@ -30,7 +30,7 @@ export function TechTodoPage({
         <p className="font-bold text-[var(--color-text-primary)]">
           {UI_TEXT.common.todoNotice}
         </p>
-        <p className="mt-1 text-xs">{todoDetails}</p>
+        <p className="mt-1 text-[var(--text-xs)]">{todoDetails}</p>
       </Alert>
     </Card>
   );

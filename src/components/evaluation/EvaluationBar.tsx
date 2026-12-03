@@ -172,7 +172,7 @@ export function EvaluationBar() {
     >
       <div className="mx-auto w-full max-w-5xl px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-[var(--text-sm)]">
             {effectiveState === "no_presentation" ? (
               <>
                 <Badge variant="muted">
@@ -187,7 +187,7 @@ export function EvaluationBar() {
 
             {effectiveState === "open" ? (
               <>
-                <Badge variant="cyan">
+                <Badge variant="open">
                   <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{UI_TEXT.evaluationBar.windowOpenPrefix}</span>
                 </Badge>
@@ -199,7 +199,7 @@ export function EvaluationBar() {
 
             {effectiveState === "sent" ? (
               <>
-                <Badge variant="cyan">
+                <Badge variant="success">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{UI_TEXT.evaluationBar.alreadySentPrefix}</span>
                 </Badge>
@@ -211,7 +211,7 @@ export function EvaluationBar() {
 
             {effectiveState === "closed" ? (
               <>
-                <Badge variant="muted">
+                <Badge variant="closed">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{UI_TEXT.evaluationBar.windowClosedPrefix}</span>
                 </Badge>
@@ -224,13 +224,15 @@ export function EvaluationBar() {
 
           {effectiveState === "open" ? (
             <Button
-              variant={expanded ? "secondary" : "accent"}
+              variant={expanded ? "secondary" : "primary"}
               size="sm"
               onClick={() => setExpanded((prev) => !prev)}
             >
               <MessageSquare className="h-4 w-4" aria-hidden="true" />
               <span>
-                {expanded ? UI_TEXT.common.cancel : UI_TEXT.evaluationBar.submitEvaluation}
+                {expanded
+                  ? UI_TEXT.common.cancel
+                  : UI_TEXT.evaluationBar.submitEvaluation}
               </span>
             </Button>
           ) : null}
@@ -238,17 +240,26 @@ export function EvaluationBar() {
 
         {justSubmitted && effectiveState === "sent" ? (
           <div className="mt-2">
-            <Alert variant="success">{UI_TEXT.evaluationBar.sentConfirmation}</Alert>
+            <Alert variant="success">
+              {UI_TEXT.evaluationBar.sentConfirmation}
+            </Alert>
           </div>
         ) : null}
 
         {effectiveState === "open" && expanded ? (
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3 border-t border-[var(--color-border-dark)] pt-3">
+          <form
+            onSubmit={handleSubmit}
+            className="mt-3 space-y-3 border-t border-[var(--color-border-dark)] pt-3"
+          >
             <div>
-              <p className="mb-1.5 text-sm font-bold text-[var(--color-text-primary)]">
+              <p className="mb-1.5 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
                 {UI_TEXT.evaluationBar.scoreLabel}
               </p>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={UI_TEXT.evaluationBar.scoreLabel}>
+              <div
+                className="flex flex-wrap gap-2"
+                role="radiogroup"
+                aria-label={UI_TEXT.evaluationBar.scoreLabel}
+              >
                 {scaleValues.map((val) => {
                   const selected = score === val;
                   return (
@@ -258,7 +269,7 @@ export function EvaluationBar() {
                       role="radio"
                       aria-checked={selected}
                       onClick={() => setScore(val)}
-                      className={`min-h-11 min-w-11 rounded-[var(--radius-control)] border px-3 text-sm font-bold transition-colors cursor-pointer ${
+                      className={`min-h-11 min-w-11 rounded-[var(--radius-control)] border px-3 text-[var(--text-sm)] font-bold tabular-nums transition-colors cursor-pointer ${
                         selected
                           ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
                           : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"

@@ -1,0 +1,409 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Inbox, Play, Trash2 } from "lucide-react";
+import {
+  Alert,
+  Badge,
+  BrandLogo,
+  Button,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ConfirmDialog,
+  Counter,
+  EmptyState,
+  Input,
+  Modal,
+  Select,
+  Spinner,
+  Switch,
+  Table,
+  Tabs,
+  Textarea,
+} from "@/components/ui";
+
+interface SampleRow {
+  teamNumber: number;
+  name: string;
+  status: "open" | "upcoming" | "closed";
+  points: number;
+  note: string;
+}
+
+const SAMPLE_ROWS: SampleRow[] = [
+  {
+    teamNumber: 1,
+    name: "Team Alpha",
+    status: "open",
+    points: 68,
+    note: "Find the Word: 12 letters, 3 words (20 HP). Slot #2 reserved.",
+  },
+  {
+    teamNumber: 2,
+    name: "Team Bravo",
+    status: "upcoming",
+    points: 52,
+    note: "Shark Tank Pitch: 2nd place (13 HP).",
+  },
+  {
+    teamNumber: 3,
+    name: "Team Charlie",
+    status: "closed",
+    points: 41,
+    note: "On-Time Check-in: 4/4 members validated.",
+  },
+];
+
+export function DesignShowcase() {
+  const [switchOn, setSwitchOn] = useState(true);
+  const [switchOff, setSwitchOff] = useState(false);
+  const [counterVal, setCounterVal] = useState(4);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [selectVal, setSelectVal] = useState("1");
+
+  return (
+    <div className="min-h-screen bg-[var(--color-background)]">
+      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <BrandLogo variant="textual" height={30} />
+            <Badge variant="cyan">DEV / DESIGN SYSTEM</Badge>
+          </div>
+          <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+            Development-only visual review
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
+        {/* Brand Logos & Tokens */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Brand Logos & Surface Tokens</CardTitle>
+            <CardDescription>
+              Unmodified brand marks on navy canvas and dark surface tokens.
+            </CardDescription>
+          </CardHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+              <BrandLogo variant="textual" height={36} />
+              <Badge variant="muted">TextualLogo.svg</Badge>
+            </div>
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+              <BrandLogo variant="mark" height={44} />
+              <Badge variant="muted">MainLogo.svg</Badge>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: "Background", token: "--color-background" },
+              { label: "Surface", token: "--color-surface-dark" },
+              { label: "Cyan", token: "--color-brand-cyan" },
+              { label: "Blue", token: "--color-brand-blue" },
+              { label: "Success", token: "--color-success" },
+              { label: "Warning", token: "--color-warning" },
+              { label: "Danger", token: "--color-danger" },
+              { label: "Muted Text", token: "--color-text-muted" },
+            ].map((swatch) => (
+              <div
+                key={swatch.token}
+                className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-2.5"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-7 w-7 shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)]"
+                  style={{ backgroundColor: `var(${swatch.token})` }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[var(--text-xs)] font-bold text-[var(--color-text-primary)]">
+                    {swatch.label}
+                  </p>
+                  <p className="truncate text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    {swatch.token}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Buttons */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Buttons</CardTitle>
+            <CardDescription>
+              Solid fills, pill and control shapes, loading and disabled states.
+            </CardDescription>
+          </CardHeader>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="primary">
+                <Check className="h-4 w-4" aria-hidden="true" />
+                <span>Primary Action</span>
+              </Button>
+              <Button variant="secondary">
+                <Play className="h-4 w-4" aria-hidden="true" />
+                <span>Secondary</span>
+              </Button>
+              <Button variant="danger">
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Danger Action</span>
+              </Button>
+              <Button variant="ghost">Ghost</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="primary" size="sm">
+                Small
+              </Button>
+              <Button variant="primary" size="md">
+                Medium
+              </Button>
+              <Button variant="primary" size="lg">
+                Large
+              </Button>
+              <Button variant="primary" shape="control">
+                Control Radius
+              </Button>
+              <Button variant="primary" loading>
+                Saving
+              </Button>
+              <Button variant="secondary" disabled>
+                Disabled
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        {/* Form Controls */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Form Controls, Switch & Counter</CardTitle>
+            <CardDescription>
+              44px+ touch targets, accessible labels, validation states, and RTL support.
+            </CardDescription>
+          </CardHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Standard Input"
+              placeholder="Enter team code"
+              hint="4 numeric digits"
+            />
+            <Input
+              label="Error State"
+              defaultValue="12"
+              error="Code must be 4 digits."
+            />
+            <Input
+              label="Success State"
+              defaultValue="4821"
+              success="Verified code."
+            />
+            <Input label="Disabled Input" defaultValue="Locked" disabled />
+
+            <Select
+              label="Team Selector"
+              value={selectVal}
+              onChange={(e) => setSelectVal(e.target.value)}
+            >
+              <option value="1">Team 1 — Team Alpha</option>
+              <option value="2">Team 2 — Team Bravo</option>
+            </Select>
+
+            <Counter
+              label="Validated Letters"
+              value={counterVal}
+              onChange={setCounterVal}
+              min={0}
+              max={20}
+              hint="Range: 0 to 20"
+            />
+
+            <Switch
+              label="Evaluation Window Open"
+              description="Allows live submissions from attendees."
+              checked={switchOn}
+              onChange={setSwitchOn}
+            />
+            <Switch
+              label="Team Absent (Disabled Preview)"
+              checked={switchOff}
+              onChange={setSwitchOff}
+              disabled
+            />
+          </div>
+
+          <div className="mt-4">
+            <Textarea
+              label="Justification (Supports Arabic RTL via dir='auto')"
+              rows={2}
+              defaultValue="تقديم واضح ومنظم مع عرض تقني ممتاز"
+              hint="10 to 300 characters"
+            />
+          </div>
+        </Card>
+
+        {/* Badges & Alerts */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Badges & Alerts</CardTitle>
+            <CardDescription>
+              Status tags and feedback banners paired with icons.
+            </CardDescription>
+          </CardHeader>
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="cyan">Active / Live</Badge>
+            <Badge variant="open">Open</Badge>
+            <Badge variant="upcoming">Upcoming</Badge>
+            <Badge variant="closed">Closed</Badge>
+            <Badge variant="blue">Technical Team</Badge>
+            <Badge variant="warning">Warning</Badge>
+            <Badge variant="danger">Cancelled</Badge>
+            <Badge variant="muted">TODO</Badge>
+          </div>
+          <div className="mt-4 grid gap-3">
+            <Alert variant="info">
+              Informational notice for the active session.
+            </Alert>
+            <Alert variant="success">
+              Score recorded and ranking updated cleanly.
+            </Alert>
+            <Alert variant="warning">
+              Lockout warning: 1 attempt remaining before cooldown.
+            </Alert>
+            <Alert variant="error">
+              Invalid access code. Please verify and try again.
+            </Alert>
+          </div>
+        </Card>
+
+        {/* Expandable Table & Big Screen Variant */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Expandable Table</CardTitle>
+            <CardDescription>
+              High-contrast dark table with expandable row details.
+            </CardDescription>
+          </CardHeader>
+          <Table<SampleRow>
+            rows={SAMPLE_ROWS}
+            getRowKey={(r) => r.teamNumber}
+            renderExpandedRow={(r) => (
+              <p className="text-[var(--color-text-muted)]">{r.note}</p>
+            )}
+            columns={[
+              {
+                key: "num",
+                header: "#",
+                cell: (r) => (
+                  <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                    #{r.teamNumber}
+                  </span>
+                ),
+              },
+              {
+                key: "name",
+                header: "Team",
+                cell: (r) => (
+                  <span className="font-bold text-[var(--color-text-primary)]">
+                    {r.name}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (r) => <Badge variant={r.status}>{r.status}</Badge>,
+              },
+              {
+                key: "points",
+                header: "Total",
+                align: "right",
+                cell: (r) => (
+                  <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                    {r.points} HP
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </Card>
+
+        {/* Tabs, Modal, ConfirmDialog, Spinner, EmptyState */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Tabs, Dialogs, Spinner & Empty State</CardTitle>
+          </CardHeader>
+
+          <Tabs
+            items={[
+              {
+                id: "dialogs",
+                label: "Dialogs & Spinner",
+                content: (
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Button variant="primary" onClick={() => setModalOpen(true)}>
+                      Open Modal
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setConfirmOpen(true)}
+                    >
+                      Open Confirm Dialog
+                    </Button>
+                    <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3 py-2">
+                      <Spinner size="sm" />
+                      <Spinner size="md" />
+                      <Spinner size="lg" />
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: "empty",
+                label: "Empty State",
+                content: (
+                  <EmptyState
+                    icon={<Inbox className="h-7 w-7" aria-hidden="true" />}
+                    title="No entries recorded yet"
+                    description="Scores will appear here as soon as the technical team records an activity."
+                    action={<Button variant="secondary">Refresh</Button>}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Card>
+      </main>
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Sample Modal"
+        description="Accessible dialog using theme surface and border tokens."
+        footer={
+          <Button variant="primary" onClick={() => setModalOpen(false)}>
+            Done
+          </Button>
+        }
+      >
+        <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
+          Press Escape or click outside to close.
+        </p>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => setConfirmOpen(false)}
+        variant="danger"
+        title="Cancel Movement?"
+        message="This marks the movement as cancelled while preserving audit history."
+        confirmLabel="Confirm cancel"
+      />
+    </div>
+  );
+}

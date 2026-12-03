@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
+import { PublicShell } from "@/components/shells";
 import {
   Alert,
-  BrandLogo,
   Button,
   Card,
   CardDescription,
@@ -90,14 +90,7 @@ export function AccessForm({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8">
-      <div className="mb-6 flex flex-col items-center gap-2 text-center">
-        <BrandLogo variant="textual" height={42} />
-        <p className="text-sm font-bold text-[var(--color-text-muted)]">
-          {eventName}
-        </p>
-      </div>
-
+    <PublicShell eventName={eventName}>
       <Card>
         <CardHeader>
           <CardTitle>{UI_TEXT.access.title}</CardTitle>
@@ -152,6 +145,6 @@ export function AccessForm({
           </Button>
         </form>
       </Card>
-    </main>
+    </PublicShell>
   );
 }

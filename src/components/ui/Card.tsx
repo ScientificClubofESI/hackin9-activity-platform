@@ -46,7 +46,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={`text-lg font-bold tracking-tight text-[var(--color-text-primary)] sm:text-xl ${className}`}
+      className={`text-[var(--text-lg)] font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[var(--text-xl)] ${className}`}
       {...rest}
     >
       {children}
@@ -61,7 +61,7 @@ export function CardDescription({
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={`text-sm text-[var(--color-text-muted)] ${className}`}
+      className={`text-[var(--text-sm)] text-[var(--color-text-muted)] ${className}`}
       {...rest}
     >
       {children}

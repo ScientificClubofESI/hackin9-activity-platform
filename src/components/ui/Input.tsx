@@ -5,12 +5,14 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: string;
   error?: string;
+  success?: string;
 }
 
 export function Input({
   label,
   hint,
   error,
+  success,
   id,
   className = "",
   ...rest
@@ -19,16 +21,28 @@ export function Input({
   const inputId = id ?? generatedId;
   const errorId = `${inputId}-error`;
   const hintId = `${inputId}-hint`;
+  const successId = `${inputId}-success`;
 
   const describedBy =
-    [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ") ||
-    undefined;
+    [
+      error ? errorId : null,
+      success ? successId : null,
+      hint ? hintId : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  const borderClass = error
+    ? "border-[var(--color-danger-border)]"
+    : success
+      ? "border-[var(--color-success)]"
+      : "border-[var(--color-border-dark)]";
 
   return (
     <div className="space-y-1.5">
       <label
         htmlFor={inputId}
-        className="block text-sm font-bold text-[var(--color-text-primary)]"
+        className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
       >
         {label}
       </label>
@@ -36,15 +50,11 @@ export function Input({
         id={inputId}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
-        className={`min-h-11 w-full rounded-[var(--radius-control)] border bg-[var(--color-background)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] ${
-          error
-            ? "border-[var(--color-brand-cyan)]"
-            : "border-[var(--color-border-dark)]"
-        } ${className}`}
+        className={`min-h-11 w-full rounded-[var(--radius-control)] border bg-[var(--color-background)] px-3.5 py-2.5 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] disabled:cursor-not-allowed disabled:opacity-50 ${borderClass} ${className}`}
         {...rest}
       />
       {hint ? (
-        <p id={hintId} className="text-xs text-[var(--color-text-muted)]">
+        <p id={hintId} className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
           {hint}
         </p>
       ) : null}
@@ -52,9 +62,18 @@ export function Input({
         <p
           id={errorId}
           role="alert"
-          className="text-xs font-bold text-[var(--color-brand-cyan)]"
+          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
         >
           {error}
+        </p>
+      ) : null}
+      {!error && success ? (
+        <p
+          id={successId}
+          role="status"
+          className="text-[var(--text-xs)] font-bold text-[var(--color-success)]"
+        >
+          {success}
         </p>
       ) : null}
     </div>
