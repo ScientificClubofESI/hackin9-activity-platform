@@ -1,0 +1,86 @@
+@font-face {
+  font-family: "Satoshi";
+  src: url("/brand/fonts/Satoshi-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Brand palette (source: docs/design/design-tokens.md) */
+  --color-brand-dark: #02153b;
+  --color-brand-cyan: #1ffaee;
+  --color-brand-white: #ffffff;
+  --color-brand-blue: #2568ff;
+
+  /* Backgrounds & surfaces */
+  --color-background: #02153b;
+  --color-background-light: #ffffff;
+  --color-surface-dark: #071d49;
+
+  /* Text */
+  --color-text-primary: #ffffff;
+  --color-text-dark: #02153b;
+  --color-text-muted: #b8c7dd;
+
+  /* Borders */
+  --color-border-dark: rgba(255, 255, 255, 0.14);
+  --color-border-light: rgba(2, 21, 59, 0.14);
+
+  /* Interactive states */
+  --color-focus: #1ffaee;
+  --color-disabled: #718096;
+  --color-surface-hover: rgba(255, 255, 255, 0.06);
+  --color-cyan-tint: rgba(31, 250, 238, 0.12);
+  --color-blue-tint: rgba(37, 104, 255, 0.18);
+
+  /* Gradient (reserved strictly for selective hero/brand highlights) */
+  --gradient-brand: linear-gradient(90deg, #02153b 0%, #1ffaee 100%);
+
+  /* Typography */
+  --font-brand: "Satoshi", sans-serif;
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-brand-glow: 0 0 24px rgba(31, 250, 238, 0.16);
+}
+
+@theme inline {
+  --color-brand-dark: var(--color-brand-dark);
+  --color-brand-cyan: var(--color-brand-cyan);
+  --color-brand-white: var(--color-brand-white);
+  --color-brand-blue: var(--color-brand-blue);
+  --color-background: var(--color-background);
+  --color-surface-dark: var(--color-surface-dark);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-dark: var(--color-text-dark);
+  --color-text-muted: var(--color-text-muted);
+  --color-border-dark: var(--color-border-dark);
+  --color-focus: var(--color-focus);
+  --color-disabled: var(--color-disabled);
+
+  --font-sans: var(--font-brand);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+}
