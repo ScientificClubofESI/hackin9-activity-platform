@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import {
   executePresentationAction,
@@ -8,13 +9,15 @@ import {
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const auth = await requireTechSession();
   if (!auth.ok) return auth.response;
 
   try {
     const overview = await getPresentationsOverview();
-    return NextResponse.json(overview);
+    return NextResponse.json(overview, { headers: NO_STORE_HEADERS });
   } catch (err) {
     if (err instanceof MovementError) {
       return NextResponse.json(

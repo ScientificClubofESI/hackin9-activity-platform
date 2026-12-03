@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -49,8 +49,7 @@ import {
   type RankingParams,
   type RuleType,
 } from "@/lib/rules";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
 import {
   ConfirmationScreen,
@@ -169,32 +168,21 @@ export function PodiumRanking({
     }
   }, [activity.id, previewOnly]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const scope = `activity:${activity.id}`;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "activity_state_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === activity.id) {
-          if (shouldSkipRealtimeEcho(scope)) return;
-          void refresh();
-        }
-      })
-      .on("broadcast", { event: "ranking_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === activity.id) {
-          if (shouldSkipRealtimeEcho(scope)) return;
-          void refresh();
-        }
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [activity.id, previewOnly, refresh]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["activity_state_updated", "ranking_updated"],
+    onEvent: (_event, payload) => {
+      const activityId =
+        typeof payload.activityId === "string" ? payload.activityId : undefined;
+      if (!activityId || activityId === activity.id) {
+        if (shouldSkipRealtimeEcho(`activity:${activity.id}`)) return;
+        void refresh();
+      }
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const { rows, participatingCount, placeHolderMap, completion } = useMemo(() => {
     const stateMap = new Map(states.map((s) => [s.team_number, s]));

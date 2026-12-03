@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  LiveConnectionBadge,
   Textarea,
   startNavigationProgress,
 } from "@/components/ui";
@@ -24,7 +25,7 @@ import {
 import { formatTeamLabel } from "@/lib/formatters";
 import {
   readEvalSentFlag,
-  useLiveEvaluationWindow,
+  useEvaluationWindow,
   writeEvalSentFlag,
   type CurrentEvaluationResponse,
 } from "./shared";
@@ -90,7 +91,7 @@ export function EvaluateView({
     setError(null);
   }, []);
 
-  const current = useLiveEvaluationWindow({
+  const { current, connectionState } = useEvaluationWindow({
     enabled: config.enabled,
     initialState: previewState ?? { state: "closed" },
     previewMode: isPreview,
@@ -193,15 +194,20 @@ export function EvaluateView({
               </span>
             </div>
 
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={handleBack}
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back</span>
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {config.enabled ? (
+                <LiveConnectionBadge state={connectionState} />
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={handleBack}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Back</span>
+              </Button>
+            </div>
           </div>
         </header>
       ) : null}

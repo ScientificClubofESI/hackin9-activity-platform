@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
@@ -10,6 +11,8 @@ import {
 } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
@@ -63,14 +66,17 @@ export async function GET(
     return NextResponse.json({ error: "Activity not found." }, { status: 404 });
   }
 
-  return NextResponse.json({
-    eventName: config.settings.event_name,
-    labels: config.settings.labels,
-    activity: activityRes.data,
-    teams: teamsRes.data ?? [],
-    activeMovements: movementsRes.data ?? [],
-    teamStates: stateRes.data ?? [],
-  });
+  return NextResponse.json(
+    {
+      eventName: config.settings.event_name,
+      labels: config.settings.labels,
+      activity: activityRes.data,
+      teams: teamsRes.data ?? [],
+      activeMovements: movementsRes.data ?? [],
+      teamStates: stateRes.data ?? [],
+    },
+    { headers: NO_STORE_HEADERS },
+  );
 }
 
 const wordEntrySchema = z.object({

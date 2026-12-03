@@ -34,8 +34,7 @@ import {
 import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { WHEEL_MUTE_STORAGE_KEY, WheelSoundEngine } from "@/lib/wheel/sound";
 import {
   computeTargetRotation,
@@ -248,23 +247,16 @@ export function WheelView({
     }
   }, [previewOnly]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .on("broadcast", { event: "activity_state_updated" }, () => {
-        void refresh();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [previewOnly, refresh]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["ranking_updated", "activity_state_updated"],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
     const id = setTimeout(() => {

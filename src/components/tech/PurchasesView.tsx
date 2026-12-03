@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Clock, Lock, ShoppingBag, Sparkles } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
@@ -31,8 +31,7 @@ import type {
   PurchaseTeamSummary,
   SlotEntry,
 } from "@/lib/purchases/purchasesState";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 
 export interface PurchasesViewProps {
   initialSnapshot: PurchasesSnapshot;
@@ -81,20 +80,16 @@ export function PurchasesView({
     }
   }, [previewOnly]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [previewOnly, refresh]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["ranking_updated"],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const slotsOpen = snapshot.slotPurchasesStatus === "open";
   const timeOpen = snapshot.timePurchasesStatus === "open";

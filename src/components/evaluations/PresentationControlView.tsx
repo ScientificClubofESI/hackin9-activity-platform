@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -22,6 +22,7 @@ import {
   CardTitle,
   ConfirmDialog,
   EmptyState,
+  LiveConnectionBadge,
   Table,
   type TableColumn,
 } from "@/components/ui";
@@ -31,8 +32,7 @@ import type { WheelOrderRow, WheelSnapshot } from "@/lib/wheel/wheelState";
 import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { EvaluationsNav } from "./EvaluationsNav";
 
 interface PendingAction {
@@ -82,28 +82,20 @@ export function PresentationControlView({
     }
   }, []);
 
-  useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "evaluation_window_updated" }, () => {
-        void refresh();
-      })
-      .on("broadcast", { event: "evaluation_received" }, () => {
-        void refresh();
-      })
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .on("broadcast", { event: "activity_state_updated" }, () => {
-        void refresh();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [refresh]);
+  const connectionState = useRealtimeChannel({
+    events: [
+      "evaluation_window_updated",
+      "evaluation_received",
+      "ranking_updated",
+      "activity_state_updated",
+    ],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const currentTeam = presentations.find((p) => p.status === "current") ?? null;
   const nextUpcomingTeam =
@@ -462,6 +454,7 @@ export function PresentationControlView({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>Presentation & Window Control</CardTitle>
+                <LiveConnectionBadge state={connectionState} />
                 <Badge variant={currentTeam?.windowOpen ? "open" : "muted"}>
                   <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>

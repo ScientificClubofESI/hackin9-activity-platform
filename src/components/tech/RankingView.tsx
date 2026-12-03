@@ -7,10 +7,8 @@ import {
   Expand,
   Maximize2,
   Minimize2,
-  Radio,
   Shrink,
   Trophy,
-  WifiOff,
 } from "lucide-react";
 import {
   Alert,
@@ -22,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  LiveConnectionBadge,
   Table,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
@@ -30,8 +29,7 @@ import {
   sortGlobalStandings,
   type StandingRow,
 } from "@/lib/ranking/utils";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 
 export interface RankingData {
   eventName: string;
@@ -56,9 +54,6 @@ export function RankingView({
   }));
   const [bigScreen, setBigScreen] = useState(initialBigScreen);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [connectionState, setConnectionState] = useState<
-    "live" | "reconnecting"
-  >("live");
   const [error, setError] = useState<string | null>(null);
   const [highlightedTeams, setHighlightedTeams] = useState<Set<number>>(
     () => new Set(),
@@ -117,40 +112,23 @@ export function RankingView({
     }
   }, []);
 
-  useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setConnectionState("live");
-        } else if (
-          status === "CHANNEL_ERROR" ||
-          status === "TIMED_OUT" ||
-          status === "CLOSED"
-        ) {
-          setConnectionState("reconnecting");
-        }
-      });
+  const connectionState = useRealtimeChannel({
+    events: ["ranking_updated"],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
+  useEffect(() => {
     return () => {
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current);
       }
-      void supabase.removeChannel(channel);
     };
-  }, [refresh]);
-
-  useEffect(() => {
-    const pollMs = connectionState === "reconnecting" ? 2_000 : 15_000;
-    const interval = setInterval(() => {
-      void refresh();
-    }, pollMs);
-    return () => clearInterval(interval);
-  }, [connectionState, refresh]);
+  }, []);
 
   async function toggleFullscreen() {
     try {
@@ -204,16 +182,7 @@ export function RankingView({
                   <h1 className="text-[var(--text-big-screen)] font-bold leading-none text-[var(--color-text-primary)]">
                     {`${data.eventName} — ${UI_TEXT.tech.ranking.title}`}
                   </h1>
-                  <Badge variant={connectionState === "live" ? "open" : "muted"}>
-                    {connectionState === "live" ? (
-                      <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      {connectionState === "live" ? "Live" : "Reconnecting"}
-                    </span>
-                  </Badge>
+                  <LiveConnectionBadge state={connectionState} />
                 </div>
               </div>
             </div>
@@ -335,14 +304,7 @@ export function RankingView({
             <h1 className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]">
               {UI_TEXT.tech.ranking.title}
             </h1>
-            <Badge variant={connectionState === "live" ? "open" : "muted"}>
-              {connectionState === "live" ? (
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>{connectionState === "live" ? "Live" : "Reconnecting"}</span>
-            </Badge>
+            <LiveConnectionBadge state={connectionState} />
           </div>
           <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
             {UI_TEXT.tech.ranking.subtitle}

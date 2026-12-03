@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -34,8 +34,7 @@ import {
   type LettersWordsCounterParams,
   type WordEntryInput,
 } from "@/lib/rules";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 
 interface ActiveMovement {
   id: number;
@@ -165,29 +164,20 @@ export function FindTheWordView({
     }
   }, [activity.id, previewOnly]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "activity_state_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === activity.id) {
-          void refresh();
-        }
-      })
-      .on("broadcast", { event: "ranking_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === activity.id) {
-          void refresh();
-        }
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [activity.id, previewOnly, refresh]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["activity_state_updated", "ranking_updated"],
+    onEvent: (_event, payload) => {
+      const activityId =
+        typeof payload.activityId === "string" ? payload.activityId : undefined;
+      if (!activityId || activityId === activity.id) {
+        void refresh();
+      }
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const movementByTeam = useMemo(
     () => new Map(movements.map((m) => [m.team_number, m])),

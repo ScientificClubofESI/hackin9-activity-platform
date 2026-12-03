@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Ban, Lock } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
@@ -23,8 +23,7 @@ import {
 import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import type {
   TransferHistoryItem,
   TransfersSnapshot,
@@ -73,7 +72,7 @@ export function TransfersView({
   const refresh = useCallback(async () => {
     if (previewOnly) return;
     try {
-      const res = await apiFetch("/api/tech/transfers", { cache: "no-store" });
+      const res = await fetch("/api/tech/transfers", { cache: "no-store" });
       if (!res.ok) return;
       const next = (await res.json()) as TransfersSnapshot;
       setSnapshot(next);
@@ -82,20 +81,16 @@ export function TransfersView({
     }
   }, [previewOnly]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [previewOnly, refresh]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["ranking_updated"],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const buyerObj = snapshot.teams.find(
     (t) => String(t.teamNumber) === buyerTeam,

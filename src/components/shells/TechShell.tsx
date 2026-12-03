@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  useLiveEvaluationWindow,
+  useEvaluationWindow,
   type CurrentEvaluationResponse,
 } from "@/components/evaluation/shared";
 import {
@@ -104,7 +104,7 @@ export function TechNav({
 }: TechNavProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const evalWindow = useLiveEvaluationWindow({
+  const { current: evalWindow } = useEvaluationWindow({
     enabled: evaluationEnabled,
     initialState: previewEvaluationState ?? { state: "closed" },
     previewMode: previewEvaluationState !== undefined,

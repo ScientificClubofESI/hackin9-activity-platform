@@ -8,74 +8,83 @@ import {
 
 export { REALTIME_CHANNEL, type BroadcastEventName };
 
-const BROADCAST_DEBOUNCE_MS = 60;
-
-interface PendingBroadcast {
-  timer: ReturnType<typeof setTimeout>;
-  event: BroadcastEventName;
-  payload: Record<string, unknown>;
-}
+export const BROADCAST_TIMEOUT_MS = 1200;
 
 const globalForRealtime = globalThis as unknown as {
-  __hackpointsPendingBroadcasts?: Map<string, PendingBroadcast>;
+  __hackpointsActiveBroadcasts?: number;
 };
 
-function getPendingMap(): Map<string, PendingBroadcast> {
-  if (!globalForRealtime.__hackpointsPendingBroadcasts) {
-    globalForRealtime.__hackpointsPendingBroadcasts = new Map();
-  }
-  return globalForRealtime.__hackpointsPendingBroadcasts;
-}
-
-function buildBroadcastKey(
-  event: BroadcastEventName,
-  payload: Record<string, unknown>,
-): string {
-  const scope =
-    typeof payload.activityId === "string"
-      ? payload.activityId
-      : typeof payload.teamNumber === "number"
-        ? String(payload.teamNumber)
-        : "";
-  return `${event}:${scope}`;
-}
-
-async function sendRealtimeEventNow(
-  event: BroadcastEventName,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  const admin = getSupabaseAdminClient();
-  const channel = admin.channel(REALTIME_CHANNEL);
-  try {
-    await channel.httpSend(event, payload);
-  } catch (err) {
-    console.warn(`[realtime] Failed to broadcast ${event}:`, err);
-  } finally {
-    await admin.removeChannel(channel);
-  }
+function adjustActiveBroadcasts(delta: number): number {
+  const next = Math.max(
+    0,
+    (globalForRealtime.__hackpointsActiveBroadcasts ?? 0) + delta,
+  );
+  globalForRealtime.__hackpointsActiveBroadcasts = next;
+  return next;
 }
 
 /**
- * Schedules a non-blocking, burst-debounced Realtime Broadcast notification.
- * Returns immediately without blocking the HTTP response (`broadcastMs = 0`).
+ * Broadcasts a Realtime event over Supabase's official HTTP REST endpoint
+ * (`channel.httpSend`) using the shared `REALTIME_CHANNEL` constant.
+ * Awaited up to a short timeout so delivery finishes reliably before server
+ * route handlers return, never rejects or stalls the caller, and logs failures
+ * server-side without exposing secrets or payloads.
  */
-export function broadcastRealtimeEvent(
+export async function broadcastRealtimeEvent(
   event: BroadcastEventName,
   payload: Record<string, unknown> = {},
 ): Promise<void> {
-  const key = buildBroadcastKey(event, payload);
-  const pending = getPendingMap();
-  const existing = pending.get(key);
-  if (existing) {
-    clearTimeout(existing.timer);
+  const startedAt = performance.now();
+  const admin = getSupabaseAdminClient();
+  const channel = admin.channel(REALTIME_CHANNEL);
+  adjustActiveBroadcasts(1);
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const sendPromise = channel.httpSend(event, payload, {
+      timeout: BROADCAST_TIMEOUT_MS,
+    });
+    const timeoutPromise = new Promise<{ success: false; timedOut: true }>(
+      (resolve) => {
+        timeoutId = setTimeout(
+          () => resolve({ success: false, timedOut: true }),
+          BROADCAST_TIMEOUT_MS,
+        );
+      },
+    );
+
+    const outcome = await Promise.race([sendPromise, timeoutPromise]);
+    if ("timedOut" in outcome) {
+      if (outcome.timedOut) {
+        console.warn(
+          `[realtime] Broadcast timed out after ${BROADCAST_TIMEOUT_MS}ms`,
+          {
+            channel: REALTIME_CHANNEL,
+            event,
+          },
+        );
+      }
+    } else if (!outcome.success) {
+      console.warn("[realtime] Broadcast did not report success", {
+        channel: REALTIME_CHANNEL,
+        event,
+        error: outcome.error || "unknown_error",
+      });
+    }
+  } catch (err) {
+    console.warn("[realtime] Failed to broadcast event", {
+      channel: REALTIME_CHANNEL,
+      event,
+      error: err instanceof Error ? err.message : "unknown_error",
+    });
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    const remaining = adjustActiveBroadcasts(-1);
+    if (remaining === 0) {
+      await Promise.resolve(admin.removeChannel(channel)).catch(() => undefined);
+    }
+    recordBroadcastTiming(performance.now() - startedAt);
   }
-
-  const timer = setTimeout(() => {
-    pending.delete(key);
-    void sendRealtimeEventNow(event, payload);
-  }, BROADCAST_DEBOUNCE_MS);
-
-  pending.set(key, { timer, event, payload });
-  recordBroadcastTiming(0);
-  return Promise.resolve();
 }

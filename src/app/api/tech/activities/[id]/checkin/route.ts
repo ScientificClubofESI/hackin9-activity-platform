@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import { getCheckinStandings } from "@/lib/activities/checkinService";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 import { runWithPerf } from "@/lib/perf";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
@@ -17,7 +20,7 @@ export async function GET(
 
     try {
       const snapshot = await getCheckinStandings(id);
-      return NextResponse.json(snapshot);
+      return NextResponse.json(snapshot, { headers: NO_STORE_HEADERS });
     } catch (err) {
       if (err instanceof MovementError) {
         return NextResponse.json(

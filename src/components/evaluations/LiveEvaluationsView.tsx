@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Download, Eye, EyeOff, MessageSquare, Radio } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Download, Eye, EyeOff, MessageSquare } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  LiveConnectionBadge,
   Select,
 } from "@/components/ui";
 import {
@@ -22,8 +23,7 @@ import type { TechEvaluationsByTeam } from "@/lib/evaluations/service";
 import { apiFetch } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { EvaluationsNav } from "./EvaluationsNav";
 
 export interface LiveEvaluationsViewProps {
@@ -61,7 +61,7 @@ export function LiveEvaluationsView({
 
   const refresh = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/tech/evaluations", { cache: "no-store" });
+      const res = await fetch("/api/tech/evaluations", { cache: "no-store" });
       if (!res.ok) return;
       const payload = (await res.json()) as {
         scale: { min: number; max: number };
@@ -77,22 +77,15 @@ export function LiveEvaluationsView({
     }
   }, []);
 
-  useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "evaluation_received" }, () => {
-        void refresh();
-      })
-      .on("broadcast", { event: "evaluation_window_updated" }, () => {
-        void refresh();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [refresh]);
+  const connectionState = useRealtimeChannel({
+    events: ["evaluation_received", "evaluation_window_updated"],
+    onEvent: () => {
+      void refresh();
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   async function toggleHidden(id: string, nextHidden: boolean) {
     setError(null);
@@ -138,10 +131,7 @@ export function LiveEvaluationsView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Received Evaluations (Live)</CardTitle>
-              <Badge variant="open">
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Live</span>
-              </Badge>
+              <LiveConnectionBadge state={connectionState} />
               <Badge variant="cyan" className="tabular-nums">
                 {`${totalCountAllTeams} total`}
               </Badge>

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { getTeamHistoryData } from "@/lib/team/historyService";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
@@ -24,7 +27,7 @@ export async function GET(
     if (!data) {
       return NextResponse.json({ error: "Team not found." }, { status: 404 });
     }
-    return NextResponse.json(data);
+    return NextResponse.json(data, { headers: NO_STORE_HEADERS });
   } catch {
     return NextResponse.json(
       { error: UI_TEXT.common.unexpectedError },

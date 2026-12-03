@@ -6,7 +6,7 @@ import { MessageSquare } from "lucide-react";
 import type { EvaluationClientConfig } from "@/lib/evaluations/validation";
 import { formatTeamLabel } from "@/lib/formatters";
 import {
-  useLiveEvaluationWindow,
+  useEvaluationWindow,
   type CurrentEvaluationResponse,
 } from "./shared";
 
@@ -30,7 +30,7 @@ export function EvaluationBar({
   previewState,
 }: EvaluationBarProps) {
   const pathname = usePathname();
-  const current = useLiveEvaluationWindow({
+  const { current } = useEvaluationWindow({
     enabled: config.enabled,
     initialState: previewState ?? { state: "closed" },
     previewMode: previewState !== undefined,

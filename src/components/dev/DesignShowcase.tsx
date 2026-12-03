@@ -31,6 +31,7 @@ import {
   Counter,
   EmptyState,
   Input,
+  LiveConnectionBadge,
   Modal,
   Select,
   Spinner,
@@ -409,6 +410,8 @@ export function DesignShowcase() {
             <Badge variant="warning">Warning</Badge>
             <Badge variant="danger">Cancelled</Badge>
             <Badge variant="muted">TODO</Badge>
+            <LiveConnectionBadge state="live" />
+            <LiveConnectionBadge state="reconnecting" />
           </div>
           <div className="mt-4 grid gap-3">
             <Alert variant="info">

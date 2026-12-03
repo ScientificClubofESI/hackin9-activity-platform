@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import { rankingReadCache } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
@@ -7,6 +8,8 @@ import { UI_TEXT } from "@/lib/i18n";
 import { runWithPerf } from "@/lib/perf";
 import { sortGlobalStandings } from "@/lib/ranking/utils";
 import { toSafeInt } from "@/lib/validation/ids";
+
+export const dynamic = "force-dynamic";
 
 interface RankingSqlRow {
   team_number: number | string;
@@ -23,7 +26,7 @@ export async function GET() {
 
     const cached = rankingReadCache.get("all");
     if (cached) {
-      return NextResponse.json(cached);
+      return NextResponse.json(cached, { headers: NO_STORE_HEADERS });
     }
 
     const config = getConfig();
@@ -76,6 +79,6 @@ export async function GET() {
     };
 
     rankingReadCache.set("all", payload);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE_HEADERS });
   });
 }

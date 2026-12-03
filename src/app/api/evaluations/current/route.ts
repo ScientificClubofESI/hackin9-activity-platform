@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { getConfig } from "@/lib/config/loader";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-const NO_CACHE_HEADERS = {
-  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-};
 
 /**
  * Public read-only endpoint returning only the currently open team window.
@@ -18,7 +15,7 @@ export async function GET() {
     if (!config.evaluation.enabled || !config.settings.modules.evaluation) {
       return NextResponse.json(
         { state: "closed" as const },
-        { headers: NO_CACHE_HEADERS },
+        { headers: NO_STORE_HEADERS },
       );
     }
 
@@ -33,7 +30,7 @@ export async function GET() {
     if (presError || !currentPres) {
       return NextResponse.json(
         { state: "closed" as const },
-        { headers: NO_CACHE_HEADERS },
+        { headers: NO_STORE_HEADERS },
       );
     }
 
@@ -46,7 +43,7 @@ export async function GET() {
     if (teamError || !team) {
       return NextResponse.json(
         { state: "closed" as const },
-        { headers: NO_CACHE_HEADERS },
+        { headers: NO_STORE_HEADERS },
       );
     }
 
@@ -55,12 +52,12 @@ export async function GET() {
         state: "open" as const,
         team: { number: team.number, name: team.name },
       },
-      { headers: NO_CACHE_HEADERS },
+      { headers: NO_STORE_HEADERS },
     );
   } catch {
     return NextResponse.json(
       { state: "closed" as const },
-      { status: 500, headers: NO_CACHE_HEADERS },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

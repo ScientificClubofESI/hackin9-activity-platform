@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 import { runWithPerf } from "@/lib/perf";
 import { createTransfer, getTransfersSnapshot } from "@/lib/transfers/service";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   return runWithPerf("GET /api/tech/transfers", async () => {
@@ -13,7 +16,7 @@ export async function GET() {
 
     try {
       const snapshot = await getTransfersSnapshot();
-      return NextResponse.json(snapshot);
+      return NextResponse.json(snapshot, { headers: NO_STORE_HEADERS });
     } catch (err) {
       if (err instanceof MovementError) {
         return NextResponse.json(

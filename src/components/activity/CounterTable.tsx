@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Info } from "lucide-react";
 import {
@@ -28,8 +28,7 @@ import {
 } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
 import { TeamActivityTable, type TeamActivityRowBase } from "./TeamActivityTable";
 
@@ -94,32 +93,21 @@ export function CounterTable({
     }
   }, [previewOnly, snapshot.activity.id]);
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const scope = `activity:${snapshot.activity.id}`;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "activity_state_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
-          if (shouldSkipRealtimeEcho(scope)) return;
-          void refresh();
-        }
-      })
-      .on("broadcast", { event: "ranking_updated" }, (msg) => {
-        const payload = msg.payload as { activityId?: string } | undefined;
-        if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
-          if (shouldSkipRealtimeEcho(scope)) return;
-          void refresh();
-        }
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [previewOnly, refresh, snapshot.activity.id]);
+  useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["activity_state_updated", "ranking_updated"],
+    onEvent: (_event, payload) => {
+      const activityId =
+        typeof payload.activityId === "string" ? payload.activityId : undefined;
+      if (!activityId || activityId === snapshot.activity.id) {
+        if (shouldSkipRealtimeEcho(`activity:${snapshot.activity.id}`)) return;
+        void refresh();
+      }
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const handleCountChange = useCallback(
     async (teamNumber: number, nextCount: number) => {

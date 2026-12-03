@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, History, Lock, Radio, RotateCcw, Users, WifiOff } from "lucide-react";
+import { ArrowLeft, Clock, History, Lock, RotateCcw, Users } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -12,14 +12,14 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  LiveConnectionBadge,
   Table,
   type TableColumn,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
 import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { groupMovementChains } from "@/lib/movements/chains";
 import type {
   ActivityMovementDetail,
@@ -40,9 +40,6 @@ export function TeamDashboard({
   previewOnly = false,
 }: TeamDashboardProps) {
   const [data, setData] = useState<TeamDashboardPayload>(initialData);
-  const [connectionState, setConnectionState] = useState<
-    "live" | "reconnecting"
-  >("live");
   const [resettingAttempts, setResettingAttempts] = useState(false);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,39 +92,16 @@ export function TeamDashboard({
     }
   }
 
-  useEffect(() => {
-    if (previewOnly) return;
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase
-      .channel(REALTIME_CHANNEL)
-      .on("broadcast", { event: "ranking_updated" }, () => {
-        void refresh();
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setConnectionState("live");
-        } else if (
-          status === "CHANNEL_ERROR" ||
-          status === "TIMED_OUT" ||
-          status === "CLOSED"
-        ) {
-          setConnectionState("reconnecting");
-        }
-      });
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [previewOnly, refresh]);
-
-  useEffect(() => {
-    if (previewOnly) return;
-    const pollMs = connectionState === "reconnecting" ? 2_000 : 15_000;
-    const interval = setInterval(() => {
+  const connectionState = useRealtimeChannel({
+    enabled: !previewOnly,
+    events: ["ranking_updated"],
+    onEvent: () => {
       void refresh();
-    }, pollMs);
-    return () => clearInterval(interval);
-  }, [connectionState, previewOnly, refresh]);
+    },
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   const activityColumns: TableColumn<TeamActivitySummaryRow>[] = [
     {
@@ -272,14 +246,7 @@ export function TeamDashboard({
               <CardTitle>
                 {formatTeamLabel(data.team.number, data.team.name)}
               </CardTitle>
-              <Badge variant={connectionState === "live" ? "open" : "muted"}>
-                {connectionState === "live" ? (
-                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{connectionState === "live" ? "Live" : "Reconnecting"}</span>
-              </Badge>
+              <LiveConnectionBadge state={connectionState} />
               {readOnlyTechView ? (
                 <Badge variant="cyan">
                   <Lock className="h-3 w-3" aria-hidden="true" />

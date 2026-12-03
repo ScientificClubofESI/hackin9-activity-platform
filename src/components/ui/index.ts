@@ -17,6 +17,10 @@ export { Counter, type CounterProps } from "./Counter";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Input, type InputProps } from "./Input";
 export {
+  LiveConnectionBadge,
+  type LiveConnectionBadgeProps,
+} from "./LiveConnectionBadge";
+export {
   ConfirmDialog,
   Modal,
   type ConfirmDialogProps,
