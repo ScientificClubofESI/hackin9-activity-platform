@@ -11,6 +11,7 @@ import {
   TeamActivityTable,
 } from "@/components/activity";
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
+import { PurchasesView } from "@/components/tech/PurchasesView";
 import {
   Alert,
   Badge,
@@ -768,6 +769,80 @@ export function DesignShowcase() {
                   rawPoints: 0,
                   capped: false,
                 },
+              ],
+            }}
+          />
+
+          <PurchasesView
+            previewOnly
+            currencyShort="HP"
+            initialSnapshot={{
+              slotPrice: 45,
+              slotPurchasesStatus: "open",
+              timePurchasesStatus: "open",
+              slotDrawDone: false,
+              assignedSlotsCount: 1,
+              totalSlotsCount: 3,
+              teams: [
+                {
+                  teamNumber: 1,
+                  teamName: "Team Alpha",
+                  balance: 62,
+                  slotNumber: null,
+                  slotOrigin: null,
+                  extraSeconds: 30,
+                  extraTimePaid: 10,
+                },
+                {
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  balance: 30,
+                  slotNumber: 1,
+                  slotOrigin: "purchase",
+                  extraSeconds: 0,
+                  extraTimePaid: 0,
+                },
+                {
+                  teamNumber: 3,
+                  teamName: "Team Gamma",
+                  balance: 70,
+                  slotNumber: null,
+                  slotOrigin: null,
+                  extraSeconds: 0,
+                  extraTimePaid: 0,
+                },
+              ],
+              slots: [
+                {
+                  number: 1,
+                  startTime: "10:00",
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  origin: "purchase",
+                  assignedAt: "2026-12-03T10:00:00Z",
+                },
+                {
+                  number: 2,
+                  startTime: "10:12",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: null,
+                  assignedAt: null,
+                },
+                {
+                  number: 3,
+                  startTime: "10:24",
+                  teamNumber: null,
+                  teamName: null,
+                  origin: null,
+                  assignedAt: null,
+                },
+              ],
+              tiers: [
+                { addedSeconds: 30, totalCost: 10 },
+                { addedSeconds: 60, totalCost: 22 },
+                { addedSeconds: 90, totalCost: 36 },
+                { addedSeconds: 120, totalCost: 52 },
               ],
             }}
           />

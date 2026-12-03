@@ -14,6 +14,11 @@ import {
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+import {
+  formatExtraTimeDuration,
+  formatMovementDisplayTitle,
+  formatSlotStartTime,
+} from "@/lib/purchases/formatters";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 
@@ -75,6 +80,20 @@ function formatResultSummary(result: Record<string, unknown> | null): string | n
   }
   if (typeof result.place === "number") {
     return `Place #${result.place}`;
+  }
+  if (typeof result.slotNumber === "number") {
+    const start =
+      typeof result.startTime === "string"
+        ? ` (${formatSlotStartTime(result.startTime)})`
+        : "";
+    return `Slot #${result.slotNumber}${start}`;
+  }
+  if (typeof result.addedSeconds === "number") {
+    const prev =
+      typeof result.previousSeconds === "number" && result.previousSeconds > 0
+        ? ` (upgrade from ${formatExtraTimeDuration(result.previousSeconds)})`
+        : "";
+    return `${formatExtraTimeDuration(result.addedSeconds)}${prev}`;
   }
   if (typeof result.count === "number") {
     return `${result.count} correct`;
@@ -195,7 +214,11 @@ export function TeamDashboard({
                           : "text-[var(--color-text-primary)]"
                       }`}
                     >
-                      {item.title ?? formatKindLabel(item.kind)}
+                      {formatMovementDisplayTitle(
+                        item.kind,
+                        item.title,
+                        item.result,
+                      )}
                     </span>
                     <Badge variant="muted">{formatKindLabel(item.kind)}</Badge>
                     {item.status === "cancelled" ? (

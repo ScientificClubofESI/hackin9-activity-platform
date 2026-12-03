@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
 
 export interface LedgerMovement {
   id: number;
@@ -448,7 +449,11 @@ export function CorrectionsView({
                               : "text-[var(--color-text-primary)]"
                           }`}
                         >
-                          {row.title ?? row.kind}
+                          {formatMovementDisplayTitle(
+                            row.kind,
+                            row.title,
+                            row.result,
+                          )}
                         </span>
                         <Badge variant="muted">{row.kind}</Badge>
                         {row.replaces_id ? (
@@ -497,7 +502,9 @@ export function CorrectionsView({
                   cell: (row) =>
                     row.status === "active" ? (
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        {row.kind !== "transfer" ? (
+                        {row.kind !== "transfer" &&
+                        row.kind !== "slot_purchase" &&
+                        row.kind !== "time_purchase" ? (
                           <Button
                             variant="secondary"
                             size="sm"

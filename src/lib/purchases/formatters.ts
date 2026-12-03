@@ -1,0 +1,70 @@
+/**
+ * Formats an added duration in seconds cleanly for English UI copy.
+ * Examples: 0 -> "None", 30 -> "+30 s", 60 -> "+1 min", 90 -> "+1 min 30", 120 -> "+2 min".
+ */
+export function formatExtraTimeDuration(addedSeconds: number): string {
+  if (!Number.isFinite(addedSeconds) || addedSeconds <= 0) {
+    return "None";
+  }
+  const mins = Math.floor(addedSeconds / 60);
+  const secs = addedSeconds % 60;
+  if (mins === 0) {
+    return `+${secs} s`;
+  }
+  if (secs === 0) {
+    return `+${mins} min`;
+  }
+  return `+${mins} min ${secs}`;
+}
+
+/**
+ * Formats a database `time` value ("10:00:00" or "10:00") as "HH:MM".
+ */
+export function formatSlotStartTime(timeValue: string | null | undefined): string {
+  if (!timeValue) return "—";
+  const match = /^(\d{2}:\d{2})/.exec(timeValue.trim());
+  return match ? match[1] : timeValue;
+}
+
+/**
+ * Formats a ledger/history title consistently across team history and corrections.
+ */
+export function formatMovementDisplayTitle(
+  kind: "activity" | "slot_purchase" | "time_purchase" | "transfer" | "manual",
+  title: string | null | undefined,
+  result: Record<string, unknown> | null | undefined,
+): string {
+  if (kind === "slot_purchase") {
+    const slotNumber =
+      result && typeof result.slotNumber === "number" ? result.slotNumber : null;
+    if (slotNumber !== null) {
+      return `Slot purchase: slot ${slotNumber}`;
+    }
+    return "Slot purchase";
+  }
+
+  if (kind === "time_purchase") {
+    const addedSeconds =
+      result && typeof result.addedSeconds === "number"
+        ? result.addedSeconds
+        : null;
+    if (addedSeconds !== null && addedSeconds > 0) {
+      return `Extra time: ${formatExtraTimeDuration(addedSeconds)}`;
+    }
+    return "Extra time";
+  }
+
+  if (title && title.trim().length > 0) {
+    return title;
+  }
+
+  switch (kind) {
+    case "transfer":
+      return "HP transfer";
+    case "manual":
+      return "Manual entry";
+    case "activity":
+    default:
+      return "Activity";
+  }
+}

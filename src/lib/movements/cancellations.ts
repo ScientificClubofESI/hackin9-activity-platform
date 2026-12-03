@@ -93,6 +93,114 @@ export async function cancelMovementInTx(
     };
   }
 
+  if (row.kind === "slot_purchase") {
+    const statusRes = await tx.query<{ value: unknown }>(
+      `SELECT value FROM settings WHERE key = 'slot_purchases_status' FOR UPDATE`,
+    );
+    const slotStatus =
+      typeof statusRes.rows[0]?.value === "string"
+        ? statusRes.rows[0].value
+        : "open";
+    if (slotStatus !== "open") {
+      throw new MovementError(
+        "PURCHASES_CLOSED",
+        409,
+        "Slot purchases are closed. Slot purchases can no longer be cancelled.",
+      );
+    }
+
+    const updated = await tx.query<{ id: number; team_number: number }>(
+      `UPDATE point_movements
+       SET status = 'cancelled',
+           cancelled_by = $2,
+           cancelled_at = now()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id, team_number`,
+      [row.id, input.organizerName],
+    );
+
+    await tx.query(
+      `UPDATE slots
+       SET team_number = NULL,
+           origin = NULL,
+           assigned_at = NULL
+       WHERE team_number = $1 AND origin = 'purchase'`,
+      [row.team_number],
+    );
+
+    return {
+      cancelledIds: updated.rows.map((r) => r.id),
+      affectedTeams: updated.rows.map((r) => r.team_number),
+      transferId: null,
+    };
+  }
+
+  if (row.kind === "time_purchase") {
+    const statusRes = await tx.query<{ value: unknown }>(
+      `SELECT value FROM settings WHERE key = 'time_purchases_status' FOR UPDATE`,
+    );
+    const timeStatus =
+      typeof statusRes.rows[0]?.value === "string"
+        ? statusRes.rows[0].value
+        : "open";
+    if (timeStatus !== "open") {
+      throw new MovementError(
+        "PURCHASES_CLOSED",
+        409,
+        "Extra time purchases are closed. Time purchases can no longer be cancelled.",
+      );
+    }
+
+    await tx.query(`SELECT number FROM teams WHERE number = $1 FOR UPDATE`, [
+      row.team_number,
+    ]);
+
+    const updated = await tx.query<{ id: number; team_number: number }>(
+      `UPDATE point_movements
+       SET status = 'cancelled',
+           cancelled_by = $2,
+           cancelled_at = now()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id, team_number`,
+      [row.id, input.organizerName],
+    );
+
+    const remainingRes = await tx.query<{ total_paid: number }>(
+      `SELECT COALESCE(SUM(-points), 0)::integer AS total_paid
+       FROM point_movements
+       WHERE team_number = $1 AND kind = 'time_purchase' AND status = 'active'`,
+      [row.team_number],
+    );
+    const totalPaid = remainingRes.rows[0]?.total_paid ?? 0;
+
+    let nextExtraSeconds = 0;
+    if (totalPaid > 0) {
+      const tierRes = await tx.query<{ added_seconds: number }>(
+        `SELECT added_seconds
+         FROM extra_time_tiers
+         WHERE total_cost = $1
+         LIMIT 1`,
+        [totalPaid],
+      );
+      nextExtraSeconds = tierRes.rows[0]?.added_seconds ?? 0;
+    }
+
+    await tx.query(
+      `INSERT INTO presentations (team_number, extra_seconds, extra_time_paid)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (team_number) DO UPDATE
+         SET extra_seconds = EXCLUDED.extra_seconds,
+             extra_time_paid = EXCLUDED.extra_time_paid`,
+      [row.team_number, nextExtraSeconds, totalPaid],
+    );
+
+    return {
+      cancelledIds: updated.rows.map((r) => r.id),
+      affectedTeams: updated.rows.map((r) => r.team_number),
+      transferId: null,
+    };
+  }
+
   const updated = await tx.query<{ id: number; team_number: number }>(
     `UPDATE point_movements
      SET status = 'cancelled',
@@ -159,11 +267,15 @@ export async function correctMovementInTx(
       "Cannot correct a movement that is already cancelled.",
     );
   }
-  if (row.kind === "transfer") {
+  if (
+    row.kind === "transfer" ||
+    row.kind === "slot_purchase" ||
+    row.kind === "time_purchase"
+  ) {
     throw new MovementError(
       "VALIDATION",
       400,
-      "Transfers cannot be corrected in place; cancel the transfer and create a new one.",
+      "Purchases and transfers cannot be edited in place; cancel the entry instead.",
     );
   }
 

@@ -1,12 +1,17 @@
-import { TechTodoPage } from "@/components/tech/TechTodoPage";
-import { UI_TEXT } from "@/lib/i18n";
+import { PurchasesView } from "@/components/tech/PurchasesView";
+import { getConfig } from "@/lib/config/loader";
+import { getPurchasesSnapshot } from "@/lib/purchases/service";
 
-export default function TechPurchasesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function TechPurchasesPage() {
+  const config = getConfig();
+  const initialSnapshot = await getPurchasesSnapshot();
+
   return (
-    <TechTodoPage
-      title={UI_TEXT.tech.stubs.purchasesTitle}
-      description={UI_TEXT.tech.stubs.purchasesDesc}
-      todoDetails="TODO: Implement slot selection (exclusive, 45 HP), random draw for remaining teams, and extra-time tier upgrades using Postgres transactions."
+    <PurchasesView
+      initialSnapshot={initialSnapshot}
+      currencyShort={config.settings.labels.currency_short}
     />
   );
 }
