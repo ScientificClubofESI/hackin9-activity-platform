@@ -6,24 +6,22 @@ import { LogoutButton } from "./LogoutButton";
 export interface TeamShellProps {
   eventName: string;
   teamLabel: string;
-  evaluationBar: ReactNode;
+  evaluationButton?: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Authenticated team shell for HackPoints.
- * Reserves the evaluation bar slot at the very top of the viewport.
+ * Displays the compact Evaluation button inside the top header beside Logout.
  */
 export function TeamShell({
   eventName,
   teamLabel,
-  evaluationBar,
+  evaluationButton,
   children,
 }: TeamShellProps) {
   return (
     <div className="min-h-screen bg-[var(--color-background)]">
-      {evaluationBar}
-
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -39,7 +37,10 @@ export function TeamShell({
             </div>
           </div>
 
-          <LogoutButton />
+          <div className="flex items-center gap-2.5">
+            {evaluationButton}
+            <LogoutButton />
+          </div>
         </div>
       </header>
 

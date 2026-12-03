@@ -39,7 +39,9 @@ export default async function TeamLayout({
     <TeamShell
       eventName={config.settings.event_name}
       teamLabel={formatTeamLabel(team.number as number, team.name as string)}
-      evaluationBar={<EvaluationBar config={getEvaluationClientConfig()} />}
+      evaluationButton={
+        <EvaluationBar href="/evaluate" config={getEvaluationClientConfig()} />
+      }
     >
       {children}
     </TeamShell>

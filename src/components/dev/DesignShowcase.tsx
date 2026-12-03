@@ -13,6 +13,8 @@ import {
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
+import { EvaluateView } from "@/components/evaluation/EvaluateView";
+import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import {
   Alert,
   Badge,
@@ -1169,6 +1171,122 @@ export function DesignShowcase() {
             }}
           />
         </div>
+
+        {/* Evaluation Header Button & Dedicated /evaluate Page */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Evaluation Navigation &amp; Anonymous /evaluate Flow</CardTitle>
+            <CardDescription>
+              Always-clickable header Evaluation button and dedicated anonymous /evaluate states.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Top Bar Button States
+              </p>
+              <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+                <EvaluationBar
+                  href="/evaluate"
+                  config={{
+                    enabled: true,
+                    scale: { min: 1, max: 5 },
+                    justification: { min_length: 10, max_length: 500 },
+                    oneSubmissionPerDevice: true,
+                  }}
+                  previewState={{ state: "closed" }}
+                />
+                <EvaluationBar
+                  href="/evaluate"
+                  config={{
+                    enabled: true,
+                    scale: { min: 1, max: 5 },
+                    justification: { min_length: 10, max_length: 500 },
+                    oneSubmissionPerDevice: true,
+                  }}
+                  previewState={{
+                    state: "open",
+                    team: { number: 2, name: "Team Beta" },
+                  }}
+                />
+                <EvaluationBar
+                  href="/tech/evaluations"
+                  config={{
+                    enabled: true,
+                    scale: { min: 1, max: 5 },
+                    justification: { min_length: 10, max_length: 500 },
+                    oneSubmissionPerDevice: true,
+                  }}
+                  previewState={{
+                    state: "open",
+                    team: { number: 2, name: "Team Beta" },
+                  }}
+                />
+              </div>
+            </div>
+
+            <Tabs
+              items={[
+                {
+                  id: "eval-closed",
+                  label: "Closed (/evaluate)",
+                  content: (
+                    <EvaluateView
+                      eventName="HackIn9"
+                      config={{
+                        enabled: true,
+                        scale: { min: 1, max: 5 },
+                        justification: { min_length: 10, max_length: 500 },
+                        oneSubmissionPerDevice: true,
+                      }}
+                      previewState={{ state: "closed" }}
+                    />
+                  ),
+                },
+                {
+                  id: "eval-open",
+                  label: "Open Form (/evaluate)",
+                  content: (
+                    <EvaluateView
+                      eventName="HackIn9"
+                      config={{
+                        enabled: true,
+                        scale: { min: 1, max: 5 },
+                        justification: { min_length: 10, max_length: 500 },
+                        oneSubmissionPerDevice: true,
+                      }}
+                      previewState={{
+                        state: "open",
+                        team: { number: 2, name: "Team Beta" },
+                      }}
+                    />
+                  ),
+                },
+                {
+                  id: "eval-sent",
+                  label: "Sent (/evaluate)",
+                  content: (
+                    <EvaluateView
+                      eventName="HackIn9"
+                      config={{
+                        enabled: true,
+                        scale: { min: 1, max: 5 },
+                        justification: { min_length: 10, max_length: 500 },
+                        oneSubmissionPerDevice: true,
+                      }}
+                      previewState={{
+                        state: "open",
+                        team: { number: 2, name: "Team Beta" },
+                      }}
+                      previewSent
+                    />
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </Card>
 
         {/* Tabs, Modal, ConfirmDialog, Spinner, EmptyState */}
         <Card>

@@ -41,7 +41,12 @@ export default async function TechLayout({
       roleLabel={config.settings.labels.technical_team}
       organizers={organizers}
       initialOrganizer={initialOrganizer}
-      evaluationBar={<EvaluationBar config={getEvaluationClientConfig()} />}
+      evaluationButton={
+        <EvaluationBar
+          href="/tech/evaluations"
+          config={getEvaluationClientConfig()}
+        />
+      }
     >
       {children}
     </TechShell>

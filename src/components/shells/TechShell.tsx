@@ -65,21 +65,20 @@ export interface TechShellProps {
   roleLabel: string;
   organizers: string[];
   initialOrganizer: string;
-  evaluationBar: ReactNode;
+  evaluationButton?: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Authenticated technical team shell for HackPoints.
- * Reserves the evaluation bar slot at the very top of the viewport and provides
- * persistent organizer identity across all write operations.
+ * Displays the Evaluation link button and persistent organizer identity across all write operations.
  */
 export function TechShell({
   eventName,
   roleLabel,
   organizers,
   initialOrganizer,
-  evaluationBar,
+  evaluationButton,
   children,
 }: TechShellProps) {
   const pathname = usePathname();
@@ -112,8 +111,6 @@ export function TechShell({
       initialOrganizer={initialOrganizer}
     >
       <div className="min-h-screen bg-[var(--color-background)]">
-        {evaluationBar}
-
         <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -130,6 +127,7 @@ export function TechShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {evaluationButton}
               <OrganizerTopBarSelect />
               <LogoutButton />
             </div>
@@ -150,6 +148,7 @@ export function TechShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   onMouseEnter={
                     process.env.NODE_ENV === "production"
                       ? () => router.prefetch(item.href)

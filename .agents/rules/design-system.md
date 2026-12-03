@@ -37,7 +37,7 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 - **Hierarchy:** Short labels, one primary action per screen, no hero sections or marketing copy.
 - **Forms:** Bold label above control, clear hint/error below, `dir="auto"` on free-text inputs supporting RTL languages (e.g. Arabic).
 - **Tables:** Solid `--color-surface-dark` frame, uppercase `xs` muted header, `1px` `--color-border-dark` dividers, expandable row details via accessible `aria-expanded` trigger.
-- **Shells & Logos:** Place `TextualLogo.svg` top-left in app shells (`MainLogo.svg` on Big Screen ranking). Reserve the `EvaluationBar` slot at the very top of every page except the access page (`/`).
+- **Shells & Logos:** Place `TextualLogo.svg` top-left in app shells (`MainLogo.svg` on Big Screen ranking). Place the compact `EvaluationBar` link button (`Evaluation` idle, cyan accent + static dot + `Open: Team X` when active) inside the header of every page except the access page (`/`) and the dedicated `/evaluate` page itself; both the top bar button (for tech) and the `Evaluations` tab link to `/tech/evaluations`, while teams and public shells link to `/evaluate`.
 
 ## 7. Scrollbars
 - **Tokens Only:** All scrollbar colors, sizes, radii, and insets live exclusively in `src/styles/theme.css` (`--scrollbar-track`, `--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-thumb-active`, `--scrollbar-radius`, `--scrollbar-size`, `--scrollbar-size-thin`, `--scrollbar-inset`, `--scrollbar-inset-thin`), with `color-scheme: dark` and `scrollbar-gutter: stable` on the page scroll container. Normal thumb contrast against the track must remain at least `3:1`.

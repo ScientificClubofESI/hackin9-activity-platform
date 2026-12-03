@@ -4,14 +4,18 @@ import { PRODUCT_NAME } from "@/lib/brand";
 
 export interface PublicShellProps {
   eventName: string;
+  evaluationButton?: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Shell for unauthenticated HackPoints access screens.
- * Intentionally omits the live evaluation bar slot.
  */
-export function PublicShell({ eventName, children }: PublicShellProps) {
+export function PublicShell({
+  eventName,
+  evaluationButton,
+  children,
+}: PublicShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
@@ -22,7 +26,10 @@ export function PublicShell({ eventName, children }: PublicShellProps) {
               {PRODUCT_NAME}
             </span>
           </div>
-          <Badge variant="cyan">{eventName}</Badge>
+          <div className="flex items-center gap-2.5">
+            {evaluationButton}
+            <Badge variant="cyan">{eventName}</Badge>
+          </div>
         </div>
       </header>
 
