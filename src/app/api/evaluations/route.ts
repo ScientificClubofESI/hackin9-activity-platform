@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { getConfig } from "@/lib/config/loader";
+import { validateEvaluationSubmission } from "@/lib/evaluations/validation";
 import { UI_TEXT } from "@/lib/i18n";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
  * Anonymous evaluation submission endpoint.
- * Intentionally requires NO session cookie and records ZERO author data
- * (no IP, no user-agent, no device id, no session link, no body logging).
+ * Strictly reads NO cookies, NO headers, NO session, and logs NO request data.
+ * Inserts ONLY (team_number, score, justification, created_at) with created_at = opened_at.
  */
 export async function POST(request: Request) {
   try {
@@ -20,43 +20,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const body: unknown = await request.json().catch(() => null);
-    const { min: minScore, max: maxScore } = config.evaluation.scale;
-    const { min_length: minLen, max_length: maxLen } =
-      config.evaluation.justification;
-
-    const payloadSchema = z.object({
-      teamNumber: z.number().int().positive(),
-      score: z.number().int().min(minScore).max(maxScore),
-      justification: z.string(),
-    });
-
-    const parsed = payloadSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: UI_TEXT.evaluationBar.invalidScore },
-        { status: 400 },
-      );
+    const rawBody: unknown = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object") {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
 
-    const trimmedJustification = parsed.data.justification.trim();
-    if (
-      trimmedJustification.length < minLen ||
-      trimmedJustification.length > maxLen
-    ) {
-      return NextResponse.json(
-        {
-          error: `${UI_TEXT.evaluationBar.invalidLengthPrefix} ${minLen} ${UI_TEXT.evaluationBar.invalidLengthAnd} ${maxLen} ${UI_TEXT.evaluationBar.invalidLengthSuffix}`,
-        },
-        { status: 400 },
-      );
+    const bodyRecord = rawBody as Record<string, unknown>;
+    const validation = validateEvaluationSubmission(
+      {
+        teamNumber: bodyRecord.teamNumber,
+        score: bodyRecord.score,
+        justification: bodyRecord.justification,
+      },
+      config.evaluation,
+    );
+
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
+
+    const teamNumber = bodyRecord.teamNumber as number;
+    const score = bodyRecord.score as number;
 
     const admin = getSupabaseAdminClient();
     const { data: presentation, error: presError } = await admin
       .from("presentations")
-      .select("team_number, status, window_open")
-      .eq("team_number", parsed.data.teamNumber)
+      .select("team_number, status, window_open, opened_at")
+      .eq("team_number", teamNumber)
       .maybeSingle();
 
     if (presError) {
@@ -69,7 +59,8 @@ export async function POST(request: Request) {
     if (
       !presentation ||
       presentation.status !== "current" ||
-      !presentation.window_open
+      !presentation.window_open ||
+      !presentation.opened_at
     ) {
       return NextResponse.json(
         { error: "The evaluation window is not open for this team." },
@@ -78,9 +69,10 @@ export async function POST(request: Request) {
     }
 
     const { error: insertError } = await admin.from("evaluations").insert({
-      team_number: parsed.data.teamNumber,
-      score: parsed.data.score,
-      justification: trimmedJustification,
+      team_number: teamNumber,
+      score,
+      justification: validation.trimmedJustification,
+      created_at: presentation.opened_at,
     });
 
     if (insertError) {
@@ -90,10 +82,7 @@ export async function POST(request: Request) {
       );
     }
 
-    await broadcastRealtimeEvent("evaluation_received", {
-      teamNumber: parsed.data.teamNumber,
-    });
-
+    await broadcastRealtimeEvent("evaluation_received");
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch {
     return NextResponse.json(

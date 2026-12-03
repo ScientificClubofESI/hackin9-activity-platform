@@ -106,6 +106,16 @@ export function mapPgError(err: unknown): MovementError {
         "This member has already been validated.",
       );
     }
+    if (
+      constraint === "uq_presentation_single_current" ||
+      message.includes("uq_presentation_single_current")
+    ) {
+      return new MovementError(
+        "VALIDATION",
+        409,
+        "Another team is already marked as currently presenting. Finish its presentation first.",
+      );
+    }
     return new MovementError(
       "DUPLICATE_ACTIVITY",
       409,

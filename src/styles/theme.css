@@ -6,6 +6,24 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("/brand/fonts/NotoSansArabic-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E, U+2010-2011;
+}
+
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("/brand/fonts/NotoSansArabic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E, U+2010-2011;
+}
+
 :root {
   /* Brand palette (source: docs/design/design-tokens.md) */
   --color-brand-dark: #02153b;
@@ -45,7 +63,7 @@
   --color-danger-tint: rgba(220, 38, 38, 0.16);
 
   /* Typography */
-  --font-brand: "Satoshi", sans-serif;
+  --font-brand: "Satoshi", "Noto Sans Arabic", sans-serif;
   --font-weight-regular: 400;
   --font-weight-bold: 700;
 

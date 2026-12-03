@@ -6,6 +6,7 @@ import { TechShell } from "@/components/shells";
 import { ORGANIZER_STORAGE_KEY } from "@/components/tech/OrganizerContext";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
+import { getEvaluationClientConfig } from "@/lib/evaluations/service";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export default async function TechLayout({
       roleLabel={config.settings.labels.technical_team}
       organizers={organizers}
       initialOrganizer={initialOrganizer}
-      evaluationBar={<EvaluationBar />}
+      evaluationBar={<EvaluationBar config={getEvaluationClientConfig()} />}
     >
       {children}
     </TechShell>

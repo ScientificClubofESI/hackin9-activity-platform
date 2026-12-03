@@ -1,75 +1,93 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Lock, MessageSquare, Radio } from "lucide-react";
+import { CheckCircle2, MessageSquare, Radio, RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, Textarea } from "@/components/ui";
+import {
+  countUnicodeCharacters,
+  type EvaluationClientConfig,
+} from "@/lib/evaluations/validation";
 import { formatTeamLabel } from "@/lib/formatters";
-import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 
-interface EvaluationStatusResponse {
-  enabled: boolean;
-  state: "no_presentation" | "open" | "closed";
-  teamNumber: number | null;
-  teamName: string | null;
-  scale: { min: number; max: number };
-  justification: { min_length: number; max_length: number };
-  oneSubmissionPerDevice: boolean;
-}
+type CurrentEvaluationResponse =
+  | { state: "closed" }
+  | { state: "open"; team: { number: number; name: string } };
 
 function getSentStorageKey(teamNumber: number): string {
   return `hackin_eval_sent_${teamNumber}`;
 }
 
-export function EvaluationBar() {
-  const [statusData, setStatusData] = useState<EvaluationStatusResponse | null>(
-    null,
-  );
-  const [expanded, setExpanded] = useState(false);
+function readSentFlag(teamNumber: number, enabled: boolean): boolean {
+  if (!enabled || typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(getSentStorageKey(teamNumber)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export interface EvaluationBarProps {
+  config: EvaluationClientConfig;
+  standalone?: boolean;
+}
+
+export function EvaluationBar({
+  config,
+  standalone = false,
+}: EvaluationBarProps) {
+  const [current, setCurrent] = useState<CurrentEvaluationResponse>({
+    state: "closed",
+  });
+  const [expanded, setExpanded] = useState(standalone);
   const [score, setScore] = useState<number | null>(null);
   const [justification, setJustification] = useState("");
   const [alreadySent, setAlreadySent] = useState(false);
+  const [justSubmitted, setJustSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [justSubmitted, setJustSubmitted] = useState(false);
 
-  const applyStatus = useCallback((data: EvaluationStatusResponse) => {
-    setStatusData(data);
-
-    if (data.teamNumber && data.oneSubmissionPerDevice) {
-      try {
-        const sent =
-          window.localStorage.getItem(getSentStorageKey(data.teamNumber)) ===
-          "1";
+  const applyCurrent = useCallback(
+    (data: CurrentEvaluationResponse) => {
+      setCurrent(data);
+      if (data.state === "open") {
+        const sent = readSentFlag(data.team.number, config.oneSubmissionPerDevice);
         setAlreadySent(sent);
-      } catch {
+        if (standalone && !sent) {
+          setExpanded(true);
+        }
+      } else {
         setAlreadySent(false);
+        setJustSubmitted(false);
+        setExpanded(false);
+        setError(null);
       }
-    } else {
-      setAlreadySent(false);
-    }
-  }, []);
+    },
+    [config.oneSubmissionPerDevice, standalone],
+  );
 
   useEffect(() => {
+    if (!config.enabled) return;
+
     let active = true;
 
-    async function fetchStatus() {
+    async function fetchCurrent() {
       try {
-        const res = await fetch("/api/evaluations/status", {
+        const res = await fetch("/api/evaluations/current", {
           cache: "no-store",
         });
         if (!res.ok || !active) return;
-        const data = (await res.json()) as EvaluationStatusResponse;
+        const data = (await res.json()) as CurrentEvaluationResponse;
         if (active) {
-          applyStatus(data);
+          applyCurrent(data);
         }
       } catch {
-        // Ignore transient fetch failures
+        // Ignore transient background fetch failures
       }
     }
 
-    void fetchStatus();
+    void fetchCurrent();
 
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
@@ -77,51 +95,53 @@ export function EvaluationBar() {
       .on("broadcast", { event: "evaluation_window_updated" }, () => {
         setJustSubmitted(false);
         setError(null);
-        void fetchStatus();
+        void fetchCurrent();
       })
       .subscribe();
 
+    const fallbackInterval = setInterval(() => {
+      void fetchCurrent();
+    }, 10_000);
+
     return () => {
       active = false;
+      clearInterval(fallbackInterval);
       void supabase.removeChannel(channel);
     };
-  }, [applyStatus]);
+  }, [applyCurrent, config.enabled]);
 
-  if (!statusData || !statusData.enabled) {
+  if (!config.enabled) {
     return null;
   }
 
-  const effectiveState: "no_presentation" | "open" | "sent" | "closed" =
-    statusData.state === "no_presentation" || statusData.teamNumber === null
-      ? "no_presentation"
-      : statusData.state === "closed"
-        ? "closed"
-        : alreadySent || justSubmitted
-          ? "sent"
-          : "open";
-
+  const isOpen = current.state === "open";
+  const isSent = isOpen && (alreadySent || justSubmitted);
   const scaleValues: number[] = [];
-  for (let s = statusData.scale.min; s <= statusData.scale.max; s++) {
+  for (let s = config.scale.min; s <= config.scale.max; s++) {
     scaleValues.push(s);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!statusData || statusData.teamNumber === null) return;
+  const trimmedLength = countUnicodeCharacters(justification.trim());
+
+  async function submitEvaluation() {
+    if (current.state !== "open" || submitting) return;
 
     setError(null);
     if (score === null) {
-      setError(UI_TEXT.evaluationBar.invalidScore);
+      setError(
+        `Please select a score from ${config.scale.min} to ${config.scale.max}.`,
+      );
       return;
     }
 
     const trimmed = justification.trim();
+    const charCount = countUnicodeCharacters(trimmed);
     if (
-      trimmed.length < statusData.justification.min_length ||
-      trimmed.length > statusData.justification.max_length
+      charCount < config.justification.min_length ||
+      charCount > config.justification.max_length
     ) {
       setError(
-        `${UI_TEXT.evaluationBar.invalidLengthPrefix} ${statusData.justification.min_length} ${UI_TEXT.evaluationBar.invalidLengthAnd} ${statusData.justification.max_length} ${UI_TEXT.evaluationBar.invalidLengthSuffix}`,
+        `Justification must be between ${config.justification.min_length} and ${config.justification.max_length} characters (currently ${charCount}).`,
       );
       return;
     }
@@ -132,7 +152,7 @@ export function EvaluationBar() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          teamNumber: statusData.teamNumber,
+          teamNumber: current.team.number,
           score,
           justification: trimmed,
         }),
@@ -140,14 +160,15 @@ export function EvaluationBar() {
 
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setError(payload.error ?? UI_TEXT.common.unexpectedError);
+        // Preserve score and justification so the user can retry without losing text.
+        setError(payload.error ?? "Unable to submit evaluation.");
         return;
       }
 
-      if (statusData.oneSubmissionPerDevice) {
+      if (config.oneSubmissionPerDevice) {
         try {
           window.localStorage.setItem(
-            getSentStorageKey(statusData.teamNumber),
+            getSentStorageKey(current.team.number),
             "1",
           );
         } catch {
@@ -161,7 +182,7 @@ export function EvaluationBar() {
       setScore(null);
       setJustification("");
     } catch {
-      setError(UI_TEXT.common.unexpectedError);
+      setError("Network error while sending evaluation. Your text was preserved.");
     } finally {
       setSubmitting(false);
     }
@@ -169,104 +190,84 @@ export function EvaluationBar() {
 
   return (
     <section
-      aria-label={UI_TEXT.evaluationBar.barLabel}
+      aria-label="Presentation evaluation"
       className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
     >
-      <div className="mx-auto w-full max-w-5xl px-4 py-2.5">
+      <div className="mx-auto w-full max-w-5xl px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[var(--text-sm)]">
-            {effectiveState === "no_presentation" ? (
+            {!isOpen ? (
               <>
                 <Badge variant="muted">
                   <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{UI_TEXT.evaluationBar.barLabel}</span>
+                  <span>Evaluation</span>
                 </Badge>
                 <span className="text-[var(--color-text-muted)]">
-                  {UI_TEXT.evaluationBar.noPresentation}
+                  It&apos;s not yet time to evaluate.
                 </span>
               </>
-            ) : null}
-
-            {effectiveState === "open" ? (
-              <>
-                <Badge variant="open">
-                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{UI_TEXT.evaluationBar.windowOpenPrefix}</span>
-                </Badge>
-                <span className="font-bold text-[var(--color-text-primary)]">
-                  {statusData.teamName
-                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
-                    : `Team ${statusData.teamNumber}`}
-                </span>
-              </>
-            ) : null}
-
-            {effectiveState === "sent" ? (
+            ) : isSent ? (
               <>
                 <Badge variant="success">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{UI_TEXT.evaluationBar.alreadySentPrefix}</span>
+                  <span>Submitted</span>
                 </Badge>
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {statusData.teamName
-                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
-                    : `Team ${statusData.teamNumber}`}
+                  {formatTeamLabel(current.team.number, current.team.name)}
                 </span>
               </>
-            ) : null}
-
-            {effectiveState === "closed" ? (
+            ) : (
               <>
-                <Badge variant="closed">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{UI_TEXT.evaluationBar.windowClosedPrefix}</span>
+                <Badge variant="open">
+                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Live</span>
                 </Badge>
-                <span className="font-bold text-[var(--color-text-muted)]">
-                  {statusData.teamName
-                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
-                    : `Team ${statusData.teamNumber}`}
+                <span className="font-bold text-[var(--color-text-primary)]">
+                  {`${formatTeamLabel(current.team.number, current.team.name)} is presenting`}
                 </span>
               </>
-            ) : null}
+            )}
           </div>
 
-          {effectiveState === "open" ? (
+          {isOpen && !isSent ? (
             <Button
+              type="button"
               variant={expanded ? "secondary" : "primary"}
-              size="sm"
+              size="md"
               onClick={() => setExpanded((prev) => !prev)}
             >
               <MessageSquare className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {expanded
-                  ? UI_TEXT.common.cancel
-                  : UI_TEXT.evaluationBar.submitEvaluation}
-              </span>
+              <span>{expanded ? "Hide form" : "Evaluate"}</span>
             </Button>
           ) : null}
         </div>
 
-        {justSubmitted && effectiveState === "sent" ? (
+        {isOpen && isSent ? (
           <div className="mt-2">
             <Alert variant="success">
-              {UI_TEXT.evaluationBar.sentConfirmation}
+              {justSubmitted
+                ? "Thank you! Your anonymous evaluation has been recorded."
+                : `You have already submitted an evaluation for ${formatTeamLabel(current.team.number, current.team.name)}.`}
             </Alert>
           </div>
         ) : null}
 
-        {effectiveState === "open" && expanded ? (
+        {isOpen && !isSent && expanded ? (
           <form
-            onSubmit={handleSubmit}
-            className="mt-3 space-y-3 border-t border-[var(--color-border-dark)] pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitEvaluation();
+            }}
+            className="mt-3 space-y-4 border-t border-[var(--color-border-dark)] pt-3"
           >
             <div>
-              <p className="mb-1.5 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                {UI_TEXT.evaluationBar.scoreLabel}
+              <p className="mb-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                {`Score (${config.scale.min}–${config.scale.max})`}
               </p>
               <div
-                className="flex flex-wrap gap-2"
+                className="flex flex-wrap gap-2.5"
                 role="radiogroup"
-                aria-label={UI_TEXT.evaluationBar.scoreLabel}
+                aria-label="Presentation score"
               >
                 {scaleValues.map((val) => {
                   const selected = score === val;
@@ -276,8 +277,9 @@ export function EvaluationBar() {
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      disabled={submitting}
                       onClick={() => setScore(val)}
-                      className={`min-h-11 min-w-11 rounded-[var(--radius-control)] border px-3 text-[var(--text-sm)] font-bold tabular-nums transition-colors cursor-pointer ${
+                      className={`min-h-12 min-w-12 rounded-[var(--radius-control)] border px-4 text-[var(--text-base)] font-bold tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
                         selected
                           ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
                           : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
@@ -291,23 +293,43 @@ export function EvaluationBar() {
             </div>
 
             <Textarea
-              label={UI_TEXT.evaluationBar.justificationLabel}
-              placeholder={UI_TEXT.evaluationBar.justificationPlaceholder}
+              label="Justification"
+              placeholder="Write your constructive feedback (English, French, or Arabic)..."
               rows={3}
               dir="auto"
+              disabled={submitting}
               value={justification}
               onChange={(e) => setJustification(e.target.value)}
-              maxLength={statusData.justification.max_length}
-              hint={`${justification.trim().length} / ${statusData.justification.max_length} ${UI_TEXT.evaluationBar.characterCount} (min ${statusData.justification.min_length})`}
+              hint={`${trimmedLength} / ${config.justification.max_length} characters (min ${config.justification.min_length})`}
             />
 
-            {error ? <Alert variant="error">{error}</Alert> : null}
+            {error ? (
+              <Alert variant="error">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{error}</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void submitEvaluation()}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Retry</span>
+                  </Button>
+                </div>
+              </Alert>
+            ) : null}
 
             <div className="flex justify-end">
-              <Button type="submit" variant="primary" loading={submitting}>
-                {submitting
-                  ? UI_TEXT.evaluationBar.submitting
-                  : UI_TEXT.evaluationBar.submitEvaluation}
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                loading={submitting}
+                disabled={submitting}
+              >
+                {submitting ? "Sending..." : "Send"}
               </Button>
             </div>
           </form>
