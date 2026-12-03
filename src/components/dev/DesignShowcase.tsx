@@ -198,11 +198,11 @@ export function DesignShowcase() {
               <Button variant="primary" shape="control">
                 Control Radius
               </Button>
-              <Button variant="primary" loading loadingText="Signing in...">
-                Sign in
+              <Button variant="primary" loading>
+                Pending Action
               </Button>
               <Button variant="secondary" loading>
-                Saving
+                In Flight
               </Button>
               <Button variant="secondary" disabled>
                 Disabled
@@ -898,7 +898,7 @@ export function DesignShowcase() {
             items={[
               {
                 id: "dialogs",
-                label: "Dialogs, Spinner & Progress Bar",
+                label: "Dialogs, Initial Spinners & Top Progress Bar",
                 content: (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-4">
@@ -915,11 +915,14 @@ export function DesignShowcase() {
                         <Spinner size="sm" />
                         <Spinner size="md" />
                         <Spinner size="lg" />
+                        <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                          Initial load only
+                        </span>
                       </div>
                     </div>
                     <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3">
                       <p className="text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
-                        Top Navigation Progress Bar (3px solid accent)
+                        Top Progress Bar (all navigations & actions — 3px solid accent)
                       </p>
                       <TopProgressBar visible progress={65} fixed={false} />
                     </div>

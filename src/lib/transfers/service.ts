@@ -1,12 +1,14 @@
 import "server-only";
 import { z } from "zod";
-import { requireOrganizerInTx } from "@/lib/activities/requireOrganizer";
+import { verifyOrganizerCached } from "@/lib/activities/organizersCache";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
-import { withPgTransaction } from "@/lib/db/pg";
+import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { MovementError, mapPgError } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   createTransferInTx,
+  loadTransfersSnapshotFast,
   loadTransfersSnapshotInTx,
   type CreateTransferOutcome,
   type TransfersConfigSummary,
@@ -36,9 +38,7 @@ const createTransferSchema = z.object({
 export async function getTransfersSnapshot(): Promise<TransfersSnapshot> {
   const cfg = getTransfersConfigSummary();
   try {
-    return await withPgTransaction((client) =>
-      loadTransfersSnapshotInTx(client, cfg),
-    );
+    return await withPgQuery((db) => loadTransfersSnapshotFast(db, cfg));
   } catch (err) {
     throw mapPgError(err);
   }
@@ -64,11 +64,8 @@ export async function createTransfer(input: {
 
   const cfg = getTransfersConfigSummary();
   try {
+    const organizerName = await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizerInTx(
-        client,
-        parsed.data.organizer,
-      );
       const outcome = await createTransferInTx(client, {
         ...cfg,
         buyerTeam: parsed.data.buyerTeam,
@@ -84,7 +81,8 @@ export async function createTransfer(input: {
     });
 
     if (result.created) {
-      await broadcastRealtimeEvent("ranking_updated", {
+      invalidateScoreCaches([parsed.data.buyerTeam, parsed.data.sellerTeam]);
+      void broadcastRealtimeEvent("ranking_updated", {
         kind: "transfer",
         buyerTeam: parsed.data.buyerTeam,
         sellerTeam: parsed.data.sellerTeam,

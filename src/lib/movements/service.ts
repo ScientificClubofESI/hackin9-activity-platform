@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { ShortTtlCache, invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { withPgTransaction } from "@/lib/db/pg";
 import type { RuleType } from "@/lib/rules/types";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
@@ -57,22 +58,46 @@ const correctSchema = z.object({
   organizer: z.string().trim().min(1, "Organizer is required."),
 });
 
+const svcOrgCache = new ShortTtlCache<string[]>("organizers", 60_000);
+
 async function requireOrganizer(
   tx: TxClient,
   organizerName: string,
 ): Promise<string> {
-  const res = await tx.query<{ name: string }>(
-    `SELECT name FROM organizers WHERE name = $1 LIMIT 1`,
-    [organizerName],
+  const trimmed = organizerName.trim();
+  const cached = svcOrgCache.get("all");
+  if (cached?.includes(trimmed)) {
+    return trimmed;
+  }
+
+  const allRes = await tx.query<{ name: string }>(
+    `SELECT name FROM organizers ORDER BY name ASC`,
   );
-  if (!res.rows[0]) {
+  if (allRes.rows.length > 0) {
+    const names = allRes.rows.map((r) => r.name);
+    svcOrgCache.set("all", names);
+    if (names.includes(trimmed)) {
+      return trimmed;
+    }
     throw new MovementError(
       "INVALID_ORGANIZER",
       400,
       `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
     );
   }
-  return res.rows[0].name;
+
+  const singleRes = await tx.query<{ name: string }>(
+    `SELECT name FROM organizers WHERE name = $1 LIMIT 1`,
+    [trimmed],
+  );
+  if (!singleRes.rows[0]) {
+    throw new MovementError(
+      "INVALID_ORGANIZER",
+      400,
+      `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
+    );
+  }
+  return singleRes.rows[0].name;
 }
 
 export interface ActivityMovementEntryResult {
@@ -222,7 +247,8 @@ export async function createActivityMovements(
       return results;
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches(entries.map((e) => e.teamNumber));
+    broadcastRealtimeEvent("ranking_updated", {
       activityId: parsed.data.activityId,
     });
 
@@ -267,7 +293,8 @@ export async function finishActivity(activityId: string): Promise<{
       return updated.rows[0];
     });
 
-    await broadcastRealtimeEvent("ranking_updated", { activityId });
+    invalidateScoreCaches();
+    broadcastRealtimeEvent("ranking_updated", { activityId });
     return result;
   } catch (err) {
     throw mapPgError(err);
@@ -351,7 +378,8 @@ export async function createManualMovement(input: {
       return toSafeInt(inserted.rows[0].id);
     });
 
-    await broadcastRealtimeEvent("ranking_updated", { teamNumber });
+    invalidateScoreCaches([teamNumber]);
+    broadcastRealtimeEvent("ranking_updated", { teamNumber });
 
     return { movementId, teamNumber, points };
   } catch (err) {
@@ -381,7 +409,8 @@ export async function cancelMovement(input: {
       });
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches(result.affectedTeams);
+    broadcastRealtimeEvent("ranking_updated", {
       cancelledIds: result.cancelledIds,
     });
     return result;
@@ -418,7 +447,8 @@ export async function correctMovement(input: {
       });
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches([result.teamNumber]);
+    broadcastRealtimeEvent("ranking_updated", {
       teamNumber: result.teamNumber,
     });
     return result;

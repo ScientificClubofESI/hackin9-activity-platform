@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resetTeamLoginAttempts } from "@/lib/auth/loginService";
 import { requireTechSession } from "@/lib/auth/session";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { UI_TEXT } from "@/lib/i18n";
 
 export async function POST(
@@ -21,6 +22,8 @@ export async function POST(
     if (!found) {
       return NextResponse.json({ error: "Team not found." }, { status: 404 });
     }
+
+    invalidateScoreCaches([teamNumber]);
 
     return NextResponse.json({
       ok: true,

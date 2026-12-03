@@ -15,6 +15,7 @@ import {
   type TeamActivityRowBase,
 } from "@/components/activity";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
+import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import {
   Alert,
   Badge,
@@ -137,7 +138,8 @@ export function FindTheWordView({
   const refresh = useCallback(async () => {
     if (previewOnly) return;
     try {
-      const res = await fetch(`/api/tech/activities/${activity.id}`, {
+      markLocalMutation(`activity:${activity.id}`);
+      const res = await apiFetch(`/api/tech/activities/${activity.id}`, {
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -301,7 +303,8 @@ export function FindTheWordView({
     setSavingTeam(row.teamNumber);
 
     try {
-      const res = await fetch(`/api/tech/activities/${activity.id}`, {
+      markLocalMutation(`activity:${activity.id}`);
+      const res = await apiFetch(`/api/tech/activities/${activity.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -342,7 +345,8 @@ export function FindTheWordView({
     setError(null);
     setFinishing(true);
     try {
-      const res = await fetch(`/api/tech/activities/${activity.id}/finish`, {
+      markLocalMutation(`activity:${activity.id}`);
+      const res = await apiFetch(`/api/tech/activities/${activity.id}/finish`, {
         method: "POST",
       });
       const payload = (await res.json().catch(() => ({}))) as {

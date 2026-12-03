@@ -1,7 +1,8 @@
 import "server-only";
+import { teamHistoryReadCache } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
+import { withPgQuery } from "@/lib/db/pg";
 import type { RuleType } from "@/lib/rules/types";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { toSafeInt } from "@/lib/validation/ids";
 import {
   buildTeamHistoryViewModel,
@@ -31,86 +32,149 @@ export interface TeamDashboardPayload {
   };
 }
 
+interface TeamHistoryAggregateRow {
+  team_row: {
+    number: number;
+    name: string;
+    failed_attempts: number | null;
+    locked_until: string | null;
+  } | null;
+  total_value: number | string | null;
+  members: Array<{ id: number | string; name: string }> | null;
+  activities: Array<{
+    id: string;
+    name: string;
+    sort_order: number;
+    rule_type: RuleType;
+  }> | null;
+  movements: Array<{
+    id: number | string;
+    team_number: number;
+    kind: RawTeamMovementRow["kind"];
+    points: number | string;
+    status: "active" | "cancelled";
+    activity_id: string | null;
+    label: string | null;
+    result: Record<string, unknown> | null;
+    entered_by: string;
+    created_at: string;
+    cancelled_by: string | null;
+    cancelled_at: string | null;
+  }> | null;
+}
+
 export async function getTeamHistoryData(
   teamNumber: number,
   options: { includeCancelled: boolean; includeLoginStatus?: boolean },
 ): Promise<TeamDashboardPayload | null> {
-  const config = getConfig();
-  const admin = getSupabaseAdminClient();
-
-  const [teamRes, membersRes, totalsRes, activitiesRes, movementsRes] =
-    await Promise.all([
-      admin
-        .from("teams")
-        .select(
-          options.includeLoginStatus
-            ? "number, name, failed_attempts, locked_until"
-            : "number, name",
-        )
-        .eq("number", teamNumber)
-        .maybeSingle(),
-      admin
-        .from("members")
-        .select("id, name")
-        .eq("team_number", teamNumber)
-        .order("id", { ascending: true }),
-      admin
-        .from("team_totals")
-        .select("total")
-        .eq("team_number", teamNumber)
-        .maybeSingle(),
-      admin
-        .from("activities")
-        .select("id, name, sort_order, rule_type")
-        .order("sort_order", { ascending: true }),
-      admin
-        .from("point_movements")
-        .select(
-          "id, team_number, kind, points, status, activity_id, label, result, entered_by, created_at, cancelled_by, cancelled_at",
-        )
-        .eq("team_number", teamNumber)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true }),
-    ]);
-
-  if (
-    teamRes.error ||
-    membersRes.error ||
-    totalsRes.error ||
-    activitiesRes.error ||
-    movementsRes.error
-  ) {
-    throw new Error("Failed to load team history.");
+  const cacheKey = `${teamNumber}:${options.includeCancelled ? 1 : 0}:${options.includeLoginStatus ? 1 : 0}`;
+  const cached = teamHistoryReadCache.get(cacheKey) as
+    | TeamDashboardPayload
+    | undefined;
+  if (cached) {
+    return cached;
   }
 
-  if (!teamRes.data) {
+  const config = getConfig();
+
+  const { rows } = await withPgQuery((client) =>
+    client.query<TeamHistoryAggregateRow>(
+      `
+      WITH t AS (
+        SELECT number, name, failed_attempts, locked_until
+        FROM teams
+        WHERE number = $1
+      ),
+      tot AS (
+        SELECT total
+        FROM team_totals
+        WHERE team_number = $1
+      ),
+      mem AS (
+        SELECT COALESCE(
+          json_agg(json_build_object('id', id, 'name', name) ORDER BY id ASC),
+          '[]'::json
+        ) AS list
+        FROM members
+        WHERE team_number = $1
+      ),
+      act AS (
+        SELECT COALESCE(
+          json_agg(
+            json_build_object(
+              'id', id,
+              'name', name,
+              'sort_order', sort_order,
+              'rule_type', rule_type
+            )
+            ORDER BY sort_order ASC
+          ),
+          '[]'::json
+        ) AS list
+        FROM activities
+      ),
+      mov AS (
+        SELECT COALESCE(
+          json_agg(
+            json_build_object(
+              'id', id,
+              'team_number', team_number,
+              'kind', kind,
+              'points', points,
+              'status', status,
+              'activity_id', activity_id,
+              'label', label,
+              'result', result,
+              'entered_by', entered_by,
+              'created_at', created_at,
+              'cancelled_by', cancelled_by,
+              'cancelled_at', cancelled_at
+            )
+            ORDER BY created_at ASC, id ASC
+          ),
+          '[]'::json
+        ) AS list
+        FROM point_movements
+        WHERE team_number = $1
+      )
+      SELECT
+        (SELECT row_to_json(t) FROM t) AS team_row,
+        (SELECT total FROM tot) AS total_value,
+        (SELECT list FROM mem) AS members,
+        (SELECT list FROM act) AS activities,
+        (SELECT list FROM mov) AS movements
+      `,
+      [teamNumber],
+    ),
+  );
+
+  const row = rows[0];
+  if (!row || !row.team_row) {
     return null;
   }
 
-  const activityRows = (activitiesRes.data ?? []).map((a) => ({
-    id: a.id as string,
-    name: a.name as string,
+  const activityRows = (row.activities ?? []).map((a) => ({
+    id: a.id,
+    name: a.name,
     sort_order: Number(a.sort_order),
-    rule_type: a.rule_type as RuleType,
+    rule_type: a.rule_type,
   }));
 
-  const rawMovements: RawTeamMovementRow[] = (movementsRes.data ?? []).map(
-    (m) => ({
-      id: Number(m.id),
-      team_number: Number(m.team_number),
-      kind: m.kind as RawTeamMovementRow["kind"],
-      points: Number(m.points),
-      status: m.status as "active" | "cancelled",
-      activity_id: (m.activity_id as string | null) ?? null,
-      label: (m.label as string | null) ?? null,
-      title: null,
-      result: (m.result as Record<string, unknown> | null) ?? null,
-      entered_by: m.entered_by as string,
-      created_at: m.created_at as string,
-      cancelled_by: (m.cancelled_by as string | null) ?? null,
-      cancelled_at: (m.cancelled_at as string | null) ?? null,
-    }),
-  );
+  const rawMovements: RawTeamMovementRow[] = (row.movements ?? []).map((m) => ({
+    id: toSafeInt(m.id),
+    team_number: toSafeInt(m.team_number),
+    kind: m.kind,
+    points: toSafeInt(m.points),
+    status: m.status,
+    activity_id: m.activity_id ?? null,
+    label: m.label ?? null,
+    title: null,
+    result: m.result ?? null,
+    entered_by: m.entered_by,
+    created_at: m.created_at,
+    cancelled_by: m.cancelled_by ?? null,
+    cancelled_at: m.cancelled_at ?? null,
+  }));
 
   const viewModel = buildTeamHistoryViewModel({
     activities: activityRows,
@@ -118,37 +182,33 @@ export async function getTeamHistoryData(
     includeCancelled: options.includeCancelled,
   });
 
-  const teamRow = teamRes.data as unknown as {
-    number: number;
-    name: string;
-    failed_attempts?: number;
-    locked_until?: string | null;
-  };
-
-  return {
+  const payload: TeamDashboardPayload = {
     eventName: config.settings.event_name,
     labels: config.settings.labels,
     team: {
-      number: toSafeInt(teamRow.number),
-      name: teamRow.name,
+      number: toSafeInt(row.team_row.number),
+      name: row.team_row.name,
     },
-    members: (membersRes.data ?? []).map((m) => ({
+    members: (row.members ?? []).map((m) => ({
       id: toSafeInt(m.id),
-      name: m.name as string,
+      name: m.name,
     })),
     total:
-      totalsRes.data?.total != null
-        ? toSafeInt(totalsRes.data.total)
+      row.total_value != null
+        ? toSafeInt(row.total_value)
         : config.scoring.starting_points,
     activities: viewModel.activities,
     otherEntries: viewModel.otherEntries,
     ...(options.includeLoginStatus
       ? {
           loginStatus: {
-            failedAttempts: Number(teamRow.failed_attempts ?? 0),
-            lockedUntil: teamRow.locked_until ?? null,
+            failedAttempts: Number(row.team_row.failed_attempts ?? 0),
+            lockedUntil: row.team_row.locked_until ?? null,
           },
         }
       : {}),
   };
+
+  teamHistoryReadCache.set(cacheKey, payload);
+  return payload;
 }

@@ -1,14 +1,16 @@
 import "server-only";
 import { z } from "zod";
-import { requireOrganizerInTx } from "@/lib/activities/requireOrganizer";
+import { verifyOrganizerCached } from "@/lib/activities/organizersCache";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
-import { withPgTransaction } from "@/lib/db/pg";
+import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { MovementError, mapPgError } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   closeSlotPurchasesInTx,
   closeTimePurchasesInTx,
   drawRemainingSlotsInTx,
+  loadPurchasesSnapshotFast,
   loadPurchasesSnapshotInTx,
   purchaseExtraTimeInTx,
   purchaseSlotInTx,
@@ -41,9 +43,7 @@ function getConfiguredSlotPrice(): number {
 export async function getPurchasesSnapshot(): Promise<PurchasesSnapshot> {
   const slotPrice = getConfiguredSlotPrice();
   try {
-    return await withPgTransaction((client) =>
-      loadPurchasesSnapshotInTx(client, slotPrice),
-    );
+    return await withPgQuery((db) => loadPurchasesSnapshotFast(db, slotPrice));
   } catch (err) {
     throw mapPgError(err);
   }
@@ -69,11 +69,8 @@ export async function purchaseSlot(
 
   const slotPrice = getConfiguredSlotPrice();
   try {
+    const organizerName = await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizerInTx(
-        client,
-        parsed.data.organizer,
-      );
       const purchase = await purchaseSlotInTx(client, {
         teamNumber: parsed.data.teamNumber,
         slotNumber: parsed.data.slotNumber,
@@ -84,7 +81,8 @@ export async function purchaseSlot(
       return { purchase, snapshot };
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches([parsed.data.teamNumber]);
+    void broadcastRealtimeEvent("ranking_updated", {
       kind: "slot_purchase",
       teamNumber: parsed.data.teamNumber,
     });
@@ -108,13 +106,13 @@ export async function closeSlotPurchases(
 
   const slotPrice = getConfiguredSlotPrice();
   try {
+    await verifyOrganizerCached(parsed.data.organizer);
     const snapshot = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, parsed.data.organizer);
       await closeSlotPurchasesInTx(client);
       return loadPurchasesSnapshotInTx(client, slotPrice);
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    void broadcastRealtimeEvent("ranking_updated", {
       kind: "slot_purchases_closed",
     });
     return { snapshot };
@@ -137,14 +135,14 @@ export async function drawRemainingSlots(
 
   const slotPrice = getConfiguredSlotPrice();
   try {
+    await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, parsed.data.organizer);
       const draw = await drawRemainingSlotsInTx(client);
       const snapshot = await loadPurchasesSnapshotInTx(client, slotPrice);
       return { draw, snapshot };
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    void broadcastRealtimeEvent("ranking_updated", {
       kind: "slot_draw",
     });
     return result;
@@ -173,11 +171,8 @@ export async function purchaseExtraTime(
 
   const slotPrice = getConfiguredSlotPrice();
   try {
+    const organizerName = await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizerInTx(
-        client,
-        parsed.data.organizer,
-      );
       const purchase = await purchaseExtraTimeInTx(client, {
         teamNumber: parsed.data.teamNumber,
         tierSeconds: parsed.data.tierSeconds,
@@ -187,7 +182,8 @@ export async function purchaseExtraTime(
       return { purchase, snapshot };
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches([parsed.data.teamNumber]);
+    void broadcastRealtimeEvent("ranking_updated", {
       kind: "time_purchase",
       teamNumber: parsed.data.teamNumber,
     });
@@ -211,13 +207,13 @@ export async function closeTimePurchases(
 
   const slotPrice = getConfiguredSlotPrice();
   try {
+    await verifyOrganizerCached(parsed.data.organizer);
     const snapshot = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, parsed.data.organizer);
       await closeTimePurchasesInTx(client);
       return loadPurchasesSnapshotInTx(client, slotPrice);
     });
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    void broadcastRealtimeEvent("ranking_updated", {
       kind: "time_purchases_closed",
     });
     return { snapshot };

@@ -21,6 +21,7 @@ import {
   type TableColumn,
 } from "@/components/ui";
 import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
+import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
@@ -72,7 +73,7 @@ export function TransfersView({
   const refresh = useCallback(async () => {
     if (previewOnly) return;
     try {
-      const res = await fetch("/api/tech/transfers", { cache: "no-store" });
+      const res = await apiFetch("/api/tech/transfers", { cache: "no-store" });
       if (!res.ok) return;
       const next = (await res.json()) as TransfersSnapshot;
       setSnapshot(next);
@@ -209,7 +210,7 @@ export function TransfersView({
     setSuccess(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/tech/transfers", {
+      const res = await apiFetch("/api/tech/transfers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -318,7 +319,7 @@ export function TransfersView({
     setSuccess(null);
     setCancelling(true);
     try {
-      const res = await fetch("/api/tech/transfers/cancel", {
+      const res = await apiFetch("/api/tech/transfers/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -19,6 +19,7 @@ import {
   type ExportableEvaluationRow,
 } from "@/lib/evaluations/exportFormatters";
 import type { TechEvaluationsByTeam } from "@/lib/evaluations/service";
+import { apiFetch } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -60,7 +61,7 @@ export function LiveEvaluationsView({
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/tech/evaluations", { cache: "no-store" });
+      const res = await apiFetch("/api/tech/evaluations", { cache: "no-store" });
       if (!res.ok) return;
       const payload = (await res.json()) as {
         scale: { min: number; max: number };
@@ -97,7 +98,7 @@ export function LiveEvaluationsView({
     setError(null);
     setTogglingId(id);
     try {
-      const res = await fetch("/api/tech/evaluations", {
+      const res = await apiFetch("/api/tech/evaluations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, hidden: nextHidden }),

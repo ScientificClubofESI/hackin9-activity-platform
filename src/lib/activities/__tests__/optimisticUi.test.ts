@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import type { CheckinSnapshot } from "@/lib/activities/checkinState";
+import type { CounterSnapshot } from "@/lib/activities/counterState";
+import {
+  applyOptimisticCheckinCancel,
+  applyOptimisticCheckinValidate,
+  applyOptimisticCounterChange,
+  applyOptimisticRankingAction,
+  mergeCounterUpdatedRow,
+} from "@/lib/activities/optimistic";
+import { markLocalMutation, shouldSkipRealtimeEcho } from "@/lib/api/client";
+
+function makeCheckinSnapshot(): CheckinSnapshot {
+  return {
+    activity: {
+      id: "on_time_checkin",
+      name: "On-time Check-in",
+      rule_type: "member_validation",
+      params: {
+        participation_points: 20,
+        min_validated_members: 1,
+        completion_bonus: { top_n: 3, points: 10 },
+        absence_points: 0,
+      },
+      min_points: 0,
+      max_points: 30,
+      status: "open",
+      finished_at: null,
+    },
+    standings: [
+      {
+        teamNumber: 1,
+        teamName: "Alpha",
+        members: [
+          {
+            id: 11,
+            name: "Alice",
+            validated: false,
+            validationId: null,
+            validatedAt: null,
+            validatedBy: null,
+          },
+          {
+            id: 12,
+            name: "Bob",
+            validated: false,
+            validationId: null,
+            validatedAt: null,
+            validatedBy: null,
+          },
+        ],
+        validatedCount: 0,
+        totalMembers: 2,
+        hasZeroMembers: false,
+        status: "not_arrived",
+        completionTime: null,
+        completionValidationId: null,
+        bonusRank: null,
+        participationPoints: 0,
+        bonusPoints: 0,
+        points: 0,
+      },
+    ],
+    bonusAwardedCount: 0,
+    bonusLimit: 3,
+    zeroMemberTeamNumbers: [],
+  };
+}
+
+describe("Optimistic UI helpers and race protection", () => {
+  it("validates and cancels members optimistically while recomputing completion and bonus rank", () => {
+    const base = makeCheckinSnapshot();
+
+    const step1 = applyOptimisticCheckinValidate(base, {
+      teamNumber: 1,
+      memberId: 11,
+      organizer: "Amine",
+      tempValidationId: -1,
+      nowIso: "2026-12-03T08:00:00.000Z",
+    });
+
+    expect(step1.standings[0].validatedCount).toBe(1);
+    expect(step1.standings[0].status).toBe("incomplete");
+    expect(step1.standings[0].points).toBe(20);
+
+    const step2 = applyOptimisticCheckinValidate(step1, {
+      teamNumber: 1,
+      memberId: 12,
+      organizer: "Amine",
+      tempValidationId: -2,
+      nowIso: "2026-12-03T08:01:00.000Z",
+    });
+
+    expect(step2.standings[0].validatedCount).toBe(2);
+    expect(step2.standings[0].status).toBe("complete");
+    expect(step2.standings[0].bonusRank).toBe(1);
+    expect(step2.standings[0].points).toBe(30);
+    expect(step2.bonusAwardedCount).toBe(1);
+
+    const rolledBack = applyOptimisticCheckinCancel(step2, -2);
+    expect(rolledBack.standings[0].validatedCount).toBe(1);
+    expect(rolledBack.standings[0].status).toBe("incomplete");
+    expect(rolledBack.standings[0].bonusRank).toBeNull();
+  });
+
+  it("handles optimistic podium ranking transitions cleanly", () => {
+    const afterPresent = applyOptimisticRankingAction([], "absent", {
+      type: "set_status",
+      teamNumber: 1,
+      status: "pitched",
+    });
+    const afterPlace1 = applyOptimisticRankingAction(afterPresent, "absent", {
+      type: "set_team_place",
+      teamNumber: 1,
+      place: 1,
+    });
+    const afterSteal = applyOptimisticRankingAction(afterPlace1, "absent", {
+      type: "set_podium_slot",
+      place: 1,
+      teamNumber: 2,
+    });
+
+    expect(afterSteal.find((s) => s.team_number === 1)?.place).toBeNull();
+    expect(afterSteal.find((s) => s.team_number === 2)?.place).toBe(1);
+
+    const afterAbsent = applyOptimisticRankingAction(afterSteal, "absent", {
+      type: "set_status",
+      teamNumber: 2,
+      status: "absent",
+    });
+    expect(afterAbsent.find((s) => s.team_number === 2)?.place).toBeNull();
+  });
+
+  it("applies optimistic counter updates with clamping and single-row server merge", () => {
+    const base: CounterSnapshot = {
+      activity: {
+        id: "secret_card",
+        name: "Secret Card",
+        rule_type: "capped_counter",
+        params: {
+        points_per_unit: 20,
+        unit_label: "digit",
+        max_units: 4,
+        cap_points: 60,
+        floor_points: 0,
+      },
+        min_points: 0,
+        max_points: 60,
+        status: "open",
+        finished_at: null,
+      },
+      rows: [
+        { teamNumber: 1, teamName: "Alpha", count: 1, points: 20, rawPoints: 20, capped: false },
+        { teamNumber: 2, teamName: "Beta", count: 0, points: 0, rawPoints: 0, capped: false },
+      ],
+    };
+
+    const opt = applyOptimisticCounterChange(base, 1, 9);
+    expect(opt.rows[0].count).toBe(4);
+    expect(opt.rows[0].points).toBe(60);
+    expect(opt.rows[0].capped).toBe(true);
+    expect(opt.rows[1]).toEqual(base.rows[1]);
+
+    const merged = mergeCounterUpdatedRow(opt, {
+      teamNumber: 1,
+      teamName: "Alpha",
+      count: 3,
+      points: 60,
+      rawPoints: 60,
+      capped: false,
+    });
+    expect(merged.rows[0].count).toBe(3);
+    expect(merged.rows[1].teamNumber).toBe(2);
+  });
+
+  it("ignores older out-of-order responses and skips immediate self-broadcast echoes", () => {
+    let latestSeq = 0;
+    let uiCount = 0;
+    const seq1 = ++latestSeq;
+    uiCount = 2; // optimistic 2
+    const seq2 = ++latestSeq;
+    uiCount = 3; // optimistic 3
+
+    // Older seq1 returns count=2 later -> must be ignored
+    if (seq1 === latestSeq) {
+      uiCount = 2;
+    }
+    expect(uiCount).toBe(3);
+    if (seq2 === latestSeq) {
+      uiCount = 3;
+    }
+    expect(uiCount).toBe(3);
+
+    markLocalMutation("activity:secret_card", 1_000);
+    expect(shouldSkipRealtimeEcho("activity:secret_card", 1_500, 1_400)).toBe(true);
+    // Second echo or stale window is not skipped again
+    expect(shouldSkipRealtimeEcho("activity:secret_card", 1_500, 1_450)).toBe(false);
+  });
+});

@@ -1,60 +1,81 @@
 import { NextResponse } from "next/server";
 import { requireTechSession } from "@/lib/auth/session";
+import { rankingReadCache } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
+import { withPgQuery } from "@/lib/db/pg";
 import { UI_TEXT } from "@/lib/i18n";
+import { runWithPerf } from "@/lib/perf";
 import { sortGlobalStandings } from "@/lib/ranking/utils";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { toSafeInt } from "@/lib/validation/ids";
 
+interface RankingSqlRow {
+  team_number: number | string;
+  name: string;
+  total: number | string;
+  rank: number | string;
+  active_movements: number | string;
+}
+
 export async function GET() {
-  const auth = await requireTechSession();
-  if (!auth.ok) return auth.response;
+  return runWithPerf("GET /api/tech/ranking", async () => {
+    const auth = await requireTechSession();
+    if (!auth.ok) return auth.response;
 
-  const config = getConfig();
-  const admin = getSupabaseAdminClient();
+    const cached = rankingReadCache.get("all");
+    if (cached) {
+      return NextResponse.json(cached);
+    }
 
-  const [totalsRes, movementsRes] = await Promise.all([
-    admin
-      .from("team_totals")
-      .select("team_number, name, total, rank")
-      .order("rank", { ascending: true })
-      .order("team_number", { ascending: true }),
-    admin
-      .from("point_movements")
-      .select("team_number")
-      .eq("status", "active"),
-  ]);
+    const config = getConfig();
 
-  if (totalsRes.error || movementsRes.error) {
-    return NextResponse.json(
-      { error: UI_TEXT.common.unexpectedError },
-      { status: 500 },
-    );
-  }
+    let rows: RankingSqlRow[];
+    try {
+      const result = await withPgQuery((client) =>
+        client.query<RankingSqlRow>(
+          `
+          SELECT
+            tt.team_number,
+            tt.name,
+            tt.total,
+            tt.rank,
+            COALESCE(pm.cnt, 0)::integer AS active_movements
+          FROM team_totals tt
+          LEFT JOIN (
+            SELECT team_number, COUNT(*)::integer AS cnt
+            FROM point_movements
+            WHERE status = 'active'
+            GROUP BY team_number
+          ) pm ON pm.team_number = tt.team_number
+          ORDER BY tt.rank ASC, tt.team_number ASC
+          `,
+        ),
+      );
+      rows = result.rows;
+    } catch {
+      return NextResponse.json(
+        { error: UI_TEXT.common.unexpectedError },
+        { status: 500 },
+      );
+    }
 
-  const movementCountByTeam = new Map<number, number>();
-  for (const row of movementsRes.data ?? []) {
-    const teamNum = toSafeInt(row.team_number);
-    movementCountByTeam.set(teamNum, (movementCountByTeam.get(teamNum) ?? 0) + 1);
-  }
-
-  const standings = sortGlobalStandings(
-    (totalsRes.data ?? []).map((row) => {
-      const teamNumber = toSafeInt(row.team_number);
-      return {
-        teamNumber,
-        name: row.name as string,
+    const standings = sortGlobalStandings(
+      rows.map((row) => ({
+        teamNumber: toSafeInt(row.team_number),
+        name: row.name,
         total: toSafeInt(row.total),
         rank: toSafeInt(row.rank, 1),
-        activeMovements: movementCountByTeam.get(teamNumber) ?? 0,
-      };
-    }),
-  );
+        activeMovements: toSafeInt(row.active_movements, 0),
+      })),
+    );
 
-  return NextResponse.json({
-    eventName: config.settings.event_name,
-    labels: config.settings.labels,
-    expectedMaxTotal: config.scoring.expected_max_total,
-    standings,
+    const payload = {
+      eventName: config.settings.event_name,
+      labels: config.settings.labels,
+      expectedMaxTotal: config.scoring.expected_max_total,
+      standings,
+    };
+
+    rankingReadCache.set("all", payload);
+    return NextResponse.json(payload);
   });
 }

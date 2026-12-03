@@ -15,6 +15,7 @@ import {
   Select,
   startNavigationProgress,
 } from "@/components/ui";
+import { apiFetch } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
@@ -71,7 +72,7 @@ export function AccessForm({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -160,7 +161,6 @@ export function AccessForm({
             size="lg"
             className="w-full"
             loading={submitting}
-            loadingText={UI_TEXT.access.signingIn}
           >
             <KeyRound className="h-4 w-4" aria-hidden="true" />
             <span>{UI_TEXT.access.submitButton}</span>

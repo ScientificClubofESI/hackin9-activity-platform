@@ -12,10 +12,10 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  Spinner,
   Table,
   type TableColumn,
 } from "@/components/ui";
+import { apiFetch } from "@/lib/api/client";
 import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -38,7 +38,6 @@ export function TeamDashboard({
   previewOnly = false,
 }: TeamDashboardProps) {
   const [data, setData] = useState<TeamDashboardPayload>(initialData);
-  const [refreshing, setRefreshing] = useState(false);
   const [connectionState, setConnectionState] = useState<
     "live" | "reconnecting"
   >("live");
@@ -50,7 +49,6 @@ export function TeamDashboard({
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
-    setRefreshing(true);
     try {
       const endpoint = readOnlyTechView
         ? `/api/tech/teams/${data.team.number}`
@@ -65,8 +63,6 @@ export function TeamDashboard({
       setError(null);
     } catch {
       setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setRefreshing(false);
     }
   }, [data.team.number, previewOnly, readOnlyTechView]);
 
@@ -76,7 +72,7 @@ export function TeamDashboard({
     setError(null);
     setResetSuccess(null);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/tech/teams/${data.team.number}/reset-attempts`,
         { method: "POST" },
       );
@@ -295,7 +291,6 @@ export function TeamDashboard({
                   {`Failed logins: ${data.loginStatus?.failedAttempts}`}
                 </Badge>
               ) : null}
-              {refreshing ? <Spinner size="sm" /> : null}
             </div>
 
             {readOnlyTechView && !previewOnly ? (

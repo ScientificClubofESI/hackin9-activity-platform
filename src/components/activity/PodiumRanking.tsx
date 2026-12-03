@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -24,6 +24,9 @@ import {
 } from "@/components/ui";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
+  applyOptimisticRankingAction,
+} from "@/lib/activities/optimistic";
+import {
   formatOrdinalPlace,
   formatPlaceLabel,
   formatRankingStatusLabel,
@@ -33,6 +36,11 @@ import {
   type EffectiveTeamStatus,
   type RankingDraftAction,
 } from "@/lib/activities/rankingState";
+import {
+  apiFetch,
+  markLocalMutation,
+  shouldSkipRealtimeEcho,
+} from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import {
@@ -103,58 +111,6 @@ interface ActivityRefreshResponse {
   activeMovements?: RankingActivityMovement[];
 }
 
-function applyPreviewMutation(
-  prevStates: ActivityTeamStateRecord[],
-  participationDefault: RankingParams["participation_default"],
-  action: RankingDraftAction,
-): ActivityTeamStateRecord[] {
-  const next = prevStates.map((s) => ({ ...s }));
-  const upsert = (teamNumber: number, status: string | null, place: number | null) => {
-    const idx = next.findIndex((s) => s.team_number === teamNumber);
-    if (idx >= 0) {
-      next[idx] = { ...next[idx], status, place };
-    } else {
-      next.push({ team_number: teamNumber, status, place, data: {} });
-    }
-  };
-
-  if (action.type === "set_status") {
-    const existing = next.find((s) => s.team_number === action.teamNumber);
-    const participating = isTeamParticipating(action.status, participationDefault);
-    upsert(
-      action.teamNumber,
-      action.status,
-      participating ? (existing?.place ?? null) : null,
-    );
-    return next;
-  }
-
-  if (action.type === "set_team_place") {
-    const existing = next.find((s) => s.team_number === action.teamNumber);
-    const effective = getEffectiveTeamStatus(
-      existing?.status,
-      participationDefault,
-    );
-    upsert(action.teamNumber, effective, action.place);
-    return next;
-  }
-
-  for (const item of next) {
-    if (item.place === action.place && item.team_number !== action.teamNumber) {
-      item.place = null;
-    }
-  }
-  if (action.teamNumber !== null) {
-    const existing = next.find((s) => s.team_number === action.teamNumber);
-    const effective = getEffectiveTeamStatus(
-      existing?.status,
-      participationDefault,
-    );
-    upsert(action.teamNumber, effective, action.place);
-  }
-  return next;
-}
-
 export function PodiumRanking({
   activity: initialActivity,
   teams: initialTeams,
@@ -168,12 +124,17 @@ export function PodiumRanking({
   const [teams, setTeams] = useState(initialTeams);
   const [states, setStates] = useState(initialStates);
   const [movements, setMovements] = useState(initialMovements);
-  const [mutating, setMutating] = useState(false);
-  const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
+  const [pendingActionKeys, setPendingActionKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submittingFinish, setSubmittingFinish] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
+
+  const lastServerStatesRef = useRef<ActivityTeamStateRecord[]>(initialStates);
+  const mutationSeqRef = useRef(0);
+  const inFlightCountRef = useRef(0);
 
   const effectiveOrganizer = previewOnly ? organizer || "Organizer Preview" : organizer;
   const isFinished = activity.status === "finished";
@@ -195,7 +156,10 @@ export function PodiumRanking({
         setTeams(data.teams);
       }
       if (data.teamStates) {
-        setStates(data.teamStates);
+        lastServerStatesRef.current = data.teamStates;
+        if (inFlightCountRef.current === 0) {
+          setStates(data.teamStates);
+        }
       }
       if (data.activeMovements) {
         setMovements(data.activeMovements);
@@ -207,18 +171,21 @@ export function PodiumRanking({
 
   useEffect(() => {
     if (previewOnly) return;
+    const scope = `activity:${activity.id}`;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
       .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "activity_state_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
       .on("broadcast", { event: "ranking_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
@@ -302,7 +269,11 @@ export function PodiumRanking({
       if (previewOnly) {
         setError(null);
         setStates((prev) =>
-          applyPreviewMutation(prev, params.participation_default, action),
+          applyOptimisticRankingAction(
+            prev,
+            params.participation_default,
+            action,
+          ),
         );
         return;
       }
@@ -312,15 +283,30 @@ export function PodiumRanking({
         return;
       }
 
-      setError(null);
-      setMutating(true);
-      setActiveActionKey(
+      const actionKey =
         action.type === "set_status"
           ? `${action.teamNumber}:${action.status}`
-          : `place:${action.teamNumber}`,
+          : action.type === "set_team_place"
+            ? `place:${action.teamNumber}`
+            : `slot:${action.place}`;
+      const seq = ++mutationSeqRef.current;
+      inFlightCountRef.current += 1;
+
+      setError(null);
+      setPendingActionKeys((prev) => {
+        const next = new Set(prev);
+        next.add(actionKey);
+        return next;
+      });
+      setStates((prev) =>
+        applyOptimisticRankingAction(prev, params.participation_default, action),
       );
+
+      const scope = `activity:${activity.id}`;
+      markLocalMutation(scope);
+
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/tech/activities/${activity.id}/ranking-state`,
           {
             method: "POST",
@@ -334,17 +320,34 @@ export function PodiumRanking({
         };
         if (!res.ok) {
           setError(data.error ?? UI_TEXT.common.unexpectedError);
-          await refresh();
+          if (seq === mutationSeqRef.current) {
+            setStates(lastServerStatesRef.current);
+          } else {
+            void refresh();
+          }
           return;
         }
         if (data.states) {
-          setStates(data.states);
+          lastServerStatesRef.current = data.states;
+          if (seq === mutationSeqRef.current) {
+            setStates(data.states);
+          }
+          markLocalMutation(scope);
         }
       } catch {
         setError(UI_TEXT.common.unexpectedError);
+        if (seq === mutationSeqRef.current) {
+          setStates(lastServerStatesRef.current);
+        } else {
+          void refresh();
+        }
       } finally {
-        setMutating(false);
-        setActiveActionKey(null);
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+        setPendingActionKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(actionKey);
+          return next;
+        });
       }
     },
     [activity.id, isFinished, organizer, params.participation_default, previewOnly, refresh],
@@ -375,7 +378,8 @@ export function PodiumRanking({
     setFinishError(null);
     setSubmittingFinish(true);
     try {
-      const res = await fetch(
+      markLocalMutation(`activity:${activity.id}`);
+      const res = await apiFetch(
         `/api/tech/activities/${activity.id}/finish-ranking`,
         {
           method: "POST",
@@ -471,7 +475,11 @@ export function PodiumRanking({
                 <Switch
                   label={row.participating ? "Present" : "Absent"}
                   checked={row.participating}
-                  disabled={mutating || (!previewOnly && !organizer.trim())}
+                  disabled={
+                    pendingActionKeys.has(`${row.teamNumber}:present`) ||
+                    pendingActionKeys.has(`${row.teamNumber}:absent`) ||
+                    (!previewOnly && !organizer.trim())
+                  }
                   onChange={(checked) =>
                     void sendDraftAction({
                       type: "set_status",
@@ -540,7 +548,11 @@ export function PodiumRanking({
                 key: "action",
                 header: "Action",
                 cell: (row: RankingTableRow) => {
-                  const disabled = mutating || (!previewOnly && !organizer.trim());
+                  const rowPending =
+                    pendingActionKeys.has(`${row.teamNumber}:upcoming`) ||
+                    pendingActionKeys.has(`${row.teamNumber}:pitched`) ||
+                    pendingActionKeys.has(`${row.teamNumber}:absent`);
+                  const disabled = rowPending || (!previewOnly && !organizer.trim());
                   return (
                     <div className="flex flex-wrap items-center gap-2">
                       {row.effectiveStatus === "pitched" ? (
@@ -549,7 +561,7 @@ export function PodiumRanking({
                           variant="secondary"
                           size="sm"
                           loading={
-                            activeActionKey === `${row.teamNumber}:upcoming`
+                            pendingActionKeys.has(`${row.teamNumber}:upcoming`)
                           }
                           disabled={disabled}
                           onClick={() =>
@@ -569,7 +581,7 @@ export function PodiumRanking({
                           variant="primary"
                           size="sm"
                           loading={
-                            activeActionKey === `${row.teamNumber}:pitched`
+                            pendingActionKeys.has(`${row.teamNumber}:pitched`)
                           }
                           disabled={disabled}
                           onClick={() =>
@@ -594,7 +606,7 @@ export function PodiumRanking({
                           variant="ghost"
                           size="sm"
                           loading={
-                            activeActionKey === `${row.teamNumber}:absent`
+                            pendingActionKeys.has(`${row.teamNumber}:absent`)
                           }
                           disabled={disabled}
                           onClick={() =>
@@ -614,7 +626,7 @@ export function PodiumRanking({
                           variant="ghost"
                           size="sm"
                           loading={
-                            activeActionKey === `${row.teamNumber}:upcoming`
+                            pendingActionKeys.has(`${row.teamNumber}:upcoming`)
                           }
                           disabled={disabled}
                           onClick={() =>
@@ -672,7 +684,7 @@ export function PodiumRanking({
                   options={options}
                   value={row.place !== null ? String(row.place) : ""}
                   disabled={
-                    mutating ||
+                    pendingActionKeys.has(`place:${row.teamNumber}`) ||
                     !row.participating ||
                     (!previewOnly && !organizer.trim())
                   }
@@ -779,7 +791,7 @@ export function PodiumRanking({
                   value={currentHolder !== undefined ? String(currentHolder) : ""}
                   disabled={
                     isFinished ||
-                    mutating ||
+                    pendingActionKeys.has(`slot:${slotPlace}`) ||
                     participatingRows.length === 0 ||
                     (!previewOnly && !organizer.trim())
                   }
@@ -828,7 +840,7 @@ export function PodiumRanking({
               variant="primary"
               size="lg"
               disabled={
-                mutating ||
+                pendingActionKeys.size > 0 ||
                 !completion.ready ||
                 (!previewOnly && !organizer.trim())
               }

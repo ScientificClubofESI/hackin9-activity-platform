@@ -1,6 +1,12 @@
 import React, { type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  apiFetch,
+  getActiveLoadingTasks,
+  resetLoadingTasksForTest,
+  subscribeLoadingTasks,
+} from "@/lib/api/client";
 
 const stateSlots: unknown[] = [];
 const refSlots: Array<{ current: unknown }> = [];
@@ -120,7 +126,7 @@ describe("Button loading behavior", () => {
     resetHookRuntime();
   });
 
-  it("renders Spinner before label, sets aria-busy/aria-disabled, keeps full visibility, and supports reduced-motion static fallback", async () => {
+  it("disables button and sets aria-busy/aria-disabled during loading without rendering an inline Spinner or changing label text", async () => {
     const { Button } = await import("@/components/ui/Button");
     const Btn = Button as React.ComponentType<
       Omit<React.ComponentProps<typeof Button>, "children">
@@ -132,8 +138,6 @@ describe("Button loading behavior", () => {
         {
           variant: "primary",
           loading: true,
-          loadingText: "Signing in...",
-          disabled: true,
         },
         "Sign in",
       ),
@@ -141,16 +145,10 @@ describe("Button loading behavior", () => {
 
     expect(loadingHtml).toContain('aria-busy="true"');
     expect(loadingHtml).toContain('aria-disabled="true"');
-    expect(loadingHtml).not.toMatch(/\sdisabled(?:=|\s|>)/);
-    expect(loadingHtml).not.toContain("opacity-50");
+    expect(loadingHtml).toContain("disabled");
     expect(loadingHtml).toContain("cursor-wait");
-    expect(loadingHtml).toContain('role="status"');
-    expect(loadingHtml).toContain("motion-safe:animate-spin");
-    expect(loadingHtml).toContain("motion-reduce:inline");
-    expect(loadingHtml).toContain("...");
-    expect(loadingHtml.indexOf('role="status"')).toBeLessThan(
-      loadingHtml.indexOf("Signing in..."),
-    );
+    expect(loadingHtml).not.toContain('role="status"');
+    expect(loadingHtml).toContain("Sign in");
 
     const disabledHtml = renderToStaticMarkup(
       React.createElement(
@@ -290,7 +288,7 @@ describe("AccessForm loading state & error handling", () => {
     ).toBe(true);
     const submitBtnDuring = findElements(
       tree,
-      (el) => el.props.loadingText === "Signing in...",
+      (el) => el.props.type === "submit",
     )[0];
     expect(submitBtnDuring.props.loading).toBe(true);
 
@@ -331,7 +329,7 @@ describe("AccessForm loading state & error handling", () => {
       findElements(tree, (el) => el.props.variant === "error")[0].props.children,
     ).toContain("Invalid access code");
     expect(
-      findElements(tree, (el) => el.props.loadingText === "Signing in...")[0].props
+      findElements(tree, (el) => el.props.type === "submit")[0].props
         .loading,
     ).toBe(false);
     expect(focusSpy).toHaveBeenCalledTimes(1);
@@ -364,7 +362,7 @@ describe("AccessForm loading state & error handling", () => {
     tree = render();
     const submitBtnAfter = findElements(
       tree,
-      (el) => el.props.loadingText === "Signing in...",
+      (el) => el.props.type === "submit",
     )[0];
 
     expect(mockStartNavProgress).toHaveBeenCalledTimes(1);
@@ -375,5 +373,49 @@ describe("AccessForm loading state & error handling", () => {
       findElements(tree, (el) => String(el.props.label) === "Team or Role")[0].props
         .disabled,
     ).toBe(true);
+  });
+});
+
+describe("Global top progress loading counter (apiFetch)", () => {
+  beforeEach(() => {
+    resetLoadingTasksForTest();
+  });
+
+  it("ref-counts parallel requests and resets to 0 on rejection", async () => {
+    const history: number[] = [];
+    const unsubscribe = subscribeLoadingTasks((count) => history.push(count));
+
+    let res1!: () => void;
+    let rej2!: (err: Error) => void;
+
+    const f1 = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          res1 = () => resolve(new Response("{}"));
+        }),
+    );
+    const f2 = vi.fn(
+      () =>
+        new Promise<Response>((_resolve, reject) => {
+          rej2 = reject;
+        }),
+    );
+
+    const p1 = apiFetch("/api/one", undefined, f1 as unknown as typeof fetch);
+    expect(getActiveLoadingTasks()).toBe(1);
+
+    const p2 = apiFetch("/api/two", undefined, f2 as unknown as typeof fetch);
+    expect(getActiveLoadingTasks()).toBe(2);
+
+    res1();
+    await p1;
+    expect(getActiveLoadingTasks()).toBe(1);
+
+    rej2(new Error("Network error"));
+    await expect(p2).rejects.toThrow("Network error");
+    expect(getActiveLoadingTasks()).toBe(0);
+    expect(history).toEqual([1, 2, 1, 0]);
+
+    unsubscribe();
   });
 });

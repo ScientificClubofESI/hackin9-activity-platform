@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import {
+  getActiveLoadingTasks,
+  subscribeLoadingTasks,
+} from "@/lib/api/client";
 
 const NAV_START_EVENT = "hackpoints:navigation-start";
 
@@ -58,9 +62,9 @@ export function TopProgressBar({
 }
 
 /**
- * App-wide client navigation progress indicator mounted in RootLayout.
- * Starts on internal link clicks or programmatic `startNavigationProgress()`,
- * and completes when the route pathname or search params commit.
+ * App-wide client loading indicator mounted in RootLayout.
+ * Driven both by route navigations and in-flight user `apiFetch` requests
+ * via a ref-counted activity tracker (single loading indicator app-wide).
  */
 export function NavigationProgress() {
   const pathname = usePathname();
@@ -68,6 +72,8 @@ export function NavigationProgress() {
   const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
 
+  const navPendingRef = useRef(false);
+  const apiCountRef = useRef(0);
   const trickleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,19 +94,28 @@ export function NavigationProgress() {
   }, []);
 
   const begin = useCallback(() => {
-    clearTimers();
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
     setVisible(true);
-    setProgress(22);
+    setProgress((prev) => (prev > 12 && prev < 92 ? prev : 24));
 
-    trickleTimerRef.current = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 88) return prev;
-        const step = prev < 55 ? 10 : prev < 75 ? 5 : 2;
-        return Math.min(88, prev + step);
-      });
-    }, 180);
+    if (!trickleTimerRef.current) {
+      trickleTimerRef.current = setInterval(() => {
+        setProgress((prev) => {
+          if (prev >= 88) return prev;
+          const step = prev < 55 ? 10 : prev < 75 ? 5 : 2;
+          return Math.min(88, prev + step);
+        });
+      }, 180);
+    }
 
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+    }
     safetyTimerRef.current = setTimeout(() => {
+      navPendingRef.current = false;
       clearTimers();
       setProgress(100);
       hideTimerRef.current = setTimeout(() => {
@@ -110,7 +125,10 @@ export function NavigationProgress() {
     }, 12_000);
   }, [clearTimers]);
 
-  const finish = useCallback(() => {
+  const maybeFinish = useCallback(() => {
+    if (navPendingRef.current || apiCountRef.current > 0) {
+      return;
+    }
     clearTimers();
     setProgress((prev) => (prev > 0 ? 100 : 0));
     hideTimerRef.current = setTimeout(() => {
@@ -125,15 +143,31 @@ export function NavigationProgress() {
   useEffect(() => {
     if (lastRouteRef.current !== routeKey) {
       lastRouteRef.current = routeKey;
+      navPendingRef.current = false;
       const timer = setTimeout(() => {
-        finish();
+        maybeFinish();
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [finish, routeKey]);
+  }, [maybeFinish, routeKey]);
 
   useEffect(() => {
+    apiCountRef.current = getActiveLoadingTasks();
+    if (apiCountRef.current > 0) {
+      begin();
+    }
+
+    const unsubscribeTasks = subscribeLoadingTasks((count) => {
+      apiCountRef.current = count;
+      if (count > 0) {
+        begin();
+      } else {
+        maybeFinish();
+      }
+    });
+
     function handleNavEvent() {
+      navPendingRef.current = true;
       begin();
     }
 
@@ -166,6 +200,7 @@ export function NavigationProgress() {
         ) {
           return;
         }
+        navPendingRef.current = true;
         begin();
       } catch {
         // Ignore malformed URLs
@@ -175,11 +210,12 @@ export function NavigationProgress() {
     window.addEventListener(NAV_START_EVENT, handleNavEvent);
     document.addEventListener("click", handleLinkClick);
     return () => {
+      unsubscribeTasks();
       window.removeEventListener(NAV_START_EVENT, handleNavEvent);
       document.removeEventListener("click", handleLinkClick);
       clearTimers();
     };
-  }, [begin, clearTimers]);
+  }, [begin, clearTimers, maybeFinish]);
 
   return <TopProgressBar visible={visible} progress={progress} fixed />;
 }

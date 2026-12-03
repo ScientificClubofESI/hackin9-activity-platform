@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -23,7 +23,16 @@ import {
 } from "@/components/ui";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import type { CheckinSnapshot } from "@/lib/activities/checkinState";
+import {
+  applyOptimisticCheckinCancel,
+  applyOptimisticCheckinValidate,
+} from "@/lib/activities/optimistic";
 import { formatOrdinalPlace } from "@/lib/activities/rankingState";
+import {
+  apiFetch,
+  markLocalMutation,
+  shouldSkipRealtimeEcho,
+} from "@/lib/api/client";
 import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import {
@@ -100,6 +109,94 @@ function extractInitialValidations(
   return records;
 }
 
+interface CheckinMemberCardProps {
+  teamNumber: number;
+  member: CheckinTeamStanding["members"][number];
+  matchesSearch: boolean;
+  isFinished: boolean;
+  isPending: boolean;
+  organizerReady: boolean;
+  onValidate: (teamNumber: number, memberId: number) => void;
+  onCancel: (validationId: number) => void;
+}
+
+const CheckinMemberCard = memo(function CheckinMemberCard({
+  teamNumber,
+  member,
+  matchesSearch,
+  isFinished,
+  isPending,
+  organizerReady,
+  onValidate,
+  onCancel,
+}: CheckinMemberCardProps) {
+  return (
+    <div
+      className={`flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3.5 py-2.5 ${
+        matchesSearch
+          ? "border-[var(--color-brand-cyan)] bg-[var(--color-surface-dark)]"
+          : "border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
+      }`}
+    >
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="font-bold text-[var(--color-text-primary)]">
+          {member.name}
+        </p>
+        {member.validated ? (
+          <p className="flex items-center gap-1.5 text-[var(--text-xs)] tabular-nums text-[var(--color-brand-cyan)]">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {`Validated at ${formatAlgiersTime(member.validatedAt)}`}
+              {member.validatedBy ? ` · ${member.validatedBy}` : ""}
+            </span>
+          </p>
+        ) : (
+          <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+            Not validated yet
+          </p>
+        )}
+      </div>
+
+      {isFinished ? (
+        <Badge variant={member.validated ? "open" : "muted"}>
+          {member.validated ? (
+            <>
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{formatAlgiersTime(member.validatedAt)}</span>
+            </>
+          ) : (
+            <span>Absent</span>
+          )}
+        </Badge>
+      ) : member.validated && member.validationId !== null ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="md"
+          loading={isPending}
+          disabled={isPending || !organizerReady}
+          onClick={() => onCancel(member.validationId!)}
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          <span>Cancel</span>
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          loading={isPending}
+          disabled={isPending || !organizerReady}
+          onClick={() => onValidate(teamNumber, member.id)}
+        >
+          <UserCheck className="h-4 w-4" aria-hidden="true" />
+          <span>Validate</span>
+        </Button>
+      )}
+    </div>
+  );
+});
+
 export function CheckinView({
   initialSnapshot,
   currencyShort,
@@ -114,15 +211,20 @@ export function CheckinView({
   const [manualExpandedKeys, setManualExpandedKeys] = useState<
     Set<string | number>
   >(() => new Set());
-  const [mutating, setMutating] = useState(false);
-  const [activeMemberMutation, setActiveMemberMutation] = useState<{
-    kind: "validate" | "cancel";
-    id: number;
-  } | null>(null);
+  const [pendingMemberIds, setPendingMemberIds] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [pendingValidationIds, setPendingValidationIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submittingFinish, setSubmittingFinish] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
+
+  const lastServerSnapshotRef = useRef<CheckinSnapshot>(initialSnapshot);
+  const mutationSeqRef = useRef(0);
+  const inFlightCountRef = useRef(0);
 
   const isFinished = snapshot.activity.status === "finished";
   const effectiveOrganizer = previewOnly
@@ -138,7 +240,10 @@ export function CheckinView({
       );
       if (!res.ok) return;
       const next = (await res.json()) as CheckinSnapshot;
-      setSnapshot(next);
+      lastServerSnapshotRef.current = next;
+      if (inFlightCountRef.current === 0) {
+        setSnapshot(next);
+      }
     } catch {
       // Non-fatal background sync error
     }
@@ -146,18 +251,21 @@ export function CheckinView({
 
   useEffect(() => {
     if (previewOnly) return;
+    const scope = `activity:${snapshot.activity.id}`;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
       .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "activity_state_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
       .on("broadcast", { event: "ranking_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
@@ -224,11 +332,27 @@ export function CheckinView({
         return;
       }
 
+      const seq = ++mutationSeqRef.current;
+      inFlightCountRef.current += 1;
       setError(null);
-      setMutating(true);
-      setActiveMemberMutation({ kind: "validate", id: Number(memberId) });
+      setPendingMemberIds((prev) => {
+        const next = new Set(prev);
+        next.add(Number(memberId));
+        return next;
+      });
+      setSnapshot((prev) =>
+        applyOptimisticCheckinValidate(prev, {
+          teamNumber: Number(teamNumber),
+          memberId: Number(memberId),
+          organizer,
+        }),
+      );
+
+      const scope = `activity:${snapshot.activity.id}`;
+      markLocalMutation(scope);
+
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/validate`,
           {
             method: "POST",
@@ -245,17 +369,35 @@ export function CheckinView({
         };
         if (!res.ok) {
           setError(data.error ?? UI_TEXT.common.unexpectedError);
-          await refresh();
+          if (seq === mutationSeqRef.current) {
+            setSnapshot(lastServerSnapshotRef.current);
+          } else {
+            void refresh();
+          }
           return;
         }
         if (data.standings) {
-          setSnapshot(data as CheckinSnapshot);
+          const authoritative = data as CheckinSnapshot;
+          lastServerSnapshotRef.current = authoritative;
+          if (seq === mutationSeqRef.current) {
+            setSnapshot(authoritative);
+          }
+          markLocalMutation(scope);
         }
       } catch {
         setError(UI_TEXT.common.unexpectedError);
+        if (seq === mutationSeqRef.current) {
+          setSnapshot(lastServerSnapshotRef.current);
+        } else {
+          void refresh();
+        }
       } finally {
-        setMutating(false);
-        setActiveMemberMutation(null);
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+        setPendingMemberIds((prev) => {
+          const next = new Set(prev);
+          next.delete(Number(memberId));
+          return next;
+        });
       }
     },
     [
@@ -289,11 +431,23 @@ export function CheckinView({
         return;
       }
 
+      const seq = ++mutationSeqRef.current;
+      inFlightCountRef.current += 1;
       setError(null);
-      setMutating(true);
-      setActiveMemberMutation({ kind: "cancel", id: Number(validationId) });
+      setPendingValidationIds((prev) => {
+        const next = new Set(prev);
+        next.add(Number(validationId));
+        return next;
+      });
+      setSnapshot((prev) =>
+        applyOptimisticCheckinCancel(prev, Number(validationId)),
+      );
+
+      const scope = `activity:${snapshot.activity.id}`;
+      markLocalMutation(scope);
+
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/tech/activities/${snapshot.activity.id}/checkin/cancel`,
           {
             method: "POST",
@@ -309,17 +463,35 @@ export function CheckinView({
         };
         if (!res.ok) {
           setError(data.error ?? UI_TEXT.common.unexpectedError);
-          await refresh();
+          if (seq === mutationSeqRef.current) {
+            setSnapshot(lastServerSnapshotRef.current);
+          } else {
+            void refresh();
+          }
           return;
         }
         if (data.standings) {
-          setSnapshot(data as CheckinSnapshot);
+          const authoritative = data as CheckinSnapshot;
+          lastServerSnapshotRef.current = authoritative;
+          if (seq === mutationSeqRef.current) {
+            setSnapshot(authoritative);
+          }
+          markLocalMutation(scope);
         }
       } catch {
         setError(UI_TEXT.common.unexpectedError);
+        if (seq === mutationSeqRef.current) {
+          setSnapshot(lastServerSnapshotRef.current);
+        } else {
+          void refresh();
+        }
       } finally {
-        setMutating(false);
-        setActiveMemberMutation(null);
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+        setPendingValidationIds((prev) => {
+          const next = new Set(prev);
+          next.delete(Number(validationId));
+          return next;
+        });
       }
     },
     [
@@ -356,7 +528,9 @@ export function CheckinView({
     setFinishError(null);
     setSubmittingFinish(true);
     try {
-      const res = await fetch(
+      const scope = `activity:${snapshot.activity.id}`;
+      markLocalMutation(scope);
+      const res = await apiFetch(
         `/api/tech/activities/${snapshot.activity.id}/checkin/finish`,
         {
           method: "POST",
@@ -656,91 +830,25 @@ export function CheckinView({
                       const matchesSearch =
                         normalizedQuery.length > 0 &&
                         member.name.toLowerCase().includes(normalizedQuery);
+                      const isPending =
+                        pendingMemberIds.has(member.id) ||
+                        (member.validationId !== null &&
+                          pendingValidationIds.has(member.validationId));
 
                       return (
-                        <div
+                        <CheckinMemberCard
                           key={member.id}
-                          className={`flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3.5 py-2.5 ${
-                            matchesSearch
-                              ? "border-[var(--color-brand-cyan)] bg-[var(--color-surface-dark)]"
-                              : "border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="font-bold text-[var(--color-text-primary)]">
-                              {member.name}
-                            </p>
-                            {member.validated ? (
-                              <p className="flex items-center gap-1.5 text-[var(--text-xs)] tabular-nums text-[var(--color-brand-cyan)]">
-                                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>
-                                  {`Validated at ${formatAlgiersTime(member.validatedAt)}`}
-                                  {member.validatedBy
-                                    ? ` · ${member.validatedBy}`
-                                    : ""}
-                                </span>
-                              </p>
-                            ) : (
-                              <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                                Not validated yet
-                              </p>
-                            )}
-                          </div>
-
-                          {isFinished ? (
-                            <Badge variant={member.validated ? "open" : "muted"}>
-                              {member.validated ? (
-                                <>
-                                  <CheckCircle2
-                                    className="h-3.5 w-3.5"
-                                    aria-hidden="true"
-                                  />
-                                  <span>{formatAlgiersTime(member.validatedAt)}</span>
-                                </>
-                              ) : (
-                                <span>Absent</span>
-                              )}
-                            </Badge>
-                          ) : member.validated && member.validationId !== null ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="md"
-                              loading={
-                                activeMemberMutation?.kind === "cancel" &&
-                                activeMemberMutation.id === member.validationId
-                              }
-                              disabled={
-                                mutating || (!previewOnly && !organizer.trim())
-                              }
-                              onClick={() =>
-                                void handleCancelValidation(member.validationId!)
-                              }
-                            >
-                              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                              <span>Cancel</span>
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="md"
-                              loading={
-                                activeMemberMutation?.kind === "validate" &&
-                                activeMemberMutation.id === member.id
-                              }
-                              disabled={
-                                mutating || (!previewOnly && !organizer.trim())
-                              }
-                              onClick={() =>
-                                void handleValidateMember(row.teamNumber, member.id)
-                              }
-                            >
-                              <UserCheck className="h-4 w-4" aria-hidden="true" />
-                              <span>Validate</span>
-                            </Button>
-                          )}
-                        </div>
+                          teamNumber={row.teamNumber}
+                          member={member}
+                          matchesSearch={matchesSearch}
+                          isFinished={isFinished}
+                          isPending={isPending}
+                          organizerReady={previewOnly || Boolean(organizer.trim())}
+                          onValidate={(tNum, mId) =>
+                            void handleValidateMember(tNum, mId)
+                          }
+                          onCancel={(vId) => void handleCancelValidation(vId)}
+                        />
                       );
                     })}
                   </div>
@@ -784,7 +892,11 @@ export function CheckinView({
               type="button"
               variant="primary"
               size="lg"
-              disabled={mutating || (!previewOnly && !organizer.trim())}
+              disabled={
+                pendingMemberIds.size > 0 ||
+                pendingValidationIds.size > 0 ||
+                (!previewOnly && !organizer.trim())
+              }
               onClick={() => {
                 setFinishError(null);
                 setConfirming(true);

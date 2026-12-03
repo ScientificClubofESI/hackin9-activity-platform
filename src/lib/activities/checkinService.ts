@@ -1,5 +1,6 @@
 import "server-only";
-import { withPgTransaction } from "@/lib/db/pg";
+import { withPgQuery } from "@/lib/db/pg";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   createActivityMovements,
   finishActivity,
@@ -8,20 +9,19 @@ import {
 } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
-  cancelCheckinValidationInTx,
-  loadCheckinSnapshot,
-  validateCheckinMemberInTx,
+  cancelCheckinValidationFast,
+  loadCheckinSnapshotFast,
+  validateCheckinMemberFast,
+  type CheckinMutationSnapshot,
   type CheckinSnapshot,
 } from "./checkinState";
-import { requireOrganizerInTx } from "./requireOrganizer";
+import { verifyOrganizerCached } from "./organizersCache";
 
 export async function getCheckinStandings(
   activityId: string,
 ): Promise<CheckinSnapshot> {
   try {
-    return await withPgTransaction((client) =>
-      loadCheckinSnapshot(client, activityId),
-    );
+    return await withPgQuery((db) => loadCheckinSnapshotFast(db, activityId));
   } catch (err) {
     throw mapPgError(err);
   }
@@ -32,21 +32,20 @@ export async function validateCheckinMember(
   teamNumber: number,
   memberId: number,
   organizer: string,
-): Promise<CheckinSnapshot> {
+): Promise<CheckinMutationSnapshot> {
   try {
-    const snapshot = await withPgTransaction(async (client) => {
-      const verifiedOrganizer = await requireOrganizerInTx(client, organizer);
-      await validateCheckinMemberInTx(
-        client,
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const snapshot = await withPgQuery((db) =>
+      validateCheckinMemberFast(
+        db,
         activityId,
         teamNumber,
         memberId,
         verifiedOrganizer,
-      );
-      return loadCheckinSnapshot(client, activityId);
-    });
+      ),
+    );
 
-    await broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
     });
 
@@ -60,15 +59,14 @@ export async function cancelCheckinValidation(
   activityId: string,
   validationId: number,
   organizer: string,
-): Promise<CheckinSnapshot> {
+): Promise<CheckinMutationSnapshot> {
   try {
-    const snapshot = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, organizer);
-      await cancelCheckinValidationInTx(client, activityId, validationId);
-      return loadCheckinSnapshot(client, activityId);
-    });
+    await verifyOrganizerCached(organizer);
+    const snapshot = await withPgQuery((db) =>
+      cancelCheckinValidationFast(db, activityId, validationId),
+    );
 
-    await broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
     });
 
@@ -87,26 +85,24 @@ export async function commitCheckinActivity(
   recordedCount: number;
 }> {
   try {
-    const context = await withPgTransaction(async (client) => {
-      const verifiedOrganizer = await requireOrganizerInTx(client, organizer);
-      const snapshot = await loadCheckinSnapshot(client, activityId);
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const snapshot = await withPgQuery((db) =>
+      loadCheckinSnapshotFast(db, activityId),
+    );
 
-      if (snapshot.activity.status === "finished") {
-        throw new MovementError(
-          "ACTIVITY_FINISHED",
-          409,
-          "This check-in activity is already finished.",
-        );
-      }
+    if (snapshot.activity.status === "finished") {
+      throw new MovementError(
+        "ACTIVITY_FINISHED",
+        409,
+        "This check-in activity is already finished.",
+      );
+    }
 
-      return { verifiedOrganizer, snapshot };
-    });
-
-    const entries = context.snapshot.standings
+    const entries = snapshot.standings
       .filter(
         (team) =>
           team.validatedCount >=
-          context.snapshot.activity.params.min_validated_members,
+          snapshot.activity.params.min_validated_members,
       )
       .map((team) => ({
         teamNumber: team.teamNumber,
@@ -127,7 +123,7 @@ export async function commitCheckinActivity(
       const movementResult = await createActivityMovements(
         activityId,
         entries,
-        context.verifiedOrganizer,
+        verifiedOrganizer,
       );
       recordedCount = movementResult.recorded.filter(
         (r) => r.movementId !== null,
@@ -136,7 +132,8 @@ export async function commitCheckinActivity(
 
     const finished = await finishActivity(activityId);
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches();
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       status: "finished",
     });

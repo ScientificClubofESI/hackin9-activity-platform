@@ -171,6 +171,117 @@ export async function loadTransfersSnapshotInTx(
   return { config, teams, transfers };
 }
 
+/**
+ * Single-query CTE loader for /tech/transfers (1 SQL round trip vs 5).
+ */
+export async function loadTransfersSnapshotFast(
+  db: TxClient,
+  config: TransfersConfigSummary,
+): Promise<TransfersSnapshot> {
+  const res = await db.query<{
+    teams: Array<{ number: number; name: string }>;
+    balances: Array<{ team_number: number; balance: number }>;
+    transfers: RawTransferMovementRow[];
+  }>(
+    `WITH tm AS (
+       SELECT COALESCE(json_agg(t ORDER BY t.number ASC), '[]'::json) AS rows
+       FROM (SELECT number, name FROM teams ORDER BY number ASC) t
+     ),
+     bal AS (
+       SELECT COALESCE(json_agg(b), '[]'::json) AS rows
+       FROM (
+         SELECT team_number, COALESCE(SUM(points), 0)::integer AS balance
+         FROM point_movements
+         WHERE status = 'active'
+         GROUP BY team_number
+       ) b
+     ),
+     tr AS (
+       SELECT COALESCE(json_agg(m ORDER BY m.created_at DESC, m.id DESC), '[]'::json) AS rows
+       FROM (
+         SELECT id, team_number, points, related_team, digit_position, transfer_id,
+                entered_by, status, created_at, cancelled_by, cancelled_at
+         FROM point_movements
+         WHERE kind = 'transfer' AND transfer_id IS NOT NULL
+         ORDER BY created_at DESC, id DESC
+       ) m
+     )
+     SELECT
+       (SELECT rows FROM tm) AS teams,
+       (SELECT rows FROM bal) AS balances,
+       (SELECT rows FROM tr) AS transfers`,
+  );
+
+  const row = res.rows[0];
+  const rawTeams = row?.teams ?? [];
+  const rawBalances = row?.balances ?? [];
+  const rawTransfers = row?.transfers ?? [];
+
+  const teamNameByNumber = new Map(
+    rawTeams.map((t) => [toSafeInt(t.number), t.name]),
+  );
+  const balanceByTeam = new Map(
+    rawBalances.map((b) => [toSafeInt(b.team_number), toSafeInt(b.balance)]),
+  );
+
+  const teams: TransferTeamSummary[] = rawTeams.map((t) => {
+    const num = toSafeInt(t.number);
+    return {
+      teamNumber: num,
+      teamName: t.name,
+      balance: balanceByTeam.get(num) ?? 0,
+    };
+  });
+
+  const grouped = new Map<string, RawTransferMovementRow[]>();
+  for (const r of rawTransfers) {
+    const normalizedRow: RawTransferMovementRow = {
+      ...r,
+      id: toSafeInt(r.id),
+      team_number: toSafeInt(r.team_number),
+      points: toSafeInt(r.points),
+      related_team: toNullableSafeInt(r.related_team),
+      digit_position: toNullableSafeInt(r.digit_position),
+    };
+    const bucket = grouped.get(normalizedRow.transfer_id) ?? [];
+    bucket.push(normalizedRow);
+    grouped.set(normalizedRow.transfer_id, bucket);
+  }
+
+  const transfers: TransferHistoryItem[] = [];
+  for (const [transferId, pair] of grouped.entries()) {
+    const buyerRow = pair.find((r) => r.points < 0) ?? pair[0];
+    const sellerRow = pair.find((r) => r.points > 0) ?? pair[1] ?? buyerRow;
+    const buyerTeam = buyerRow.team_number;
+    const sellerTeam =
+      buyerRow.points < 0 && buyerRow.related_team !== null
+        ? buyerRow.related_team
+        : sellerRow.team_number;
+    const amount = Math.abs(buyerRow.points);
+    const digitPosition =
+      buyerRow.digit_position ?? sellerRow.digit_position ?? 1;
+
+    const cancelledRow = pair.find((r) => r.status === "cancelled");
+    transfers.push({
+      transferId,
+      movementId: buyerRow.id,
+      createdAt: buyerRow.created_at,
+      buyerTeam,
+      buyerName: teamNameByNumber.get(buyerTeam) ?? `Team ${buyerTeam}`,
+      sellerTeam,
+      sellerName: teamNameByNumber.get(sellerTeam) ?? `Team ${sellerTeam}`,
+      amount,
+      digitPosition,
+      organizer: buyerRow.entered_by,
+      status: cancelledRow ? "cancelled" : "active",
+      cancelledBy: cancelledRow?.cancelled_by ?? null,
+      cancelledAt: cancelledRow?.cancelled_at ?? null,
+    });
+  }
+
+  return { config, teams, transfers };
+}
+
 export async function createTransferInTx(
   tx: TxClient,
   input: CreateTransferInput,

@@ -1,19 +1,21 @@
 import "server-only";
-import { withPgTransaction } from "@/lib/db/pg";
+import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   createActivityMovements,
   finishActivity,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
-import { requireOrganizerInTx } from "./requireOrganizer";
 import { rankingParamsSchema } from "@/lib/config/schema";
 import { computeRankingBatch, validateRankingCompletion } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
+import { verifyOrganizerCached } from "./organizersCache";
 import {
   applyRankingDraftMutation,
   formatOrdinalPlace,
   isTeamParticipating,
+  setRankingStatusFast,
   type ActivityTeamStateRecord,
   type RankingDraftAction,
 } from "./rankingState";
@@ -24,12 +26,18 @@ export async function mutateRankingDraftState(
   action: RankingDraftAction,
 ): Promise<{ states: ActivityTeamStateRecord[] }> {
   try {
-    const result = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, organizer);
-      return applyRankingDraftMutation(client, activityId, action);
-    });
+    await verifyOrganizerCached(organizer);
 
-    await broadcastRealtimeEvent("activity_state_updated", {
+    const result =
+      action.type === "set_status"
+        ? await withPgQuery((db) =>
+            setRankingStatusFast(db, activityId, action.teamNumber, action.status),
+          )
+        : await withPgTransaction((client) =>
+            applyRankingDraftMutation(client, activityId, action),
+          );
+
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
     });
 
@@ -48,23 +56,43 @@ export async function commitRankingActivity(
   recordedCount: number;
 }> {
   try {
-    const snapshot = await withPgTransaction(async (client) => {
-      const verifiedOrganizer = await requireOrganizerInTx(client, organizer);
-
-      const actRes = await client.query<{
-        id: string;
-        rule_type: string;
-        params: unknown;
-        status: "open" | "finished";
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const snapshot = await withPgQuery(async (db) => {
+      const res = await db.query<{
+        activity: {
+          id: string;
+          rule_type: string;
+          params: unknown;
+          status: "open" | "finished";
+        } | null;
+        team_numbers: number[];
+        states: ActivityTeamStateRecord[];
       }>(
-        `SELECT id, rule_type, params, status
-         FROM activities
-         WHERE id = $1
-         LIMIT 1`,
+        `WITH act AS (
+           SELECT id, rule_type, params, status
+           FROM activities WHERE id = $1 LIMIT 1
+         ),
+         tm AS (
+           SELECT COALESCE(json_agg(number ORDER BY number ASC), '[]'::json) AS rows
+           FROM teams
+         ),
+         st AS (
+           SELECT COALESCE(json_agg(s), '[]'::json) AS rows
+           FROM (
+             SELECT team_number, status, place, data
+             FROM activity_team_state
+             WHERE activity_id = $1
+           ) s
+         )
+         SELECT
+           (SELECT row_to_json(act) FROM act) AS activity,
+           (SELECT rows FROM tm) AS team_numbers,
+           (SELECT rows FROM st) AS states`,
         [activityId],
       );
 
-      const activity = actRes.rows[0];
+      const raw = res.rows[0];
+      const activity = raw?.activity ?? null;
       if (!activity) {
         throw new MovementError("NOT_FOUND", 404, "Activity not found.");
       }
@@ -92,26 +120,16 @@ export async function commitRankingActivity(
         );
       }
 
-      const teamsRes = await client.query<{ number: number }>(
-        `SELECT number FROM teams ORDER BY number ASC`,
-      );
-      const statesRes = await client.query<ActivityTeamStateRecord>(
-        `SELECT team_number, status, place, data
-         FROM activity_team_state
-         WHERE activity_id = $1`,
-        [activityId],
-      );
-
       return {
         organizer: verifiedOrganizer,
         params: parsedParams.data,
-        teamNumbers: teamsRes.rows.map((t) => t.number),
-        states: statesRes.rows,
+        teamNumbers: (raw?.team_numbers ?? []).map((n) => Number(n)),
+        states: raw?.states ?? [],
       };
     });
 
     const stateByTeam = new Map(
-      snapshot.states.map((s) => [s.team_number, s]),
+      snapshot.states.map((s) => [Number(s.team_number), s]),
     );
 
     const teamInputs = snapshot.teamNumbers.map((teamNumber) => {
@@ -152,12 +170,15 @@ export async function commitRankingActivity(
         })),
         snapshot.organizer,
       );
-      recordedCount = movementResult.recorded.filter((r) => r.movementId !== null).length;
+      recordedCount = movementResult.recorded.filter(
+        (r) => r.movementId !== null,
+      ).length;
     }
 
     const finished = await finishActivity(activityId);
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches();
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       status: "finished",
     });

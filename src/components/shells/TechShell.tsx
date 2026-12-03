@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import {
   OrganizerProvider,
@@ -83,6 +83,25 @@ export function TechShell({
   children,
 }: TechShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const prefetchNav = () => {
+      for (const item of TECH_NAV_ITEMS) {
+        router.prefetch(item.href);
+      }
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(prefetchNav);
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(prefetchNav, 150);
+    return () => clearTimeout(timer);
+  }, [router]);
 
   return (
     <OrganizerProvider
@@ -128,6 +147,7 @@ export function TechShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  onMouseEnter={() => router.prefetch(item.href)}
                   className={`min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-4 py-1.5 text-[var(--text-xs)] font-bold transition-colors ${
                     active
                       ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"

@@ -1,5 +1,6 @@
 import "server-only";
-import { withPgTransaction } from "@/lib/db/pg";
+import { withPgQuery } from "@/lib/db/pg";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   createActivityMovements,
   finishActivity,
@@ -9,19 +10,18 @@ import {
 import { computeCappedCounter } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
-  loadCounterSnapshot,
-  setCounterDraftInTx,
+  loadCounterSnapshotFast,
+  setCounterDraftFast,
   type CounterSnapshot,
+  type CounterTeamRow,
 } from "./counterState";
-import { requireOrganizerInTx } from "./requireOrganizer";
+import { verifyOrganizerCached } from "./organizersCache";
 
 export async function getCounterSnapshot(
   activityId: string,
 ): Promise<CounterSnapshot> {
   try {
-    return await withPgTransaction((client) =>
-      loadCounterSnapshot(client, activityId),
-    );
+    return await withPgQuery((db) => loadCounterSnapshotFast(db, activityId));
   } catch (err) {
     throw mapPgError(err);
   }
@@ -32,18 +32,23 @@ export async function updateCounterDraft(
   teamNumber: number,
   count: number,
   organizer: string,
-): Promise<CounterSnapshot> {
+): Promise<{
+  updatedRow: CounterTeamRow;
+  count: number;
+  teamNumber: number;
+}> {
   try {
-    const snapshot = await withPgTransaction(async (client) => {
-      await requireOrganizerInTx(client, organizer);
-      return setCounterDraftInTx(client, activityId, teamNumber, count);
-    });
+    await verifyOrganizerCached(organizer);
+    const updated = await withPgQuery((db) =>
+      setCounterDraftFast(db, activityId, teamNumber, count),
+    );
 
-    await broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
+      teamNumber,
     });
 
-    return snapshot;
+    return updated;
   } catch (err) {
     throw mapPgError(err);
   }
@@ -58,26 +63,24 @@ export async function commitCounterActivity(
   recordedCount: number;
 }> {
   try {
-    const context = await withPgTransaction(async (client) => {
-      const verifiedOrganizer = await requireOrganizerInTx(client, organizer);
-      const snapshot = await loadCounterSnapshot(client, activityId);
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const snapshot = await withPgQuery((db) =>
+      loadCounterSnapshotFast(db, activityId),
+    );
 
-      if (snapshot.activity.status === "finished") {
-        throw new MovementError(
-          "ACTIVITY_FINISHED",
-          409,
-          "This activity is already finished.",
-        );
-      }
+    if (snapshot.activity.status === "finished") {
+      throw new MovementError(
+        "ACTIVITY_FINISHED",
+        409,
+        "This activity is already finished.",
+      );
+    }
 
-      return { verifiedOrganizer, snapshot };
-    });
-
-    const entries = context.snapshot.rows
+    const entries = snapshot.rows
       .filter((row) => row.count >= 1)
       .map((row) => {
         const computed = computeCappedCounter(
-          context.snapshot.activity.params,
+          snapshot.activity.params,
           row.count,
         );
         return {
@@ -93,7 +96,7 @@ export async function commitCounterActivity(
       const movementResult = await createActivityMovements(
         activityId,
         entries,
-        context.verifiedOrganizer,
+        verifiedOrganizer,
       );
       recordedCount = movementResult.recorded.filter(
         (r) => r.movementId !== null,
@@ -102,7 +105,8 @@ export async function commitCounterActivity(
 
     const finished = await finishActivity(activityId);
 
-    await broadcastRealtimeEvent("ranking_updated", {
+    invalidateScoreCaches();
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       status: "finished",
     });

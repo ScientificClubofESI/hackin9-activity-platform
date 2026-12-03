@@ -24,6 +24,7 @@ import {
 } from "@/components/ui";
 import type { PresentationRow } from "@/lib/evaluations/presentationsState";
 import type { PresentationActionType } from "@/lib/evaluations/service";
+import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -97,7 +98,8 @@ export function PresentationControlView({
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/tech/presentations", {
+      markLocalMutation("presentations");
+      const res = await apiFetch("/api/tech/presentations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

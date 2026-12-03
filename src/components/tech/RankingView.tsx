@@ -22,7 +22,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  Spinner,
   Table,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
@@ -60,7 +59,6 @@ export function RankingView({
   const [connectionState, setConnectionState] = useState<
     "live" | "reconnecting"
   >("live");
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [highlightedTeams, setHighlightedTeams] = useState<Set<number>>(
     () => new Set(),
@@ -82,7 +80,6 @@ export function RankingView({
   }, []);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
     try {
       const res = await fetch("/api/tech/ranking", { cache: "no-store" });
       if (!res.ok) {
@@ -117,8 +114,6 @@ export function RankingView({
       setError(null);
     } catch {
       setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setRefreshing(false);
     }
   }, []);
 
@@ -217,7 +212,6 @@ export function RankingView({
                       {connectionState === "live" ? "Live" : "Reconnecting"}
                     </span>
                   </Badge>
-                  {refreshing ? <Spinner size="sm" /> : null}
                 </div>
               </div>
             </div>
@@ -347,7 +341,6 @@ export function RankingView({
               )}
               <span>{connectionState === "live" ? "Live" : "Reconnecting"}</span>
             </Badge>
-            {refreshing ? <Spinner size="sm" /> : null}
           </div>
           <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
             {UI_TEXT.tech.ranking.subtitle}

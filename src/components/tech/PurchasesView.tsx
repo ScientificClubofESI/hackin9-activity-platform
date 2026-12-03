@@ -20,6 +20,7 @@ import {
   type TableColumn,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
+import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import {
   formatExtraTimeDuration,
@@ -186,7 +187,7 @@ export function PurchasesView({
     setSlotSubmitting(true);
 
     try {
-      const res = await fetch("/api/tech/purchases/slots", {
+      const res = await apiFetch("/api/tech/purchases/slots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -235,7 +236,7 @@ export function PurchasesView({
     setSlotError(null);
     setClosingSlots(true);
     try {
-      const res = await fetch("/api/tech/purchases/slots/close", {
+      const res = await apiFetch("/api/tech/purchases/slots/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizer }),
@@ -318,7 +319,7 @@ export function PurchasesView({
     setSlotError(null);
     setDrawing(true);
     try {
-      const res = await fetch("/api/tech/purchases/slots/draw", {
+      const res = await apiFetch("/api/tech/purchases/slots/draw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizer }),
@@ -386,7 +387,7 @@ export function PurchasesView({
     setTimeSubmitting(true);
 
     try {
-      const res = await fetch("/api/tech/purchases/time", {
+      const res = await apiFetch("/api/tech/purchases/time", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -434,7 +435,7 @@ export function PurchasesView({
     setTimeError(null);
     setClosingTime(true);
     try {
-      const res = await fetch("/api/tech/purchases/time/close", {
+      const res = await apiFetch("/api/tech/purchases/time/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizer }),

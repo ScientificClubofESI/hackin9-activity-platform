@@ -1,0 +1,237 @@
+import type { CheckinSnapshot } from "@/lib/activities/checkinState";
+import type {
+  CounterTeamRow,
+  CounterSnapshot,
+} from "@/lib/activities/counterState";
+import {
+  getEffectiveTeamStatus,
+  isTeamParticipating,
+  type ActivityTeamStateRecord,
+  type RankingDraftAction,
+} from "@/lib/activities/rankingState";
+import {
+  computeCappedCounter,
+  computeCheckinStandings,
+  type CheckinValidationRecord,
+  type RankingParams,
+} from "@/lib/rules";
+
+export function applyOptimisticCheckinValidate(
+  snapshot: CheckinSnapshot,
+  params: {
+    teamNumber: number;
+    memberId: number;
+    organizer: string;
+    tempValidationId?: number;
+    nowIso?: string;
+  },
+): CheckinSnapshot {
+  const existingValidations: CheckinValidationRecord[] = [];
+  const teams = snapshot.standings.map((s) => ({
+    number: s.teamNumber,
+    name: s.teamName,
+    members: s.members.map((m) => ({ id: m.id, name: m.name })),
+  }));
+
+  for (const team of snapshot.standings) {
+    for (const member of team.members) {
+      if (
+        member.validated &&
+        member.validationId !== null &&
+        member.validatedAt
+      ) {
+        existingValidations.push({
+          id: member.validationId,
+          team_number: team.teamNumber,
+          member_id: member.id,
+          validated_at: member.validatedAt,
+          validated_by: member.validatedBy ?? params.organizer,
+          cancelled: false,
+        });
+      }
+    }
+  }
+
+  if (
+    existingValidations.some(
+      (v) => v.member_id === params.memberId && !v.cancelled,
+    )
+  ) {
+    return snapshot;
+  }
+
+  existingValidations.push({
+    id: params.tempValidationId ?? -Date.now(),
+    team_number: params.teamNumber,
+    member_id: params.memberId,
+    validated_at: params.nowIso ?? new Date().toISOString(),
+    validated_by: params.organizer,
+    cancelled: false,
+  });
+
+  const standings = computeCheckinStandings(
+    teams,
+    existingValidations,
+    snapshot.activity.params,
+  );
+
+  return {
+    ...snapshot,
+    standings,
+    bonusAwardedCount: standings.filter((s) => s.bonusRank !== null).length,
+    zeroMemberTeamNumbers: standings
+      .filter((s) => s.hasZeroMembers)
+      .map((s) => s.teamNumber),
+  };
+}
+
+export function applyOptimisticCheckinCancel(
+  snapshot: CheckinSnapshot,
+  validationId: number,
+): CheckinSnapshot {
+  const remainingValidations: CheckinValidationRecord[] = [];
+  const teams = snapshot.standings.map((s) => ({
+    number: s.teamNumber,
+    name: s.teamName,
+    members: s.members.map((m) => ({ id: m.id, name: m.name })),
+  }));
+
+  for (const team of snapshot.standings) {
+    for (const member of team.members) {
+      if (
+        member.validated &&
+        member.validationId !== null &&
+        member.validationId !== validationId &&
+        member.validatedAt
+      ) {
+        remainingValidations.push({
+          id: member.validationId,
+          team_number: team.teamNumber,
+          member_id: member.id,
+          validated_at: member.validatedAt,
+          validated_by: member.validatedBy ?? "",
+          cancelled: false,
+        });
+      }
+    }
+  }
+
+  const standings = computeCheckinStandings(
+    teams,
+    remainingValidations,
+    snapshot.activity.params,
+  );
+
+  return {
+    ...snapshot,
+    standings,
+    bonusAwardedCount: standings.filter((s) => s.bonusRank !== null).length,
+    zeroMemberTeamNumbers: standings
+      .filter((s) => s.hasZeroMembers)
+      .map((s) => s.teamNumber),
+  };
+}
+
+export function applyOptimisticRankingAction(
+  prevStates: ActivityTeamStateRecord[],
+  participationDefault: RankingParams["participation_default"],
+  action: RankingDraftAction,
+): ActivityTeamStateRecord[] {
+  const next = prevStates.map((s) => ({ ...s }));
+  const upsert = (
+    teamNumber: number,
+    status: string | null,
+    place: number | null,
+  ) => {
+    const idx = next.findIndex((s) => s.team_number === teamNumber);
+    if (idx >= 0) {
+      next[idx] = { ...next[idx], status, place };
+    } else {
+      next.push({ team_number: teamNumber, status, place, data: {} });
+    }
+  };
+
+  if (action.type === "set_status") {
+    const existing = next.find((s) => s.team_number === action.teamNumber);
+    const participating = isTeamParticipating(
+      action.status,
+      participationDefault,
+    );
+    upsert(
+      action.teamNumber,
+      action.status,
+      participating ? (existing?.place ?? null) : null,
+    );
+    return next;
+  }
+
+  if (action.type === "set_team_place") {
+    for (const item of next) {
+      if (item.place === action.place && item.team_number !== action.teamNumber) {
+        item.place = null;
+      }
+    }
+    const existing = next.find((s) => s.team_number === action.teamNumber);
+    const effective = getEffectiveTeamStatus(
+      existing?.status,
+      participationDefault,
+    );
+    upsert(action.teamNumber, effective, action.place);
+    return next;
+  }
+
+  for (const item of next) {
+    if (item.place === action.place && item.team_number !== action.teamNumber) {
+      item.place = null;
+    }
+  }
+  if (action.teamNumber !== null) {
+    const existing = next.find((s) => s.team_number === action.teamNumber);
+    const effective = getEffectiveTeamStatus(
+      existing?.status,
+      participationDefault,
+    );
+    upsert(action.teamNumber, effective, action.place);
+  }
+  return next;
+}
+
+export function applyOptimisticCounterChange(
+  snapshot: CounterSnapshot,
+  teamNumber: number,
+  nextCount: number,
+): CounterSnapshot {
+  const clampedCount = Math.max(
+    0,
+    Math.min(snapshot.activity.params.max_units, nextCount),
+  );
+  return {
+    ...snapshot,
+    rows: snapshot.rows.map((row): CounterTeamRow => {
+      if (row.teamNumber !== teamNumber) return row;
+      const computed = computeCappedCounter(
+        snapshot.activity.params,
+        clampedCount,
+      );
+      return {
+        ...row,
+        count: clampedCount,
+        points: computed.value,
+        rawPoints: computed.detail.rawPoints as number,
+        capped: Boolean(computed.detail.capped),
+      };
+    }),
+  };
+}
+
+export function mergeCounterUpdatedRow(
+  snapshot: CounterSnapshot,
+  updatedRow: CounterTeamRow,
+): CounterSnapshot {
+  return {
+    ...snapshot,
+    rows: snapshot.rows.map((row) =>
+      row.teamNumber === updatedRow.teamNumber ? updatedRow : row,
+    ),
+  };
+}

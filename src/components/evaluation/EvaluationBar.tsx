@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, MessageSquare, Radio, RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, Textarea } from "@/components/ui";
+import { apiFetch } from "@/lib/api/client";
 import {
   countUnicodeCharacters,
   type EvaluationClientConfig,
@@ -155,7 +156,7 @@ export function EvaluationBar({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/evaluations", {
+      const res = await apiFetch("/api/evaluations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

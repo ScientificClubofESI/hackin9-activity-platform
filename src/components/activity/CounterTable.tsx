@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import {
@@ -16,9 +16,17 @@ import type {
   CounterSnapshot,
   CounterTeamRow,
 } from "@/lib/activities/counterState";
+import {
+  applyOptimisticCounterChange,
+  mergeCounterUpdatedRow,
+} from "@/lib/activities/optimistic";
+import {
+  apiFetch,
+  markLocalMutation,
+  shouldSkipRealtimeEcho,
+} from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
-import { computeCappedCounter } from "@/lib/rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 import { ActivityHeader } from "./ActivityHeader";
@@ -58,11 +66,18 @@ export function CounterTable({
 }: CounterTableProps) {
   const { organizer } = useOrganizer();
   const [snapshot, setSnapshot] = useState<CounterSnapshot>(initialSnapshot);
-  const [mutatingTeam, setMutatingTeam] = useState<number | null>(null);
+  const [pendingTeams, setPendingTeams] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submittingFinish, setSubmittingFinish] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
+
+  const seqByTeamRef = useRef<Map<number, number>>(new Map());
+  const lastServerRowByTeamRef = useRef<Map<number, CounterTeamRow>>(
+    new Map(initialSnapshot.rows.map((r) => [r.teamNumber, r])),
+  );
 
   const isFinished = snapshot.activity.status === "finished";
   const params = snapshot.activity.params;
@@ -79,6 +94,9 @@ export function CounterTable({
       );
       if (!res.ok) return;
       const next = (await res.json()) as CounterSnapshot;
+      lastServerRowByTeamRef.current = new Map(
+        next.rows.map((r) => [r.teamNumber, r]),
+      );
       setSnapshot(next);
     } catch {
       // Transient background refresh failure is non-fatal
@@ -87,18 +105,21 @@ export function CounterTable({
 
   useEffect(() => {
     if (previewOnly) return;
+    const scope = `activity:${snapshot.activity.id}`;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
       .channel(REALTIME_CHANNEL)
       .on("broadcast", { event: "activity_state_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
       .on("broadcast", { event: "ranking_updated" }, (msg) => {
         const payload = msg.payload as { activityId?: string } | undefined;
         if (!payload?.activityId || payload.activityId === snapshot.activity.id) {
+          if (shouldSkipRealtimeEcho(scope)) return;
           void refresh();
         }
       })
@@ -117,20 +138,9 @@ export function CounterTable({
 
       if (previewOnly) {
         setError(null);
-        setSnapshot((prev) => ({
-          ...prev,
-          rows: prev.rows.map((row): CounterTeamRow => {
-            if (row.teamNumber !== teamNumber) return row;
-            const computed = computeCappedCounter(params, clampedCount);
-            return {
-              ...row,
-              count: clampedCount,
-              points: computed.value,
-              rawPoints: computed.detail.rawPoints as number,
-              capped: Boolean(computed.detail.capped),
-            };
-          }),
-        }));
+        setSnapshot((prev) =>
+          applyOptimisticCounterChange(prev, teamNumber, clampedCount),
+        );
         return;
       }
 
@@ -139,10 +149,25 @@ export function CounterTable({
         return;
       }
 
+      const nextSeq = (seqByTeamRef.current.get(teamNumber) ?? 0) + 1;
+      seqByTeamRef.current.set(teamNumber, nextSeq);
+      const rollbackRow = lastServerRowByTeamRef.current.get(teamNumber);
+
       setError(null);
-      setMutatingTeam(teamNumber);
+      setPendingTeams((prev) => {
+        const next = new Set(prev);
+        next.add(teamNumber);
+        return next;
+      });
+      setSnapshot((prev) =>
+        applyOptimisticCounterChange(prev, teamNumber, clampedCount),
+      );
+
+      const scope = `activity:${snapshot.activity.id}`;
+      markLocalMutation(scope);
+
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/tech/activities/${snapshot.activity.id}/counter-state`,
           {
             method: "POST",
@@ -155,26 +180,52 @@ export function CounterTable({
           },
         );
         const data = (await res.json()) as Partial<CounterSnapshot> & {
+          updatedRow?: CounterTeamRow;
           error?: string;
         };
-        if (!res.ok) {
-          setError(data.error ?? UI_TEXT.common.unexpectedError);
-          await refresh();
+        if (seqByTeamRef.current.get(teamNumber) !== nextSeq) {
           return;
         }
-        if (data.rows) {
-          setSnapshot(data as CounterSnapshot);
+        if (!res.ok) {
+          setError(data.error ?? UI_TEXT.common.unexpectedError);
+          if (rollbackRow) {
+            setSnapshot((prev) => mergeCounterUpdatedRow(prev, rollbackRow));
+          } else {
+            void refresh();
+          }
+          return;
+        }
+        if (data.updatedRow) {
+          lastServerRowByTeamRef.current.set(teamNumber, data.updatedRow);
+          setSnapshot((prev) => mergeCounterUpdatedRow(prev, data.updatedRow!));
+          markLocalMutation(scope);
+        } else if (data.rows) {
+          const authoritative = data as CounterSnapshot;
+          lastServerRowByTeamRef.current = new Map(
+            authoritative.rows.map((r) => [r.teamNumber, r]),
+          );
+          setSnapshot(authoritative);
+          markLocalMutation(scope);
         }
       } catch {
-        setError(UI_TEXT.common.unexpectedError);
+        if (seqByTeamRef.current.get(teamNumber) === nextSeq) {
+          setError(UI_TEXT.common.unexpectedError);
+          if (rollbackRow) {
+            setSnapshot((prev) => mergeCounterUpdatedRow(prev, rollbackRow));
+          }
+        }
       } finally {
-        setMutatingTeam(null);
+        setPendingTeams((prev) => {
+          const next = new Set(prev);
+          next.delete(teamNumber);
+          return next;
+        });
       }
     },
     [
       isFinished,
       organizer,
-      params,
+      params.max_units,
       previewOnly,
       refresh,
       snapshot.activity.id,
@@ -204,7 +255,8 @@ export function CounterTable({
     setFinishError(null);
     setSubmittingFinish(true);
     try {
-      const res = await fetch(
+      markLocalMutation(`activity:${snapshot.activity.id}`);
+      const res = await apiFetch(
         `/api/tech/activities/${snapshot.activity.id}/finish-counter`,
         {
           method: "POST",
@@ -301,7 +353,7 @@ export function CounterTable({
               min={0}
               max={params.max_units}
               disabled={
-                mutatingTeam === row.teamNumber ||
+                pendingTeams.has(row.teamNumber) ||
                 (!previewOnly && !organizer.trim())
               }
               onChange={(nextCount) =>
@@ -408,7 +460,7 @@ export function CounterTable({
               variant="primary"
               size="lg"
               disabled={
-                mutatingTeam !== null || (!previewOnly && !organizer.trim())
+                pendingTeams.size > 0 || (!previewOnly && !organizer.trim())
               }
               onClick={() => {
                 setFinishError(null);

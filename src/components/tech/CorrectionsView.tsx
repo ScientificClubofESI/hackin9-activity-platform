@@ -20,6 +20,7 @@ import {
   Table,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
+import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
 
@@ -98,7 +99,7 @@ export function CorrectionsView({
     setLoading(true);
     setLedgerError(null);
     try {
-      const res = await fetch(`/api/tech/movements?teamNumber=${teamNum}`, {
+      const res = await apiFetch(`/api/tech/movements?teamNumber=${teamNum}`, {
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => ({}))) as {
@@ -174,7 +175,7 @@ export function CorrectionsView({
     setLedgerSuccess(null);
 
     try {
-      const res = await fetch("/api/tech/movements/cancel", {
+      const res = await apiFetch("/api/tech/movements/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -229,7 +230,7 @@ export function CorrectionsView({
     setLedgerSuccess(null);
 
     try {
-      const res = await fetch("/api/tech/movements/correct", {
+      const res = await apiFetch("/api/tech/movements/correct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -287,7 +288,7 @@ export function CorrectionsView({
 
     setManualSubmitting(true);
     try {
-      const res = await fetch("/api/tech/movements/manual", {
+      const res = await apiFetch("/api/tech/movements/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

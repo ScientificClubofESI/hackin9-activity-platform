@@ -4,6 +4,8 @@ import dotenv from "dotenv";
 import { Client } from "pg";
 import { loadConfigFromFile } from "../src/lib/config/parse";
 import { computeActivityBounds } from "../src/lib/rules";
+import { invalidateOrganizersCache } from "../src/lib/activities/organizersCache";
+import { invalidateScoreCaches } from "../src/lib/cache/serverCache";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -298,6 +300,8 @@ async function main(): Promise<void> {
       console.log("\n[DRY RUN] Transaction rolled back — no database changes written.");
     } else {
       await client.query("COMMIT");
+      invalidateOrganizersCache();
+      invalidateScoreCaches();
       console.log("\nImport committed successfully.");
     }
 

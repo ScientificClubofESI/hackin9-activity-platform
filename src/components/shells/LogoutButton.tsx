@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { Button, startNavigationProgress } from "@/components/ui";
+import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 
 export function LogoutButton() {
@@ -13,7 +14,7 @@ export function LogoutButton() {
   async function handleLogout() {
     setLoading(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await apiFetch("/api/auth/logout", { method: "POST" });
       startNavigationProgress();
       router.push("/");
       router.refresh();

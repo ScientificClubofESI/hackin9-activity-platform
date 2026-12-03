@@ -38,6 +38,11 @@ vi.mock("@/lib/supabase/server", () => ({
   getSupabaseAdminClient: () => ({}),
 }));
 
+vi.mock("@/lib/db/pg", () => ({
+  withPgQuery: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+  withPgTransaction: vi.fn(async () => undefined),
+}));
+
 describe("global ranking & team history presentation", () => {
   it("preserves tied ranks and orders tied teams by teamNumber ascending", () => {
     const sorted = sortGlobalStandings([

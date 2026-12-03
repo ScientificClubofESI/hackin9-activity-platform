@@ -233,6 +233,160 @@ export async function loadPurchasesSnapshotInTx(
   };
 }
 
+/**
+ * Single-query CTE loader for /tech/purchases (1 SQL round trip vs 8).
+ */
+export async function loadPurchasesSnapshotFast(
+  db: TxClient,
+  slotPrice: number,
+): Promise<PurchasesSnapshot> {
+  const res = await db.query<{
+    settings: Array<{ key: string; value: unknown }>;
+    teams: Array<{ number: number; name: string }>;
+    balances: Array<{ team_number: number; balance: number }>;
+    slots: Array<{
+      number: number;
+      start_time: string;
+      team_number: number | null;
+      origin: "purchase" | "draw" | null;
+      assigned_at: string | null;
+    }>;
+    tiers: Array<{ added_seconds: number; total_cost: number }>;
+    presentations: Array<{
+      team_number: number;
+      extra_seconds: number;
+      extra_time_paid: number;
+    }>;
+  }>(
+    `WITH st AS (
+       SELECT COALESCE(json_agg(s), '[]'::json) AS rows
+       FROM (
+         SELECT key, value FROM settings
+         WHERE key IN ('slot_purchases_status', 'time_purchases_status', 'slot_draw_done')
+       ) s
+     ),
+     tm AS (
+       SELECT COALESCE(json_agg(t ORDER BY t.number ASC), '[]'::json) AS rows
+       FROM (SELECT number, name FROM teams ORDER BY number ASC) t
+     ),
+     bal AS (
+       SELECT COALESCE(json_agg(b), '[]'::json) AS rows
+       FROM (
+         SELECT team_number, COALESCE(SUM(points), 0)::integer AS balance
+         FROM point_movements
+         WHERE status = 'active'
+         GROUP BY team_number
+       ) b
+     ),
+     sl AS (
+       SELECT COALESCE(json_agg(s ORDER BY s.number ASC), '[]'::json) AS rows
+       FROM (
+         SELECT number, to_char(start_time, 'HH24:MI') AS start_time, team_number, origin, assigned_at
+         FROM slots
+         ORDER BY number ASC
+       ) s
+     ),
+     tr AS (
+       SELECT COALESCE(json_agg(et ORDER BY et.added_seconds ASC), '[]'::json) AS rows
+       FROM (SELECT added_seconds, total_cost FROM extra_time_tiers ORDER BY added_seconds ASC) et
+     ),
+     pr AS (
+       SELECT COALESCE(json_agg(p), '[]'::json) AS rows
+       FROM (SELECT team_number, extra_seconds, extra_time_paid FROM presentations) p
+     )
+     SELECT
+       (SELECT rows FROM st) AS settings,
+       (SELECT rows FROM tm) AS teams,
+       (SELECT rows FROM bal) AS balances,
+       (SELECT rows FROM sl) AS slots,
+       (SELECT rows FROM tr) AS tiers,
+       (SELECT rows FROM pr) AS presentations`,
+  );
+
+  const row = res.rows[0];
+  const settingMap = new Map(
+    (row?.settings ?? []).map((s) => [s.key, s.value]),
+  );
+  const slotPurchasesStatus: PurchaseStatus =
+    settingMap.get("slot_purchases_status") === "closed" ? "closed" : "open";
+  const timePurchasesStatus: PurchaseStatus =
+    settingMap.get("time_purchases_status") === "closed" ? "closed" : "open";
+  const slotDrawDone = settingMap.get("slot_draw_done") === true;
+
+  const teamNameByNumber = new Map(
+    (row?.teams ?? []).map((t) => [toSafeInt(t.number), t.name]),
+  );
+  const balanceByTeam = new Map(
+    (row?.balances ?? []).map((b) => [
+      toSafeInt(b.team_number),
+      toSafeInt(b.balance),
+    ]),
+  );
+  const slotByTeam = new Map<
+    number,
+    { number: number; origin: "purchase" | "draw" | null }
+  >();
+  for (const s of row?.slots ?? []) {
+    const tn = toNullableSafeInt(s.team_number);
+    if (tn !== null) {
+      slotByTeam.set(tn, { number: toSafeInt(s.number), origin: s.origin });
+    }
+  }
+  const presByTeam = new Map(
+    (row?.presentations ?? []).map((p) => [
+      toSafeInt(p.team_number),
+      {
+        extra_seconds: toSafeInt(p.extra_seconds),
+        extra_time_paid: toSafeInt(p.extra_time_paid),
+      },
+    ]),
+  );
+
+  const teams: PurchaseTeamSummary[] = (row?.teams ?? []).map((t) => {
+    const teamNumber = toSafeInt(t.number);
+    const slot = slotByTeam.get(teamNumber);
+    const pres = presByTeam.get(teamNumber);
+    return {
+      teamNumber,
+      teamName: t.name,
+      balance: balanceByTeam.get(teamNumber) ?? 0,
+      slotNumber: slot?.number ?? null,
+      slotOrigin: slot?.origin ?? null,
+      extraSeconds: pres?.extra_seconds ?? 0,
+      extraTimePaid: pres?.extra_time_paid ?? 0,
+    };
+  });
+
+  const slots: SlotEntry[] = (row?.slots ?? []).map((s) => {
+    const tn = toNullableSafeInt(s.team_number);
+    return {
+      number: toSafeInt(s.number),
+      startTime: formatSlotStartTime(s.start_time),
+      teamNumber: tn,
+      teamName: tn !== null ? (teamNameByNumber.get(tn) ?? null) : null,
+      origin: s.origin,
+      assignedAt: s.assigned_at,
+    };
+  });
+
+  const tiers: ExtraTimeTier[] = (row?.tiers ?? []).map((t) => ({
+    addedSeconds: toSafeInt(t.added_seconds),
+    totalCost: toSafeInt(t.total_cost),
+  }));
+
+  return {
+    slotPrice,
+    slotPurchasesStatus,
+    timePurchasesStatus,
+    slotDrawDone,
+    assignedSlotsCount: slots.filter((s) => s.teamNumber !== null).length,
+    totalSlotsCount: slots.length,
+    teams,
+    slots,
+    tiers,
+  };
+}
+
 export async function purchaseSlotInTx(
   tx: TxClient,
   input: {

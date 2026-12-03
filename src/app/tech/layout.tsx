@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { TechShell } from "@/components/shells";
 import { ORGANIZER_STORAGE_KEY } from "@/components/tech/OrganizerContext";
+import { getCachedOrganizers } from "@/lib/activities/organizersCache";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
 import { getEvaluationClientConfig } from "@/lib/evaluations/service";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +25,10 @@ export default async function TechLayout({
   }
 
   const config = getConfig();
-  const admin = getSupabaseAdminClient();
-  const [{ data: orgRows }, cookieStore] = await Promise.all([
-    admin.from("organizers").select("name").order("name", { ascending: true }),
+  const [organizers, cookieStore] = await Promise.all([
+    getCachedOrganizers(),
     cookies(),
   ]);
-
-  const organizers = (orgRows ?? []).map((r) => r.name as string);
   const rawCookie = cookieStore.get(ORGANIZER_STORAGE_KEY)?.value ?? "";
   const decodedCookie = rawCookie ? decodeURIComponent(rawCookie) : "";
   const initialOrganizer = organizers.includes(decodedCookie)
