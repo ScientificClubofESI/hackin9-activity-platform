@@ -22,7 +22,6 @@ export const UI_TEXT = {
     unexpectedError: "An unexpected error occurred. Please try again.",
     unauthorized: "Session expired or unauthorized. Please sign in again.",
     forbidden: "You do not have permission to perform this action.",
-    todoNotice: "Coming soon — screen implementation planned for a later milestone.",
   },
   access: {
     title: `${PRODUCT_NAME} Access`,
@@ -77,10 +76,8 @@ export const UI_TEXT = {
     nav: {
       ranking: "Ranking",
       activities: "Activities",
-      findTheWord: "Find the Word",
       purchases: "Purchases",
       transfers: "Transfers",
-      manual: "Manual Entry",
       corrections: "Corrections",
       evaluations: "Evaluations",
     },
@@ -100,7 +97,6 @@ export const UI_TEXT = {
       hubSubtitle: "Select an activity to score teams or review progress.",
       referenceBadge: "Available",
       comingSoonBadge: "Coming soon",
-      stubBadge: "TODO",
       openActivity: "Open activity",
       comingSoonNote: "Activity scoring screen coming soon.",
       statusOpen: "Open",
@@ -153,23 +149,6 @@ export const UI_TEXT = {
       manualSuccess: "Manual movement recorded.",
       cancelSuccess: "Movement cancelled.",
       correctSuccess: "Movement corrected.",
-    },
-    stubs: {
-      purchasesTitle: "Offer Purchases",
-      purchasesDesc:
-        "Manage presentation slot choices and extra presentation time tiers with atomic balance validation.",
-      transfersTitle: "Point Transfers",
-      transfersDesc:
-        "Transfer points between teams and verify secret card digit exchanges.",
-      manualTitle: "Manual Point Adjustments",
-      manualDesc:
-        "Add manual positive or negative point movements linked to an activity or custom reason.",
-      correctionsTitle: "Corrections & Cancellations",
-      correctionsDesc:
-        "Cancel erroneous entries or issue audited replacement movements with a correction note.",
-      evaluationsTitle: "Evaluation Control & Live Feed",
-      evaluationsDesc:
-        "Switch the active presenting team, open/close evaluation windows, moderate visibility (hidden flag), and inspect incoming evaluations live.",
     },
   },
 } as const;
