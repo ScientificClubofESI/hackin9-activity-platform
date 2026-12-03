@@ -333,7 +333,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
 
     const accessHtml = renderToStaticMarkup(
       React.createElement(AccessForm, {
-        eventName: "HackIn9",
         technicalTeamLabel: "Tech Team",
         codeLength: 6,
         teams: [{ number: 1, name: "Team Alpha" }],

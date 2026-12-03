@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Check, Inbox, LogOut, Play, Trash2 } from "lucide-react";
-import { AccessWelcome } from "@/components/access/AccessWelcome";
 import { HeaderMenu } from "@/components/shells";
 import {
   ActivityHeader,
@@ -29,7 +28,6 @@ import {
   ConfirmDialog,
   Counter,
   EmptyState,
-  Highlight,
   Input,
   Modal,
   Select,
@@ -1176,64 +1174,46 @@ export function DesignShowcase() {
           />
         </div>
 
-        {/* Access Page Header, Welcome & Sign-In Card */}
+        {/* Access Page Header & Minimal Sign-In Card */}
         <Card>
           <CardHeader>
-            <CardTitle>Access Page Layout (/) &amp; Highlight Helper</CardTitle>
+            <CardTitle>Access Page Layout (/)</CardTitle>
             <CardDescription>
-              Centered PublicShell logo aligned with content axis, Highlight helper (.text-highlight), i18n welcome copy, sorted Team or Role select with Technical Team last, and text-only Sign in CTA.
+              Centered logo-only PublicShell bar aligned on the same max-w-md axis as the minimal Sign-In card, with sorted Team or Role select and text-only CTA.
             </CardDescription>
           </CardHeader>
 
-          <div className="space-y-[var(--space-4)]">
-            <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-[var(--space-4)]">
-              <p className="mb-[var(--space-1)] text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Highlight Helper
-              </p>
-              <p className="text-[var(--text-lg)] font-bold text-[var(--color-text-primary)]">
-                Inline <Highlight>cyan emphasis</Highlight> using the theme{" "}
-                <Highlight>.text-highlight</Highlight> token class.
-              </p>
-            </div>
-
-            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
-              <div className="border-b border-[var(--color-border-dark)]">
-                <div className="mx-auto flex w-full max-w-lg items-center justify-center px-[var(--space-4)] py-[var(--space-4)]">
-                  <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
-                    <BrandLogo variant="textual" height={28} />
-                  </div>
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
+            <div className="border-b border-[var(--color-border-dark)]">
+              <div className="mx-auto flex w-full max-w-md items-center justify-center px-[var(--space-4)] py-[var(--space-4)]">
+                <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
+                  <BrandLogo variant="textual" height={28} />
                 </div>
               </div>
+            </div>
 
-              <div className="mx-auto w-full max-w-lg space-y-[var(--space-6)] px-[var(--space-4)] py-[var(--space-6)]">
-                <AccessWelcome eventName="HackIn9" />
-
-                <Card className="mx-auto w-full max-w-md">
-                  <CardHeader>
-                    <CardTitle>{UI_TEXT.access.title}</CardTitle>
-                    <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
-                  </CardHeader>
-                  <div className="space-y-4">
-                    <Select
-                      label={UI_TEXT.access.roleSelectLabel}
-                      placeholder={UI_TEXT.access.roleSelectPlaceholder}
-                      defaultValue=""
-                    >
-                      <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
-                      <option value="2">{formatTeamLabel(2, "Team Bravo")}</option>
-                      <option value="tech">{UI_TEXT.access.technicalTeamLabel}</option>
-                    </Select>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Button variant="primary" size="lg" className="w-full">
-                        {UI_TEXT.access.submitButton}
-                      </Button>
-                      <Button variant="primary" size="lg" className="w-full" loading>
-                        {UI_TEXT.access.signingIn}
-                      </Button>
-                    </div>
+            <div className="mx-auto w-full max-w-md px-[var(--space-4)] py-[var(--space-6)]">
+              <Card className="w-full">
+                <div className="space-y-[var(--space-4)]">
+                  <Select
+                    label={UI_TEXT.access.roleSelectLabel}
+                    placeholder={UI_TEXT.access.roleSelectPlaceholder}
+                    defaultValue=""
+                  >
+                    <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+                    <option value="2">{formatTeamLabel(2, "Team Bravo")}</option>
+                    <option value="tech">{UI_TEXT.access.technicalTeamLabel}</option>
+                  </Select>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Button variant="primary" size="lg" className="w-full">
+                      {UI_TEXT.access.submitButton}
+                    </Button>
+                    <Button variant="primary" size="lg" className="w-full" loading>
+                      {UI_TEXT.access.signingIn}
+                    </Button>
                   </div>
-                </Card>
-              </div>
+                </div>
+              </Card>
             </div>
           </div>
         </Card>

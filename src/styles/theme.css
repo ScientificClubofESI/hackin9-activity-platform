@@ -183,10 +183,6 @@
 }
 
 @layer utilities {
-  .text-highlight {
-    color: var(--color-brand-cyan);
-  }
-
   /* Override Tailwind's built-in .scrollbar-thin so WebKit/Chromium keeps ::-webkit-scrollbar
      and touch devices keep native overlay scrollbars. */
   .scrollbar-default,

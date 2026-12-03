@@ -7,27 +7,21 @@ import {
   Alert,
   Button,
   Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Input,
   Select,
   startNavigationProgress,
 } from "@/components/ui";
-import { AccessWelcome } from "./AccessWelcome";
 import { apiFetch } from "@/lib/api/client";
 import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
 export interface AccessFormProps {
-  eventName: string;
   technicalTeamLabel: string;
   codeLength: number;
   teams: Array<{ number: number; name: string }>;
 }
 
 export function AccessForm({
-  eventName,
   technicalTeamLabel,
   codeLength,
   teams,
@@ -118,62 +112,59 @@ export function AccessForm({
 
   return (
     <PublicShell>
-      <div className="space-y-[var(--space-6)]">
-        <AccessWelcome eventName={eventName} />
+      <h1 className="sr-only">{UI_TEXT.access.title}</h1>
 
-        <Card className="mx-auto w-full max-w-md">
-          <CardHeader>
-            <CardTitle>{UI_TEXT.access.title}</CardTitle>
-            <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
-          </CardHeader>
+      <Card className="w-full">
+        <form
+          aria-label={UI_TEXT.access.title}
+          onSubmit={handleSubmit}
+          className="space-y-[var(--space-4)]"
+        >
+          <Select
+            label={UI_TEXT.access.roleSelectLabel}
+            placeholder={UI_TEXT.access.roleSelectPlaceholder}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            disabled={submitting}
+            required
+          >
+            {sortedTeams.map((team) => (
+              <option key={team.number} value={String(team.number)}>
+                {formatTeamLabel(team.number, team.name)}
+              </option>
+            ))}
+            <option value="tech">{resolvedTechLabel}</option>
+          </Select>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Select
-              label={UI_TEXT.access.roleSelectLabel}
-              placeholder={UI_TEXT.access.roleSelectPlaceholder}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              disabled={submitting}
-              required
-            >
-              {sortedTeams.map((team) => (
-                <option key={team.number} value={String(team.number)}>
-                  {formatTeamLabel(team.number, team.name)}
-                </option>
-              ))}
-              <option value="tech">{resolvedTechLabel}</option>
-            </Select>
+          <Input
+            ref={codeInputRef}
+            label={UI_TEXT.access.codeLabel}
+            type="password"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder={UI_TEXT.access.codePlaceholder}
+            maxLength={codeLength}
+            value={code}
+            disabled={submitting}
+            onChange={(e) =>
+              setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
+            }
+            required
+          />
 
-            <Input
-              ref={codeInputRef}
-              label={UI_TEXT.access.codeLabel}
-              type="password"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder={UI_TEXT.access.codePlaceholder}
-              maxLength={codeLength}
-              value={code}
-              disabled={submitting}
-              onChange={(e) =>
-                setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
-              }
-              required
-            />
+          {error ? <Alert variant="error">{error}</Alert> : null}
 
-            {error ? <Alert variant="error">{error}</Alert> : null}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full"
-              loading={submitting}
-            >
-              {submitting ? UI_TEXT.access.signingIn : UI_TEXT.access.submitButton}
-            </Button>
-          </form>
-        </Card>
-      </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="w-full"
+            loading={submitting}
+          >
+            {submitting ? UI_TEXT.access.signingIn : UI_TEXT.access.submitButton}
+          </Button>
+        </form>
+      </Card>
     </PublicShell>
   );
 }

@@ -231,7 +231,6 @@ describe("AccessForm loading state & error handling", () => {
       refIdx = 0;
       effectIdx = 0;
       const tree = AccessForm({
-        eventName: "HackIn9",
         technicalTeamLabel: "Tech Team",
         codeLength: 4,
         teams: [{ number: 1, name: "Alpha" }],

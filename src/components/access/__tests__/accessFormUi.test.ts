@@ -84,17 +84,16 @@ function resetHooks() {
   refIdx = 0;
 }
 
-describe("Access page UI, select ordering, welcome text, and Sign in button", () => {
+describe("Minimal Access page UI, centered logo, select ordering, and Sign in button", () => {
   beforeEach(() => {
     resetHooks();
     mockRouterPush.mockReset();
     mockRouterRefresh.mockReset();
   });
 
-  it("renders centered BrandLogo only inside the access page header with zero offset or side slots", () => {
+  it("renders centered BrandLogo only inside the access header on the same max-w-md axis as the card", () => {
     const html = renderToStaticMarkup(
       React.createElement(AccessForm, {
-        eventName: "HackIn9",
         technicalTeamLabel: "technical team",
         codeLength: 4,
         teams: [
@@ -109,54 +108,48 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
     const headerHtml = headerMatch?.[1] ?? "";
 
     expect(headerHtml).toContain("mx-auto");
-    expect(headerHtml).toContain("max-w-lg");
+    expect(headerHtml).toContain("max-w-md");
     expect(headerHtml).toContain("px-[var(--space-4)]");
     expect(headerHtml).toContain("justify-center");
     expect(headerHtml).not.toContain("justify-between");
     expect(headerHtml).toContain("<img");
     expect(headerHtml).toContain("TextualLogo.svg");
     expect(headerHtml).not.toContain(`>${PRODUCT_NAME}<`);
-    expect(headerHtml).not.toContain("HackIn9");
     expect(headerHtml).not.toContain("/evaluate");
     expect(headerHtml).not.toContain("Evaluation");
 
     const mainMatch = html.match(/<main[^>]*>/);
     expect(mainMatch?.[0]).toContain("mx-auto");
-    expect(mainMatch?.[0]).toContain("max-w-lg");
+    expect(mainMatch?.[0]).toContain("max-w-md");
+    expect(mainMatch?.[0]).toContain("flex-1");
+    expect(mainMatch?.[0]).toContain("flex-col");
+    expect(mainMatch?.[0]).toContain("justify-center");
     expect(mainMatch?.[0]).toContain("px-[var(--space-4)]");
   });
 
-  it("renders motivating welcome block with eyebrow, Highlight keywords, concrete sub-headline, chips, and Sign in CTA", () => {
-    const htmlCustomEvent = renderToStaticMarkup(
+  it("renders only the logo, select, code input, Sign in CTA, and sr-only h1 with zero visible headings or paragraphs", () => {
+    const html = renderToStaticMarkup(
       React.createElement(AccessForm, {
-        eventName: "SpringHack26",
         technicalTeamLabel: "technical team",
         codeLength: 4,
         teams: [{ number: 1, name: "Team Alpha" }],
       }),
     );
 
-    const decoded = htmlCustomEvent.replace(/&#x27;/g, "'");
-    expect(decoded).toContain(`SpringHack26 · ${PRODUCT_NAME}`);
-    expect(decoded).toContain('<span class="text-highlight">EARN</span>');
-    expect(decoded).toContain('<span class="text-highlight">CLIMB</span>');
-    expect(decoded).toContain(UI_TEXT.access.welcomeBody);
-    for (const kw of UI_TEXT.access.welcomeKeywords) {
-      expect(decoded).toContain(kw);
-    }
-    expect(decoded).toContain("Sign in");
+    expect(html).toContain(`<h1 class="sr-only">${PRODUCT_NAME} access</h1>`);
+    expect(html).toContain(`<form aria-label="${PRODUCT_NAME} access"`);
+    expect(html).toContain(UI_TEXT.access.roleSelectLabel);
+    expect(html).toContain(UI_TEXT.access.codeLabel);
+    expect(html).toContain(UI_TEXT.access.submitButton);
 
-    const eyebrowPos = decoded.indexOf(`SpringHack26 · ${PRODUCT_NAME}`);
-    const headlinePos = decoded.indexOf("EARN");
-    const formPos = decoded.indexOf("<form");
-    expect(eyebrowPos).toBeGreaterThan(-1);
-    expect(headlinePos).toBeGreaterThan(eyebrowPos);
-    expect(formPos).toBeGreaterThan(headlinePos);
+    // No extra visible headings (<h1..h6>) or <p> paragraphs anywhere on idle access page
+    expect(html.match(/<h[1-6]/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<h[2-6]/);
+    expect(html).not.toMatch(/<p[\s>]/);
   });
 
   it("sorts teams by team number first, places capitalized Technical Team last, and excludes placeholder from selectable options", () => {
     const tree = AccessForm({
-      eventName: "HackIn9",
       technicalTeamLabel: "technical team",
       codeLength: 4,
       teams: [
@@ -213,7 +206,6 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
       name: `Squad ${i + 1}`,
     }));
     const tree = AccessForm({
-      eventName: "HackIn9",
       technicalTeamLabel: "technical team",
       codeLength: 4,
       teams: manyTeams,
@@ -250,7 +242,6 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
   it("renders centered text-only Sign in button without any icon and swaps to Signing in... while submitting", () => {
     const idleHtml = renderToStaticMarkup(
       React.createElement(AccessForm, {
-        eventName: "HackIn9",
         technicalTeamLabel: "technical team",
         codeLength: 4,
         teams: [{ number: 1, name: "Team Alpha" }],
@@ -270,7 +261,6 @@ describe("Access page UI, select ordering, welcome text, and Sign in button", ()
     stateSlots[2] = true;
     const submittingHtml = renderToStaticMarkup(
       React.createElement(AccessForm, {
-        eventName: "HackIn9",
         technicalTeamLabel: "technical team",
         codeLength: 4,
         teams: [{ number: 1, name: "Team Alpha" }],

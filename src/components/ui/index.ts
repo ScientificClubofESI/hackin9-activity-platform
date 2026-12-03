@@ -15,11 +15,6 @@ export {
 export { Card, CardDescription, CardHeader, CardTitle, type CardProps } from "./Card";
 export { Counter, type CounterProps } from "./Counter";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
-export {
-  Highlight,
-  renderHighlightedText,
-  type HighlightProps,
-} from "./Highlight";
 export { Input, type InputProps } from "./Input";
 export {
   ConfirmDialog,

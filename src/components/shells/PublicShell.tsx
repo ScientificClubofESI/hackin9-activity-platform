@@ -8,14 +8,14 @@ export interface PublicShellProps {
 
 /**
  * Unauthenticated shell: centers the unmodified BrandLogo directly on the page's
- * vertical axis using the same max-width and horizontal padding as main content.
+ * vertical axis using the exact same centered container width and padding as main content.
  */
 export function PublicShell({ evaluationButton, children }: PublicShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
         <div
-          className={`mx-auto flex w-full max-w-lg items-center px-[var(--space-4)] py-[var(--space-4)] ${
+          className={`mx-auto flex w-full max-w-md items-center px-[var(--space-4)] py-[var(--space-4)] ${
             evaluationButton
               ? "justify-between gap-[var(--space-3)]"
               : "justify-center"
@@ -30,7 +30,7 @@ export function PublicShell({ evaluationButton, children }: PublicShellProps) {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-[var(--space-4)] py-[var(--space-6)]">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-[var(--space-4)] py-[var(--space-6)]">
         {children}
       </main>
     </div>
