@@ -1,5 +1,4 @@
 import type { RefObject } from "react";
-import { formatTeamLabel } from "@/lib/formatters";
 import { getSegmentTone, type WheelTone } from "@/lib/wheel/wheelGeometry";
 import type { WheelTeam } from "@/lib/wheel/wheelState";
 
@@ -8,6 +7,8 @@ export interface SpinningWheelSvgProps {
   wheelRef: RefObject<HTMLDivElement | null>;
   pointerRef: RefObject<HTMLDivElement | null>;
   winningTeamNumber?: number | null;
+  /** Size to fill ~90% of viewport minor axis in full-screen projection mode. */
+  fullScreen?: boolean;
 }
 
 const TONE_FILL: Record<WheelTone, string> = {
@@ -45,30 +46,38 @@ function buildWedgePath(
 }
 
 function formatWheelLabel(team: WheelTeam, segmentCount: number): string {
-  const full = formatTeamLabel(team.teamNumber, team.teamName);
-  const maxLen = segmentCount <= 6 ? 20 : segmentCount <= 10 ? 16 : 13;
-  return full.length > maxLen ? `${full.slice(0, maxLen - 1)}…` : full;
+  const name = team.teamName.trim();
+  const maxLen = segmentCount <= 5 ? 18 : segmentCount <= 9 ? 15 : 12;
+  return name.length > maxLen ? `${name.slice(0, maxLen - 1)}…` : name;
 }
 
 /**
- * High-contrast SVG wheel using brand tokens only, driven at 60 fps via CSS transform.
+ * High-contrast SVG wheel displaying team names only, using brand tokens
+ * and 60 fps hardware-accelerated CSS transforms.
  */
 export function SpinningWheelSvg({
   teams,
   wheelRef,
   pointerRef,
   winningTeamNumber = null,
+  fullScreen = false,
 }: SpinningWheelSvgProps) {
   const count = teams.length;
   const cx = 250;
   const cy = 250;
   const outerR = 232;
-  const labelR = count <= 2 ? 128 : count <= 8 ? 148 : 156;
-  const fontSize = count <= 4 ? 17 : count <= 8 ? 14.5 : count <= 12 ? 12.5 : 10.5;
+  const labelR = count <= 2 ? 128 : count <= 8 ? 148 : 158;
+  const fontSize = count <= 4 ? 19 : count <= 8 ? 16 : count <= 12 ? 13.5 : 11.5;
   const sliceDeg = count > 0 ? 360 / count : 360;
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[480px] select-none">
+    <div
+      className={`relative mx-auto aspect-square select-none ${
+        fullScreen
+          ? "h-[min(88vh,88vw)] w-[min(88vh,88vw)]"
+          : "w-full max-w-[480px]"
+      }`}
+    >
       {/* Fixed 12-o'clock pointer that flicks across segment boundaries */}
       <div
         ref={pointerRef}

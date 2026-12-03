@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,7 +23,6 @@ import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
   Alert,
   Badge,
-  BrandLogo,
   Button,
   Card,
   CardDescription,
@@ -39,23 +44,25 @@ import type {
   WheelOrderRow,
   WheelSnapshot,
   WheelSpinResult,
-  WheelTeam,
 } from "@/lib/wheel/wheelState";
 import { SpinningWheelSvg } from "./SpinningWheelSvg";
 import { WheelConfetti } from "./WheelConfetti";
+import {
+  WINNER_POPUP_DURATION_MS,
+  WINNER_POPUP_EXIT_MS,
+  WinnerPopup,
+} from "./WinnerPopup";
 
 type SpinPhase = "idle" | "spinning" | "suspense" | "reveal";
 
+export const FULLSCREEN_CONTROLS_IDLE_MS = 3000;
+
 export interface WheelViewProps {
   initialSnapshot: WheelSnapshot;
-  eventName: string;
+  /** @deprecated Kept optional for caller compatibility. */
+  eventName?: string;
   initialBigScreen?: boolean;
   previewOnly?: boolean;
-}
-
-interface ActiveReveal {
-  team: WheelTeam;
-  slot: WheelOrderRow;
 }
 
 function subscribeWheelPrefs(callback: () => void) {
@@ -90,17 +97,19 @@ function getMutedSnapshot(): boolean {
 
 export function WheelView({
   initialSnapshot,
-  eventName,
   initialBigScreen = false,
   previewOnly = false,
 }: WheelViewProps) {
   const { organizer } = useOrganizer();
   const [snapshot, setSnapshot] = useState<WheelSnapshot>(initialSnapshot);
-  const [bigScreen, setBigScreen] = useState(initialBigScreen);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullScreenStage, setFullScreenStage] = useState(initialBigScreen);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [phase, setPhase] = useState<SpinPhase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [activeReveal, setActiveReveal] = useState<ActiveReveal | null>(null);
+  const [pendingResult, setPendingResult] = useState<WheelSpinResult | null>(
+    null,
+  );
+  const [popupClosing, setPopupClosing] = useState(false);
   const [recentSlotNumber, setRecentSlotNumber] = useState<number | null>(null);
   const [winningTeamNumber, setWinningTeamNumber] = useState<number | null>(
     null,
@@ -127,13 +136,21 @@ export function WheelView({
   const rafRef = useRef<number>(0);
   const pointerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const angleRef = useRef(0);
   const phaseRef = useRef<SpinPhase>("idle");
+  const pendingResultRef = useRef<WheelSpinResult | null>(null);
+  const popupClosingRef = useRef(false);
+  const enteredViaFullscreenApiRef = useRef(false);
 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    pendingResultRef.current = pendingResult;
+  }, [pendingResult]);
 
   useEffect(() => {
     soundRef.current?.setMuted(muted);
@@ -153,7 +170,10 @@ export function WheelView({
     }
 
     const onFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      if (!document.fullscreenElement && enteredViaFullscreenApiRef.current) {
+        enteredViaFullscreenApiRef.current = false;
+        setFullScreenStage(false);
+      }
     };
     document.addEventListener("fullscreenchange", onFullscreenChange);
 
@@ -161,15 +181,51 @@ export function WheelView({
       mountedRef.current = false;
       cancelAnimationFrame(rafRef.current);
       if (pointerTimerRef.current) clearTimeout(pointerTimerRef.current);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       for (const timer of phaseTimersRef.current) clearTimeout(timer);
       phaseTimersRef.current = [];
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       engine.close();
       soundRef.current = null;
     };
-    // Initial mount creates audio context handle lazily; muted updates sync separately.
+    // Audio engine initialized once; muted state updates sync in separate effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Full-screen floating controls fade out after 3s without mouse/key activity and return on movement.
+  useEffect(() => {
+    if (!fullScreenStage || typeof window === "undefined") return;
+
+    const resetIdleTimer = () => {
+      setControlsVisible(true);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) {
+          setControlsVisible(false);
+        }
+      }, FULLSCREEN_CONTROLS_IDLE_MS);
+    };
+
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) {
+        setControlsVisible(false);
+      }
+    }, FULLSCREEN_CONTROLS_IDLE_MS);
+
+    window.addEventListener("mousemove", resetIdleTimer);
+    window.addEventListener("pointermove", resetIdleTimer);
+    window.addEventListener("keydown", resetIdleTimer);
+    window.addEventListener("touchstart", resetIdleTimer);
+
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      window.removeEventListener("mousemove", resetIdleTimer);
+      window.removeEventListener("pointermove", resetIdleTimer);
+      window.removeEventListener("keydown", resetIdleTimer);
+      window.removeEventListener("touchstart", resetIdleTimer);
+    };
+  }, [fullScreenStage]);
 
   const refresh = useCallback(async () => {
     if (previewOnly || phaseRef.current !== "idle") return;
@@ -185,7 +241,7 @@ export function WheelView({
         }
       }
     } catch {
-      // Non-fatal background sync error
+      // Ignore background refresh error
     }
   }, [previewOnly]);
 
@@ -220,6 +276,51 @@ export function WheelView({
     phaseTimersRef.current = [];
   }, []);
 
+  const finalizeWinnerCollapse = useCallback(() => {
+    const resolved = pendingResultRef.current;
+    if (!resolved) {
+      setPopupClosing(false);
+      popupClosingRef.current = false;
+      setWinningTeamNumber(null);
+      setPhase("idle");
+      return;
+    }
+
+    pendingResultRef.current = null;
+    setPendingResult(null);
+    setPopupClosing(false);
+    popupClosingRef.current = false;
+    setWinningTeamNumber(null);
+    setRecentSlotNumber(resolved.slot.slotNumber);
+    setSnapshot(resolved.snapshot);
+    angleRef.current = 0;
+    if (wheelRef.current) {
+      wheelRef.current.style.transform = "rotate(0deg)";
+    }
+    setPhase("idle");
+
+    if (resolved.snapshot.slotDrawDone) {
+      setOrderCompleteCelebrate(true);
+      if (!reducedMotion) {
+        setShowConfetti(true);
+        scheduleTimer(() => setShowConfetti(false), 2500);
+      }
+    }
+  }, [reducedMotion, scheduleTimer]);
+
+  const dismissPopup = useCallback(() => {
+    if (phaseRef.current !== "reveal" || popupClosingRef.current) return;
+    clearPhaseTimers();
+    setShowConfetti(false);
+    popupClosingRef.current = true;
+    setPopupClosing(true);
+
+    const exitDelay = reducedMotion ? 160 : WINNER_POPUP_EXIT_MS;
+    scheduleTimer(() => {
+      finalizeWinnerCollapse();
+    }, exitDelay);
+  }, [clearPhaseTimers, finalizeWinnerCollapse, reducedMotion, scheduleTimer]);
+
   const toggleMute = useCallback(() => {
     const next = !muted;
     soundRef.current?.setMuted(next);
@@ -243,34 +344,41 @@ export function WheelView({
     }, 55);
   }, []);
 
-  const toggleFullscreen = useCallback(async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Ignore fullscreen denial
-    }
-  }, []);
-
-  const enterBigScreen = useCallback(() => {
-    setBigScreen(true);
+  const enterFullScreen = useCallback(async () => {
+    setControlsVisible(true);
+    setFullScreenStage(true);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/tech/evaluations/wheel?screen=1");
     }
+    if (
+      typeof document !== "undefined" &&
+      !document.fullscreenElement &&
+      document.documentElement.requestFullscreen
+    ) {
+      try {
+        enteredViaFullscreenApiRef.current = true;
+        await document.documentElement.requestFullscreen();
+      } catch {
+        enteredViaFullscreenApiRef.current = false;
+      }
+    }
   }, []);
 
-  const exitBigScreen = useCallback(async () => {
-    if (typeof document !== "undefined" && document.fullscreenElement) {
+  const exitFullScreen = useCallback(async () => {
+    enteredViaFullscreenApiRef.current = false;
+    if (
+      typeof document !== "undefined" &&
+      document.fullscreenElement &&
+      document.exitFullscreen
+    ) {
       try {
         await document.exitFullscreen();
       } catch {
         // Ignore fullscreen exit failure
       }
     }
-    setBigScreen(false);
+    setFullScreenStage(false);
+    setControlsVisible(true);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/tech/evaluations/wheel");
     }
@@ -324,35 +432,26 @@ export function WheelView({
 
   const triggerRevealSequence = useCallback(
     (result: WheelSpinResult) => {
+      pendingResultRef.current = result;
+      setPendingResult(result);
       setWinningTeamNumber(result.team.teamNumber);
       setPhase("suspense");
 
       scheduleTimer(() => {
         soundRef.current?.playChime();
-        setShowConfetti(true);
-        setActiveReveal({ team: result.team, slot: result.slot });
+        setPopupClosing(false);
+        popupClosingRef.current = false;
         setPhase("reveal");
-        setRecentSlotNumber(result.slot.slotNumber);
-        setSnapshot(result.snapshot);
-        angleRef.current = 0;
-        if (wheelRef.current) {
-          wheelRef.current.style.transform = "rotate(0deg)";
+        if (!reducedMotion) {
+          setShowConfetti(true);
         }
 
         scheduleTimer(() => {
-          setShowConfetti(false);
-          setActiveReveal(null);
-          setWinningTeamNumber(null);
-          setPhase("idle");
-          if (result.snapshot.slotDrawDone) {
-            setOrderCompleteCelebrate(true);
-            setShowConfetti(true);
-            scheduleTimer(() => setShowConfetti(false), 2500);
-          }
-        }, 2300);
-      }, reducedMotion ? 150 : 800);
+          dismissPopup();
+        }, WINNER_POPUP_DURATION_MS);
+      }, reducedMotion ? 120 : 800);
     },
-    [reducedMotion, scheduleTimer],
+    [dismissPopup, reducedMotion, scheduleTimer],
   );
 
   const handleSpin = useCallback(async () => {
@@ -365,6 +464,8 @@ export function WheelView({
     setError(null);
     setRecentSlotNumber(null);
     setWinningTeamNumber(null);
+    setPendingResult(null);
+    pendingResultRef.current = null;
     setOrderCompleteCelebrate(false);
     setPhase("spinning");
     soundRef.current?.playWhoosh();
@@ -441,7 +542,6 @@ export function WheelView({
 
       if (decelStartMs !== null && resolvedResult) {
         const t = Math.min(1, (now - decelStartMs) / decelDurationMs);
-        // Smooth quartic ease-out with subtle micro-settle near the end.
         const eased = 1 - Math.pow(1 - t, 4);
         const wobble =
           t > 0.92 && t < 1
@@ -474,7 +574,6 @@ export function WheelView({
           return;
         }
       } else {
-        // Accelerate quickly to smooth cruise speed (~720 deg/s) while waiting for API response.
         const elapsedSec = (now - accelStartMs) / 1000;
         const speedDegPerSec = Math.min(720, 180 + elapsedSec * 900);
         speedRatio = speedDegPerSec / 720;
@@ -524,7 +623,7 @@ export function WheelView({
     triggerRevealSequence,
   ]);
 
-  // Keyboard shortcut: Space or Enter spins when focus is not inside a dialog/control.
+  // Keyboard shortcut: Space or Enter starts spin when idle and no popup/dialog is open.
   useEffect(() => {
     if (previewOnly || typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -581,34 +680,134 @@ export function WheelView({
     }
   }
 
-  const stageContent = (
-    <div
-      className={
-        bigScreen
-          ? "wheel-stage-spotlight fixed inset-0 z-50 flex flex-col overflow-y-auto scrollbar-default p-[var(--space-4)] sm:p-[var(--space-6)]"
-          : "space-y-[var(--space-5)]"
-      }
-    >
+  const winnerPopupNode =
+    phase === "reveal" && pendingResult ? (
+      <WinnerPopup
+        teamName={pendingResult.team.teamName}
+        closing={popupClosing}
+        reducedMotion={reducedMotion}
+        onDismiss={dismissPopup}
+      />
+    ) : null;
+
+  // Full-screen projection layout: ONLY the wheel + discreet bottom floating controls (fade after 3s idle).
+  if (fullScreenStage) {
+    return (
+      <div className="wheel-stage-spotlight fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden p-[var(--space-4)]">
+        <WheelConfetti active={showConfetti} />
+
+        {drawComplete && phase !== "reveal" ? (
+          <div className="flex flex-col items-center space-y-[var(--space-5)] text-center">
+            <h1 className="text-[var(--text-big-screen)] font-bold text-[var(--color-text-primary)]">
+              Draw complete
+            </h1>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              onClick={() => void exitFullScreen()}
+            >
+              <Shrink className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Exit</span>
+            </Button>
+          </div>
+        ) : purchasesOpen ? (
+          <div className="flex flex-col items-center space-y-[var(--space-4)] text-center">
+            <p className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+              Close slot purchases before drawing
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => void exitFullScreen()}
+            >
+              <Shrink className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Exit</span>
+            </Button>
+          </div>
+        ) : (
+          <SpinningWheelSvg
+            teams={snapshot.remainingTeams}
+            wheelRef={wheelRef}
+            pointerRef={pointerRef}
+            winningTeamNumber={winningTeamNumber}
+            fullScreen
+          />
+        )}
+
+        {error ? (
+          <div className="fixed left-1/2 top-[var(--space-4)] z-40 w-full max-w-md -translate-x-1/2 px-[var(--space-4)]">
+            <Alert variant="error">{error}</Alert>
+          </div>
+        ) : null}
+
+        {!(drawComplete && phase !== "reveal") && !purchasesOpen ? (
+          <div
+            data-testid="wheel-fullscreen-controls"
+            className={`fixed bottom-[var(--space-5)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-[var(--space-3)] py-[var(--space-2)] transition-opacity duration-300 ${
+              controlsVisible
+                ? "opacity-100"
+                : "pointer-events-none opacity-0"
+            }`}
+          >
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={!canSpin}
+              loading={phase !== "idle"}
+              onClick={() => void handleSpin()}
+            >
+              <Disc3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Spin</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              onClick={toggleMute}
+              aria-label={muted ? "Unmute wheel sound" : "Mute wheel sound"}
+            >
+              {muted ? (
+                <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="sr-only">
+                {muted ? "Unmute wheel sound" : "Mute wheel sound"}
+              </span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              onClick={() => void exitFullScreen()}
+            >
+              <Shrink className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Exit</span>
+            </Button>
+          </div>
+        ) : null}
+
+        {winnerPopupNode}
+      </div>
+    );
+  }
+
+  // Normal layout: wheel left/center + live order list right
+  return (
+    <div className="space-y-[var(--space-5)]">
       <WheelConfetti active={showConfetti} />
 
-      {/* Stage Header Controls */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-[var(--space-3)] ${
-          bigScreen ? "mx-auto w-full max-w-7xl" : ""
-        }`}
-      >
+      <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
         <div className="flex flex-wrap items-center gap-[var(--space-3)]">
-          {bigScreen ? <BrandLogo variant="mark" height={42} /> : null}
           <div>
             <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-              <h1
-                className={
-                  bigScreen
-                    ? "text-[var(--text-2xl)] font-bold text-[var(--color-text-primary)]"
-                    : "text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]"
-                }
-              >
-                {bigScreen ? `${eventName} — Order Wheel` : "Presentation Order Wheel"}
+              <h1 className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+                Presentation Order Wheel
               </h1>
               <Badge variant={drawComplete ? "open" : "cyan"}>
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
@@ -620,7 +819,7 @@ export function WheelView({
               </Badge>
             </div>
             <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-              {`Purchased slots stay fixed · Next lowest free slot is assigned on each spin`}
+              Purchased slots stay fixed · Next lowest free slot is assigned on each spin
             </p>
           </div>
         </div>
@@ -652,115 +851,63 @@ export function WheelView({
                 type="button"
                 variant="secondary"
                 size="md"
-                onClick={() => void toggleFullscreen()}
+                onClick={() => void enterFullScreen()}
               >
-                {isFullscreen ? (
-                  <>
-                    <Shrink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Exit fullscreen</span>
-                  </>
-                ) : (
-                  <>
-                    <Expand className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Fullscreen</span>
-                  </>
-                )}
+                <Expand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Fullscreen</span>
               </Button>
 
-              {bigScreen ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="md"
-                  onClick={() => void exitBigScreen()}
-                >
-                  <span>Exit big screen</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  onClick={enterBigScreen}
-                >
-                  <Expand className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Big screen</span>
-                </Button>
-              )}
-
-              {!bigScreen ? (
-                <Link
-                  href="/tech/evaluations"
-                  className="inline-flex min-h-11 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-                >
-                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Evaluations</span>
-                </Link>
-              ) : null}
+              <Link
+                href="/tech/evaluations"
+                className="inline-flex min-h-11 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Evaluations</span>
+              </Link>
             </>
           ) : null}
         </div>
       </div>
 
       {!previewOnly && !organizer.trim() ? (
-        <div className={bigScreen ? "mx-auto w-full max-w-7xl" : ""}>
-          <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
-        </div>
+        <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
-      {error ? (
-        <div className={bigScreen ? "mx-auto w-full max-w-7xl" : ""}>
-          <Alert variant="error">{error}</Alert>
-        </div>
-      ) : null}
+      {error ? <Alert variant="error">{error}</Alert> : null}
 
-      {/* Blocking notice if slot purchases are still open */}
       {purchasesOpen ? (
-        <div className={bigScreen ? "mx-auto w-full max-w-7xl" : ""}>
-          <Card>
-            <CardHeader>
-              <CardTitle>Close slot purchases before drawing</CardTitle>
-              <CardDescription>
-                Teams may still buy presentation positions while slot purchases are open. Close slot purchases first so the wheel contains only unslotted teams.
-              </CardDescription>
-            </CardHeader>
-            <div className="flex flex-wrap items-center gap-[var(--space-3)]">
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                disabled={(!previewOnly && !organizer.trim()) || closingPurchases}
-                onClick={() => setCloseOpen(true)}
+        <Card>
+          <CardHeader>
+            <CardTitle>Close slot purchases before drawing</CardTitle>
+            <CardDescription>
+              Teams may still buy presentation positions while slot purchases are open. Close slot purchases first so the wheel contains only unslotted teams.
+            </CardDescription>
+          </CardHeader>
+          <div className="flex flex-wrap items-center gap-[var(--space-3)]">
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={(!previewOnly && !organizer.trim()) || closingPurchases}
+              onClick={() => setCloseOpen(true)}
+            >
+              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Close slot purchases</span>
+            </Button>
+            {!previewOnly ? (
+              <Link
+                href="/tech/purchases"
+                className="inline-flex min-h-11 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
               >
-                <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Close slot purchases</span>
-              </Button>
-              {!previewOnly ? (
-                <Link
-                  href="/tech/purchases"
-                  className="inline-flex min-h-11 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-                >
-                  Go to Purchases
-                </Link>
-              ) : null}
-            </div>
-          </Card>
-        </div>
+                Go to Purchases
+              </Link>
+            ) : null}
+          </div>
+        </Card>
       ) : null}
 
-      {/* Main 2-column Stage: Wheel left/center, Live Order List right */}
-      <div
-        className={`grid grid-cols-1 items-start gap-[var(--space-5)] lg:grid-cols-[minmax(0,1fr)_380px] ${
-          bigScreen ? "mx-auto w-full max-w-7xl flex-1 items-center" : ""
-        }`}
-      >
-        <div
-          className={`rounded-[var(--radius-lg)] border border-[var(--color-border-dark)] p-[var(--space-5)] ${
-            bigScreen
-              ? "wheel-stage-spotlight"
-              : "wheel-stage-spotlight bg-[var(--color-surface-dark)]"
-          }`}
-        >
+      <div className="grid grid-cols-1 items-start gap-[var(--space-5)] lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="wheel-stage-spotlight rounded-[var(--radius-lg)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] p-[var(--space-5)]">
           {drawComplete ? (
             <div className="flex flex-col items-center justify-center space-y-[var(--space-4)] py-[var(--space-6)] text-center">
               <CheckCircle2
@@ -821,13 +968,14 @@ export function WheelView({
           <CardHeader>
             <div className="flex items-center justify-between gap-[var(--space-2)]">
               <CardTitle>Presentation Order</CardTitle>
-              <Badge variant={drawComplete ? "open" : "muted"} className="tabular-nums">
+              <Badge
+                variant={drawComplete ? "open" : "muted"}
+                className="tabular-nums"
+              >
                 {`${snapshot.totalSlotsCount - snapshot.remainingSlotsCount}/${snapshot.totalSlotsCount}`}
               </Badge>
             </div>
-            <CardDescription>
-              Ordered by slot start time
-            </CardDescription>
+            <CardDescription>Ordered by slot start time</CardDescription>
           </CardHeader>
 
           <ul className="space-y-[var(--space-2)]">
@@ -874,29 +1022,7 @@ export function WheelView({
         </Card>
       </div>
 
-      {/* Reveal Spotlight Overlay */}
-      {phase === "reveal" && activeReveal ? (
-        <div
-          role="status"
-          aria-live="assertive"
-          className="wheel-reveal-backdrop fixed inset-0 z-40 flex items-center justify-center p-[var(--space-4)]"
-        >
-          <div className="wheel-stage-glow max-w-xl rounded-[var(--radius-lg)] border border-[var(--color-brand-cyan)] bg-[var(--color-surface-dark)] p-[var(--space-6)] text-center">
-            <p className="text-[var(--text-xs)] font-bold uppercase tracking-widest text-[var(--color-brand-cyan)]">
-              {`Position ${activeReveal.slot.position} · ${activeReveal.slot.startTime}`}
-            </p>
-            <p className="mt-[var(--space-3)] text-[var(--text-big-screen)] font-bold leading-tight text-[var(--color-text-primary)]">
-              {formatTeamLabel(
-                activeReveal.team.teamNumber,
-                activeReveal.team.teamName,
-              )}
-            </p>
-            <p className="mt-[var(--space-2)] text-[var(--text-sm)] text-[var(--color-text-muted)]">
-              {`${formatTeamLabel(activeReveal.team.teamNumber, activeReveal.team.teamName)} · Position ${activeReveal.slot.position} · ${activeReveal.slot.startTime}`}
-            </p>
-          </div>
-        </div>
-      ) : null}
+      {winnerPopupNode}
 
       <ConfirmDialog
         open={closeOpen}
@@ -912,6 +1038,4 @@ export function WheelView({
       />
     </div>
   );
-
-  return stageContent;
 }

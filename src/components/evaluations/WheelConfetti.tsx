@@ -55,7 +55,7 @@ export function WheelConfetti({
     window.addEventListener("resize", resize);
 
     const originX = canvas.width / 2;
-    const originY = canvas.height * 0.36;
+    const originY = canvas.height * 0.5;
     const particles: Particle[] = Array.from({ length: 76 }, (_, idx) => {
       const spreadAngle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
       const speed = 5 + Math.random() * 9;

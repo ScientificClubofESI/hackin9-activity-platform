@@ -17,6 +17,7 @@ import { TransfersView } from "@/components/tech/TransfersView";
 import { EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { WheelView } from "@/components/evaluations/WheelView";
+import { WinnerPopup } from "@/components/evaluations/WinnerPopup";
 import {
   Alert,
   Badge,
@@ -1506,84 +1507,92 @@ export function DesignShowcase() {
           <CardHeader>
             <CardTitle>Presentation Order Wheel (Stage Preview)</CardTitle>
             <CardDescription>
-              Interactive previewOnly showcase of /tech/evaluations/wheel with alternating token palette, sound toggle, and live order list.
+              Interactive previewOnly showcase of /tech/evaluations/wheel (team-name-only wheel labels, full-screen distraction-free stage, and name-only WinnerPopup).
             </CardDescription>
           </CardHeader>
 
-          <WheelView
-            previewOnly
-            eventName="HackIn9"
-            initialSnapshot={{
-              baseDurationMinutes: 5,
-              slotPurchasesStatus: "closed",
-              slotDrawDone: false,
-              remainingSlotsCount: 4,
-              totalSlotsCount: 5,
-              remainingTeams: [
-                { teamNumber: 1, teamName: "Team Alpha" },
-                { teamNumber: 3, teamName: "Team Charlie" },
-                { teamNumber: 4, teamName: "Team Delta" },
-                { teamNumber: 5, teamName: "Team Echo" },
-              ],
-              slots: [
-                {
-                  position: 1,
-                  slotNumber: 1,
-                  startTime: "10:00",
-                  teamNumber: 2,
-                  teamName: "Team Beta",
-                  origin: "purchase",
-                  extraSeconds: 30,
-                  grantedTimeLabel: "5 min + 30 s",
-                  assignedAt: "2026-12-03T10:00:00.000Z",
-                },
-                {
-                  position: 2,
-                  slotNumber: 2,
-                  startTime: "10:12",
-                  teamNumber: null,
-                  teamName: null,
-                  origin: "free",
-                  extraSeconds: 0,
-                  grantedTimeLabel: "5 min",
-                  assignedAt: null,
-                },
-                {
-                  position: 3,
-                  slotNumber: 3,
-                  startTime: "10:24",
-                  teamNumber: null,
-                  teamName: null,
-                  origin: "free",
-                  extraSeconds: 0,
-                  grantedTimeLabel: "5 min",
-                  assignedAt: null,
-                },
-                {
-                  position: 4,
-                  slotNumber: 4,
-                  startTime: "10:36",
-                  teamNumber: null,
-                  teamName: null,
-                  origin: "free",
-                  extraSeconds: 0,
-                  grantedTimeLabel: "5 min",
-                  assignedAt: null,
-                },
-                {
-                  position: 5,
-                  slotNumber: 5,
-                  startTime: "10:48",
-                  teamNumber: null,
-                  teamName: null,
-                  origin: "free",
-                  extraSeconds: 0,
-                  grantedTimeLabel: "5 min",
-                  assignedAt: null,
-                },
-              ],
-            }}
-          />
+          <div className="space-y-[var(--space-5)]">
+            <WheelView
+              previewOnly
+              initialSnapshot={{
+                baseDurationMinutes: 5,
+                slotPurchasesStatus: "closed",
+                slotDrawDone: false,
+                remainingSlotsCount: 4,
+                totalSlotsCount: 5,
+                remainingTeams: [
+                  { teamNumber: 1, teamName: "Team Alpha" },
+                  { teamNumber: 3, teamName: "Team Charlie" },
+                  { teamNumber: 4, teamName: "Team Delta" },
+                  { teamNumber: 5, teamName: "Team Echo" },
+                ],
+                slots: [
+                  {
+                    position: 1,
+                    slotNumber: 1,
+                    startTime: "10:00",
+                    teamNumber: 2,
+                    teamName: "Team Beta",
+                    origin: "purchase",
+                    extraSeconds: 30,
+                    grantedTimeLabel: "5 min + 30 s",
+                    assignedAt: "2026-12-03T10:00:00.000Z",
+                  },
+                  {
+                    position: 2,
+                    slotNumber: 2,
+                    startTime: "10:12",
+                    teamNumber: null,
+                    teamName: null,
+                    origin: "free",
+                    extraSeconds: 0,
+                    grantedTimeLabel: "5 min",
+                    assignedAt: null,
+                  },
+                  {
+                    position: 3,
+                    slotNumber: 3,
+                    startTime: "10:24",
+                    teamNumber: null,
+                    teamName: null,
+                    origin: "free",
+                    extraSeconds: 0,
+                    grantedTimeLabel: "5 min",
+                    assignedAt: null,
+                  },
+                  {
+                    position: 4,
+                    slotNumber: 4,
+                    startTime: "10:36",
+                    teamNumber: null,
+                    teamName: null,
+                    origin: "free",
+                    extraSeconds: 0,
+                    grantedTimeLabel: "5 min",
+                    assignedAt: null,
+                  },
+                  {
+                    position: 5,
+                    slotNumber: 5,
+                    startTime: "10:48",
+                    teamNumber: null,
+                    teamName: null,
+                    origin: "free",
+                    extraSeconds: 0,
+                    grantedTimeLabel: "5 min",
+                    assignedAt: null,
+                  },
+                ],
+              }}
+            />
+
+            <div className="space-y-[var(--space-2)]">
+              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Winner Popup (Team Name Only)
+              </p>
+              <WinnerPopup teamName="Team Alpha" inlinePreview />
+            </div>
+          </div>
         </Card>
 
         {/* Tabs, Modal, ConfirmDialog, Spinner, EmptyState */}
