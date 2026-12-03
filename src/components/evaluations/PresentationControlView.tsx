@@ -5,12 +5,11 @@ import Link from "next/link";
 import {
   CheckCircle2,
   Disc3,
-  Lock,
   Play,
   Radio,
   RotateCcw,
   SkipForward,
-  Unlock,
+  Undo2,
 } from "lucide-react";
 import {
   Alert,
@@ -28,14 +27,14 @@ import {
 } from "@/components/ui";
 import type { PresentationRow } from "@/lib/evaluations/presentationsState";
 import type { PresentationActionType } from "@/lib/evaluations/service";
-import type { WheelOrderRow, WheelSnapshot } from "@/lib/wheel/wheelState";
+import type { WheelSnapshot } from "@/lib/wheel/wheelState";
 import { apiFetch, markLocalMutation } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { EvaluationsNav } from "./EvaluationsNav";
 
-interface PendingAction {
+interface PendingConfirmation {
   action: PresentationActionType;
   team: PresentationRow;
   title: string;
@@ -58,7 +57,7 @@ export function PresentationControlView({
   const [presentations, setPresentations] =
     useState<PresentationRow[]>(initialPresentations);
   const [wheel, setWheel] = useState<WheelSnapshot>(initialWheel);
-  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [pending, setPending] = useState<PendingConfirmation | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -104,9 +103,11 @@ export function PresentationControlView({
     wheel.slotDrawDone ||
     (wheel.totalSlotsCount > 0 && wheel.remainingSlotsCount === 0);
 
-  async function confirmPendingAction() {
-    if (!pending) return;
-
+  async function executeAction(
+    action: PresentationActionType,
+    team?: PresentationRow,
+  ) {
+    if (submitting) return;
     setError(null);
     setSuccess(null);
     setSubmitting(true);
@@ -114,11 +115,11 @@ export function PresentationControlView({
     try {
       markLocalMutation("presentations");
       const bodyPayload =
-        pending.action === "next_team"
-          ? { action: "next_team" }
+        action === "start_next"
+          ? { action: "start_next" }
           : {
-              action: pending.action,
-              teamNumber: pending.team.teamNumber,
+              action,
+              teamNumber: team?.teamNumber,
             };
 
       const res = await apiFetch("/api/tech/presentations", {
@@ -134,7 +135,6 @@ export function PresentationControlView({
       if (!res.ok) {
         setError(data.error ?? UI_TEXT.common.unexpectedError);
         await refresh();
-        setPending(null);
         return;
       }
       if (data.presentations) {
@@ -143,19 +143,39 @@ export function PresentationControlView({
       if (data.wheel) {
         setWheel(data.wheel);
       }
+      const targetLabel = team
+        ? formatTeamLabel(team.teamNumber, team.teamName)
+        : "next presentation";
       setSuccess(
-        `Updated ${formatTeamLabel(pending.team.teamNumber, pending.team.teamName)}.`,
+        action === "finish"
+          ? `Finished ${targetLabel}. Evaluations closed.`
+          : action === "cancel_start"
+            ? `Cancelled start for ${targetLabel}.`
+            : action === "reopen"
+              ? `Reopened ${targetLabel}. Evaluations are open.`
+              : `Started ${targetLabel}. Evaluations are open.`,
       );
-      setPending(null);
     } catch {
       setError(UI_TEXT.common.unexpectedError);
-      setPending(null);
     } finally {
       setSubmitting(false);
+      setPending(null);
     }
   }
 
-  const orderColumns: TableColumn<WheelOrderRow>[] = [
+  function requestFinish(row: PresentationRow) {
+    const label = formatTeamLabel(row.teamNumber, row.teamName);
+    setPending({
+      action: "finish",
+      team: row,
+      title: "Finish presentation?",
+      message: `Finish the presentation of ${label}? Evaluations will close.`,
+      confirmLabel: "Finish presentation",
+      variant: "danger",
+    });
+  }
+
+  const columns: TableColumn<PresentationRow>[] = [
     {
       key: "position",
       header: "Position",
@@ -166,64 +186,8 @@ export function PresentationControlView({
       ),
     },
     {
-      key: "startTime",
-      header: "Start time",
-      cell: (row) => (
-        <span className="tabular-nums text-[var(--color-text-primary)]">
-          {row.startTime}
-        </span>
-      ),
-    },
-    {
-      key: "team",
-      header: "Team",
-      cell: (row) =>
-        row.teamNumber !== null && row.teamName ? (
-          <span className="font-bold text-[var(--color-text-primary)]">
-            {formatTeamLabel(row.teamNumber, row.teamName)}
-          </span>
-        ) : (
-          <span className="text-[var(--color-text-muted)]">To be drawn</span>
-        ),
-    },
-    {
-      key: "origin",
-      header: "Origin",
-      cell: (row) => {
-        if (row.origin === "purchase") {
-          return <Badge variant="blue">Purchased</Badge>;
-        }
-        if (row.origin === "draw") {
-          return <Badge variant="cyan">Drawn</Badge>;
-        }
-        return <Badge variant="muted">To be drawn</Badge>;
-      },
-    },
-    {
-      key: "granted",
-      header: "Time granted",
-      align: "right",
-      cell: (row) => (
-        <span className="tabular-nums text-[var(--color-text-muted)]">
-          {row.grantedTimeLabel}
-        </span>
-      ),
-    },
-  ];
-
-  const columns: TableColumn<PresentationRow>[] = [
-    {
-      key: "team",
-      header: "Team",
-      cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
-          {formatTeamLabel(row.teamNumber, row.teamName)}
-        </span>
-      ),
-    },
-    {
-      key: "slot",
-      header: "Slot",
+      key: "time",
+      header: "Time",
       cell: (row) => (
         <span
           className={`tabular-nums ${
@@ -237,8 +201,17 @@ export function PresentationControlView({
       ),
     },
     {
+      key: "team",
+      header: "Team",
+      cell: (row) => (
+        <span className="font-bold text-[var(--color-text-primary)]">
+          {formatTeamLabel(row.teamNumber, row.teamName)}
+        </span>
+      ),
+    },
+    {
       key: "granted",
-      header: "Granted time",
+      header: "Time granted",
       cell: (row) => (
         <span className="tabular-nums text-[var(--color-text-muted)]">
           {row.grantedTimeLabel}
@@ -250,14 +223,7 @@ export function PresentationControlView({
       header: "State",
       cell: (row) => {
         if (row.status === "current") {
-          return (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="cyan">Current</Badge>
-              <Badge variant={row.windowOpen ? "open" : "closed"}>
-                {row.windowOpen ? "Window Open" : "Window Closed"}
-              </Badge>
-            </div>
-          );
+          return <Badge variant="cyan">Presenting</Badge>;
         }
         if (row.status === "finished") {
           return <Badge variant="open">Finished</Badge>;
@@ -266,8 +232,8 @@ export function PresentationControlView({
       },
     },
     {
-      key: "count",
-      header: "Evaluations",
+      key: "evaluations",
+      header: "Evaluations received",
       cell: (row) => (
         <Badge
           variant={row.status === "current" ? "cyan" : "muted"}
@@ -278,32 +244,39 @@ export function PresentationControlView({
       ),
     },
     {
-      key: "actions",
-      header: "Actions",
+      key: "action",
+      header: "Action",
       align: "right",
       cell: (row) => {
         const label = formatTeamLabel(row.teamNumber, row.teamName);
 
         if (row.status === "upcoming") {
+          const isOutOfOrder =
+            Boolean(nextUpcomingTeam) &&
+            row.teamNumber !== nextUpcomingTeam?.teamNumber;
           return (
             <Button
               type="button"
               variant="primary"
               size="sm"
               disabled={Boolean(currentTeam) || submitting}
-              onClick={() =>
-                setPending({
-                  action: "set_current",
-                  team: row,
-                  title: "Set team as current?",
-                  message: `Mark ${label} as currently presenting? The evaluation window stays closed until you open it.`,
-                  confirmLabel: "Set as current",
-                  variant: "primary",
-                })
-              }
+              onClick={() => {
+                if (isOutOfOrder) {
+                  setPending({
+                    action: "start",
+                    team: row,
+                    title: "Start out of order?",
+                    message: "This team is not next in the order. Start anyway?",
+                    confirmLabel: "Start presentation",
+                    variant: "primary",
+                  });
+                } else {
+                  void executeAction("start", row);
+                }
+              }}
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Set as current</span>
+              <span>Start presentation</span>
             </Button>
           );
         }
@@ -311,67 +284,28 @@ export function PresentationControlView({
         if (row.status === "current") {
           return (
             <div className="inline-flex flex-wrap justify-end gap-2">
-              {row.windowOpen ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() =>
-                    setPending({
-                      action: "close_window",
-                      team: row,
-                      title: "Close evaluation window?",
-                      message: `Stop accepting public evaluations for ${label}?`,
-                      confirmLabel: "Close window",
-                      variant: "danger",
-                    })
-                  }
-                >
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Close window</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() =>
-                    setPending({
-                      action: "open_window",
-                      team: row,
-                      title: "Open evaluation window?",
-                      message: `Allow public audience and teams to submit anonymous evaluations for ${label}?`,
-                      confirmLabel: "Open window",
-                      variant: "primary",
-                    })
-                  }
-                >
-                  <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Open window</span>
-                </Button>
-              )}
-
               <Button
                 type="button"
                 variant="danger"
                 size="sm"
                 disabled={submitting}
-                onClick={() =>
-                  setPending({
-                    action: "finish",
-                    team: row,
-                    title: "Finish presentation?",
-                    message: `Mark ${label} as finished and close its evaluation window? Evaluations become available in Juror Mode.`,
-                    confirmLabel: "Finish presentation",
-                    variant: "danger",
-                  })
-                }
+                onClick={() => requestFinish(row)}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Finish</span>
+                <span>Finish presentation</span>
               </Button>
+              {row.evaluationCount === 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void executeAction("cancel_start", row)}
+                >
+                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cancel start</span>
+                </Button>
+              ) : null}
             </div>
           );
         }
@@ -379,7 +313,7 @@ export function PresentationControlView({
         return (
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
             size="sm"
             disabled={Boolean(currentTeam) || submitting}
             onClick={() =>
@@ -387,8 +321,8 @@ export function PresentationControlView({
                 action: "reopen",
                 team: row,
                 title: "Reopen finished presentation?",
-                message: `Reopen ${label} as Current so its evaluation window can be opened again?`,
-                confirmLabel: "Confirm reopen",
+                message: `Reopen ${label}? Its presentation will become current and evaluations will open again.`,
+                confirmLabel: "Reopen",
                 variant: "danger",
               })
             }
@@ -405,6 +339,90 @@ export function PresentationControlView({
     <div className="space-y-5">
       <EvaluationsNav />
 
+      {/* Top card: Now presenting */}
+      <Card>
+        <CardHeader className="mb-0">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>Now presenting</CardTitle>
+                <LiveConnectionBadge state={connectionState} />
+                {currentTeam ? (
+                  <Badge variant="open">
+                    <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Evaluations open</span>
+                  </Badge>
+                ) : null}
+              </div>
+
+              {currentTeam ? (
+                <div className="space-y-1">
+                  <p className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+                    {formatTeamLabel(
+                      currentTeam.teamNumber,
+                      currentTeam.teamName,
+                    )}
+                  </p>
+                  <p className="text-[var(--text-sm)] tabular-nums text-[var(--color-text-muted)]">
+                    {`Position #${currentTeam.position} · ${currentTeam.slotLabel} · Time granted: ${currentTeam.grantedTimeLabel} · Evaluations received: ${currentTeam.evaluationCount}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <p className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+                    No presentation in progress
+                  </p>
+                  <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    {!drawComplete
+                      ? `Presentation order wheel has ${wheel.remainingSlotsCount} slot(s) remaining. Complete the wheel to enable Start next presentation, or start a specific team from the table.`
+                      : nextUpcomingTeam
+                        ? `Next in order: #${nextUpcomingTeam.position} · ${formatTeamLabel(nextUpcomingTeam.teamNumber, nextUpcomingTeam.teamName)} (${nextUpcomingTeam.slotLabel} · ${nextUpcomingTeam.grantedTimeLabel})`
+                        : "Every team has finished presenting."}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {currentTeam ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  disabled={submitting}
+                  onClick={() => requestFinish(currentTeam)}
+                >
+                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Finish presentation</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  disabled={
+                    !drawComplete || !nextUpcomingTeam || submitting
+                  }
+                  onClick={() =>
+                    void executeAction(
+                      "start_next",
+                      nextUpcomingTeam ?? undefined,
+                    )
+                  }
+                >
+                  <SkipForward className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Start next presentation</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {success ? <Alert variant="success">{success}</Alert> : null}
+
+      {/* Unified Presentation Order & Control Table */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -420,7 +438,7 @@ export function PresentationControlView({
                 )}
               </div>
               <CardDescription>
-                {`Purchased positions are fixed; remaining positions are assigned live via the wheel.`}
+                {`Base duration: ${baseDurationMinutes} min · Starting a presentation opens evaluations automatically; finishing closes them.`}
               </CardDescription>
             </div>
 
@@ -436,79 +454,6 @@ export function PresentationControlView({
           </div>
         </CardHeader>
 
-        {wheel.slots.length === 0 ? (
-          <EmptyState title="No presentation slots configured" />
-        ) : (
-          <Table<WheelOrderRow>
-            rows={wheel.slots}
-            getRowKey={(row) => row.slotNumber}
-            columns={orderColumns}
-            caption="Presentation order by slot start time"
-          />
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader className="mb-0">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>Presentation & Window Control</CardTitle>
-                <LiveConnectionBadge state={connectionState} />
-                <Badge variant={currentTeam?.windowOpen ? "open" : "muted"}>
-                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {currentTeam
-                      ? currentTeam.windowOpen
-                        ? `Window open: ${formatTeamLabel(currentTeam.teamNumber, currentTeam.teamName)}`
-                        : `Current: ${formatTeamLabel(currentTeam.teamNumber, currentTeam.teamName)} (window closed)`
-                      : "No active presenter"}
-                  </span>
-                </Badge>
-              </div>
-              <CardDescription>
-                {`Base duration: ${baseDurationMinutes} min · Ordered by slot start time (teams without a slot appear last).`}
-              </CardDescription>
-            </div>
-
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              disabled={
-                Boolean(currentTeam) || !nextUpcomingTeam || submitting
-              }
-              onClick={() => {
-                if (!nextUpcomingTeam) return;
-                const label = formatTeamLabel(
-                  nextUpcomingTeam.teamNumber,
-                  nextUpcomingTeam.teamName,
-                );
-                setPending({
-                  action: "next_team",
-                  team: nextUpcomingTeam,
-                  title: "Set next team as current?",
-                  message: `Advance to ${label}${
-                    nextUpcomingTeam.slotStartTime
-                      ? ` (${nextUpcomingTeam.slotStartTime})`
-                      : ""
-                  }? The evaluation window stays closed until you open it.`,
-                  confirmLabel: "Next team",
-                  variant: "primary",
-                });
-              }}
-            >
-              <SkipForward className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Next team</span>
-            </Button>
-          </div>
-        </CardHeader>
-      </Card>
-
-      {error ? <Alert variant="error">{error}</Alert> : null}
-      {success ? <Alert variant="success">{success}</Alert> : null}
-
-      <Card>
         {presentations.length === 0 ? (
           <EmptyState title="No teams configured" />
         ) : (
@@ -516,7 +461,7 @@ export function PresentationControlView({
             rows={presentations}
             getRowKey={(row) => row.teamNumber}
             columns={columns}
-            caption="Presentation schedule and evaluation window controls"
+            caption="Teams in presentation order"
           />
         )}
       </Card>
@@ -526,7 +471,11 @@ export function PresentationControlView({
         onClose={() => {
           if (!submitting) setPending(null);
         }}
-        onConfirm={() => void confirmPendingAction()}
+        onConfirm={() => {
+          if (pending) {
+            void executeAction(pending.action, pending.team);
+          }
+        }}
         loading={submitting}
         variant={pending?.variant ?? "primary"}
         title={pending?.title ?? ""}

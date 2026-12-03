@@ -35,7 +35,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@/lib/auth/session", () => ({
   getSession: () => mockGetSession(),
-  requireTechSession: vi.fn(),
+  requireTechSession: vi.fn().mockResolvedValue({ ok: true, session: { role: "tech" } }),
 }));
 
 vi.mock("@/lib/config/loader", () => ({
@@ -111,7 +111,10 @@ vi.mock("@/lib/db/pg", () => ({
       async query<R>(sql: string, values: unknown[] = []) {
         if (sql.includes("FROM teams WHERE number = $1")) {
           const team = dbState.teams.find((t) => t.number === values[0]);
-          return { rows: (team ? [{ number: team.number }] : []) as R[], rowCount: team ? 1 : 0 };
+          return { rows: (team ? [team] : []) as R[], rowCount: team ? 1 : 0 };
+        }
+        if (sql.includes("FROM slots WHERE team_number IS NULL")) {
+          return { rows: [] as R[], rowCount: 0 };
         }
         if (sql.includes("WHERE status = 'current' AND team_number <> $1")) {
           const match = Array.from(dbState.presentations.values()).find(
@@ -135,26 +138,11 @@ vi.mock("@/lib/db/pg", () => ({
           dbState.presentations.set(num, {
             team_number: num,
             status: "current",
-            window_open: false,
-            opened_at: null,
+            window_open: true,
+            opened_at: "2026-12-03T10:00:00.000Z",
             closed_at: null,
           });
           return { rows: [] as R[], rowCount: 1 };
-        }
-        if (sql.includes("SET window_open = true")) {
-          const p = dbState.presentations.get(values[0] as number);
-          if (p && p.status === "current") {
-            p.window_open = true;
-            p.opened_at = p.opened_at ?? "2026-12-03T10:00:00.000Z";
-          }
-          return { rows: [] as R[], rowCount: p ? 1 : 0 };
-        }
-        if (sql.includes("SET window_open = false") && !sql.includes("finished")) {
-          const p = dbState.presentations.get(values[0] as number);
-          if (p && p.status === "current") {
-            p.window_open = false;
-          }
-          return { rows: [] as R[], rowCount: p ? 1 : 0 };
         }
         if (sql.includes("SET status = 'finished'")) {
           const p = dbState.presentations.get(values[0] as number);
@@ -162,6 +150,25 @@ vi.mock("@/lib/db/pg", () => ({
             p.status = "finished";
             p.window_open = false;
             p.closed_at = "2026-12-03T10:15:00.000Z";
+          }
+          return { rows: [] as R[], rowCount: p ? 1 : 0 };
+        }
+        if (sql.includes("SET status = 'upcoming'")) {
+          const p = dbState.presentations.get(values[0] as number);
+          if (p && p.status === "current") {
+            p.status = "upcoming";
+            p.window_open = false;
+            p.opened_at = null;
+            p.closed_at = null;
+          }
+          return { rows: [] as R[], rowCount: p ? 1 : 0 };
+        }
+        if (sql.includes("SET status = 'current'")) {
+          const p = dbState.presentations.get(values[0] as number);
+          if (p && p.status === "finished") {
+            p.status = "current";
+            p.window_open = true;
+            p.closed_at = null;
           }
           return { rows: [] as R[], rowCount: p ? 1 : 0 };
         }
@@ -179,7 +186,7 @@ vi.mock("@/lib/db/pg", () => ({
           return { rows: rows as R[], rowCount: rows.length };
         }
         if (sql.includes("FROM evaluations")) {
-          return { rows: [] as R[], rowCount: 0 };
+          return { rows: [{ eval_count: 0 }] as R[], rowCount: 1 };
         }
         if (sql.includes("FROM settings")) {
           return { rows: [] as R[], rowCount: 0 };
@@ -212,6 +219,7 @@ describe("Evaluation sync backend & /api/evaluations/current", () => {
 
   it("forces dynamic rendering, sets no-store Cache-Control, never touches cookies/headers/session, and tracks every state transition", async () => {
     const routeModule = await import("@/app/api/evaluations/current/route");
+    const techPresRoute = await import("@/app/api/tech/presentations/route");
     const { executePresentationAction } = await import("@/lib/evaluations/service");
 
     expect(routeModule.dynamic).toBe("force-dynamic");
@@ -221,14 +229,9 @@ describe("Evaluation sync backend & /api/evaluations/current", () => {
     expect(res.headers.get("Cache-Control")).toContain("no-store");
     expect(await res.json()).toEqual({ state: "closed" });
 
-    // 2. Set current -> still closed until window opened
-    await executePresentationAction("set_current", 1);
-    res = await routeModule.GET();
-    expect(await res.json()).toEqual({ state: "closed" });
-
-    // 3. Open window -> open for Team 1; broadcast happened strictly AFTER commit
+    // 2. Start presentation -> opens window automatically; broadcast sent AFTER commit
     eventsLog.length = 0;
-    await executePresentationAction("open_window", 1);
+    await executePresentationAction("start", 1);
     expect(eventsLog).toEqual(["commit", "broadcast:evaluation_window_updated"]);
     res = await routeModule.GET();
     expect(res.headers.get("Cache-Control")).toContain("no-store");
@@ -237,24 +240,38 @@ describe("Evaluation sync backend & /api/evaluations/current", () => {
       team: { number: 1, name: "Team Alpha" },
     });
 
-    // 4. Close window -> closed
-    await executePresentationAction("close_window", 1);
-    res = await routeModule.GET();
-    expect(await res.json()).toEqual({ state: "closed" });
+    // 3. Cancel start -> returns to closed; Finish -> returns to closed; Reopen -> opens again
+    await executePresentationAction("cancel_start", 1);
+    expect(await (await routeModule.GET()).json()).toEqual({ state: "closed" });
 
-    // 5. Re-open then finish Team 1 -> closed, then Team 2 opens -> returns Team 2
-    await executePresentationAction("open_window", 1);
+    await executePresentationAction("start", 1);
     await executePresentationAction("finish", 1);
-    res = await routeModule.GET();
-    expect(await res.json()).toEqual({ state: "closed" });
+    expect(await (await routeModule.GET()).json()).toEqual({ state: "closed" });
 
-    await executePresentationAction("set_current", 2);
-    await executePresentationAction("open_window", 2);
-    res = await routeModule.GET();
-    expect(await res.json()).toEqual({
+    await executePresentationAction("reopen", 1);
+    expect(await (await routeModule.GET()).json()).toEqual({
+      state: "open",
+      team: { number: 1, name: "Team Alpha" },
+    });
+
+    await executePresentationAction("finish", 1);
+    await executePresentationAction("start", 2);
+    expect(await (await routeModule.GET()).json()).toEqual({
       state: "open",
       team: { number: 2, name: "Team Beta" },
     });
+
+    // Legacy open_window / close_window / set_current / next_team actions are rejected cleanly
+    for (const removedAction of ["open_window", "close_window", "set_current", "next_team"]) {
+      const badRes = await techPresRoute.POST(
+        new Request("http://localhost/api/tech/presentations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: removedAction, teamNumber: 2 }),
+        }),
+      );
+      expect(badRes.status).toBe(400);
+    }
 
     // Anonymity: /api/evaluations/current never touches cookies, headers, or session
     expect(mockCookies).not.toHaveBeenCalled();

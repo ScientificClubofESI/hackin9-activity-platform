@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     const admin = getSupabaseAdminClient();
     const { data: presentation, error: presError } = await admin
       .from("presentations")
-      .select("team_number, status, window_open, opened_at")
+      .select("team_number, status, window_open, opened_at, closed_at")
       .eq("team_number", teamNumber)
       .maybeSingle();
 
@@ -56,12 +56,30 @@ export async function POST(request: Request) {
       );
     }
 
+    const isCurrentlyOpen =
+      Boolean(presentation) &&
+      presentation?.status === "current" &&
+      Boolean(presentation?.window_open) &&
+      Boolean(presentation?.opened_at);
+
+    const graceSeconds = config.evaluation.close_grace_seconds ?? 10;
+    let isWithinGrace = false;
     if (
-      !presentation ||
-      presentation.status !== "current" ||
-      !presentation.window_open ||
-      !presentation.opened_at
+      !isCurrentlyOpen &&
+      graceSeconds > 0 &&
+      presentation &&
+      presentation.status === "finished" &&
+      presentation.opened_at &&
+      presentation.closed_at
     ) {
+      const closedMs = Date.parse(presentation.closed_at);
+      if (Number.isFinite(closedMs)) {
+        const elapsedMs = Date.now() - closedMs;
+        isWithinGrace = elapsedMs >= 0 && elapsedMs <= graceSeconds * 1000;
+      }
+    }
+
+    if (!presentation || (!isCurrentlyOpen && !isWithinGrace) || !presentation.opened_at) {
       return NextResponse.json(
         { error: "The evaluation window is not open for this team." },
         { status: 409 },

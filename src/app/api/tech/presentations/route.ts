@@ -34,17 +34,11 @@ export async function GET() {
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
-    action: z.literal("next_team"),
+    action: z.literal("start_next"),
     teamNumber: z.number().int().positive().optional(),
   }),
   z.object({
-    action: z.enum([
-      "set_current",
-      "open_window",
-      "close_window",
-      "finish",
-      "reopen",
-    ]),
+    action: z.enum(["start", "finish", "cancel_start", "reopen"]),
     teamNumber: z.number().int().positive(),
   }),
 ]);

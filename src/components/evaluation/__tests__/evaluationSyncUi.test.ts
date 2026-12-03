@@ -402,5 +402,155 @@ describe("Shared Realtime hub, useEvaluationWindow, and Live indicators", () => 
       baseDurationMinutes: 5,
     });
     expect(ctrlAfter).toContain("Live");
+    expect(ctrlAfter).toContain("Now presenting");
+    expect(ctrlAfter).toContain("No presentation in progress");
+    expect(ctrlAfter).toContain("Start next presentation");
+    expect(ctrlAfter).not.toContain("Open window");
+    expect(ctrlAfter).not.toContain("Close window");
+  });
+
+  it("enables/disables PresentationControlView actions by team state, Cancel start visibility, and out-of-order confirm", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ state: "closed" }),
+      })),
+    );
+
+    const makeWheel = (remainingSlotsCount: number) => ({
+      slots: [],
+      remainingTeams: [],
+      remainingSlotsCount,
+      totalSlotsCount: 3,
+      slotPurchasesStatus: "closed" as const,
+      slotDrawDone: remainingSlotsCount === 0,
+      baseDurationMinutes: 5,
+    });
+
+    const renderCtrl = (
+      presentations: Parameters<typeof PresentationControlView>[0]["initialPresentations"],
+      remainingSlotsCount: number,
+    ) => {
+      stateIdx = 0;
+      refIdx = 0;
+      effectIdx = 0;
+      return renderToStaticMarkup(
+        PresentationControlView({
+          initialPresentations: presentations,
+          initialWheel: makeWheel(remainingSlotsCount),
+          baseDurationMinutes: 5,
+        }) as ReactElement,
+      );
+    };
+
+    // 1. Order incomplete & nobody presenting: Start next presentation disabled with hint, row Start enabled
+    resetHooks();
+    const htmlIncomplete = renderCtrl(
+      [
+        {
+          position: 1,
+          teamNumber: 1,
+          teamName: "Team Alpha",
+          slotNumber: 1,
+          slotStartTime: "10:00",
+          slotLabel: "10:00",
+          extraSeconds: 0,
+          grantedTimeLabel: "5 min",
+          status: "upcoming",
+          windowOpen: false,
+          openedAt: null,
+          closedAt: null,
+          evaluationCount: 0,
+        },
+        {
+          position: 2,
+          teamNumber: 2,
+          teamName: "Team Beta",
+          slotNumber: null,
+          slotStartTime: null,
+          slotLabel: "No slot",
+          extraSeconds: 0,
+          grantedTimeLabel: "5 min",
+          status: "finished",
+          windowOpen: false,
+          openedAt: "2026-12-03T09:00:00Z",
+          closedAt: "2026-12-03T09:05:00Z",
+          evaluationCount: 2,
+        },
+      ],
+      1,
+    );
+    expect(htmlIncomplete).toContain("Complete the wheel to enable Start next presentation");
+    expect(htmlIncomplete).toContain("Open the wheel");
+    expect(htmlIncomplete).toContain("Start presentation");
+    expect(htmlIncomplete).toContain("Reopen");
+
+    // 2. Presenting with 0 evaluations -> Cancel start + Finish presentation visible, Evaluations open badge
+    resetHooks();
+    const htmlPresentingZero = renderCtrl(
+      [
+        {
+          position: 1,
+          teamNumber: 1,
+          teamName: "Team Alpha",
+          slotNumber: 1,
+          slotStartTime: "10:00",
+          slotLabel: "10:00",
+          extraSeconds: 30,
+          grantedTimeLabel: "5 min + 30 s",
+          status: "current",
+          windowOpen: true,
+          openedAt: "2026-12-03T10:00:00Z",
+          closedAt: null,
+          evaluationCount: 0,
+        },
+        {
+          position: 2,
+          teamNumber: 2,
+          teamName: "Team Beta",
+          slotNumber: 2,
+          slotStartTime: "10:15",
+          slotLabel: "10:15",
+          extraSeconds: 0,
+          grantedTimeLabel: "5 min",
+          status: "upcoming",
+          windowOpen: false,
+          openedAt: null,
+          closedAt: null,
+          evaluationCount: 0,
+        },
+      ],
+      0,
+    );
+    expect(htmlPresentingZero).toContain("Evaluations open");
+    expect(htmlPresentingZero).toContain("1 · Team Alpha");
+    expect(htmlPresentingZero).toContain("Finish presentation");
+    expect(htmlPresentingZero).toContain("Cancel start");
+
+    // 3. Presenting with >0 evaluations -> Cancel start MUST be hidden
+    resetHooks();
+    const htmlPresentingWithEvals = renderCtrl(
+      [
+        {
+          position: 1,
+          teamNumber: 1,
+          teamName: "Team Alpha",
+          slotNumber: 1,
+          slotStartTime: "10:00",
+          slotLabel: "10:00",
+          extraSeconds: 0,
+          grantedTimeLabel: "5 min",
+          status: "current",
+          windowOpen: true,
+          openedAt: "2026-12-03T10:00:00Z",
+          closedAt: null,
+          evaluationCount: 3,
+        },
+      ],
+      0,
+    );
+    expect(htmlPresentingWithEvals).toContain("Finish presentation");
+    expect(htmlPresentingWithEvals).not.toContain("Cancel start");
   });
 });

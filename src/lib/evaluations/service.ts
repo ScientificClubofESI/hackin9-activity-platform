@@ -5,13 +5,12 @@ import { MovementError, mapPgError } from "@/lib/movements";
 import { cryptoShuffle } from "@/lib/purchases/purchasesState";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
-  closeEvaluationWindowInTx,
+  cancelStartInTx,
   finishPresentationInTx,
   loadPresentationsOverviewInTx,
-  openEvaluationWindowInTx,
   reopenPresentationInTx,
-  setCurrentPresentationInTx,
-  setNextPresentationInTx,
+  startNextPresentationInTx,
+  startPresentationInTx,
   type PresentationRow,
 } from "./presentationsState";
 import {
@@ -26,11 +25,10 @@ import {
 import type { ExportableEvaluationRow } from "./exportFormatters";
 
 export type PresentationActionType =
-  | "set_current"
-  | "next_team"
-  | "open_window"
-  | "close_window"
+  | "start"
+  | "start_next"
   | "finish"
+  | "cancel_start"
   | "reopen";
 
 export function getEvaluationClientConfig(): EvaluationClientConfig {
@@ -70,8 +68,8 @@ export async function executePresentationAction(
   const baseMinutes = getConfig().offers.presentation_slot.base_duration_minutes;
   try {
     const result = await withPgTransaction(async (client) => {
-      if (action === "next_team") {
-        await setNextPresentationInTx(client, baseMinutes);
+      if (action === "start_next") {
+        await startNextPresentationInTx(client, baseMinutes);
       } else {
         if (teamNumber === undefined) {
           throw new MovementError(
@@ -81,17 +79,14 @@ export async function executePresentationAction(
           );
         }
         switch (action) {
-          case "set_current":
-            await setCurrentPresentationInTx(client, teamNumber);
-            break;
-          case "open_window":
-            await openEvaluationWindowInTx(client, teamNumber);
-            break;
-          case "close_window":
-            await closeEvaluationWindowInTx(client, teamNumber);
+          case "start":
+            await startPresentationInTx(client, teamNumber);
             break;
           case "finish":
             await finishPresentationInTx(client, teamNumber);
+            break;
+          case "cancel_start":
+            await cancelStartInTx(client, teamNumber);
             break;
           case "reopen":
             await reopenPresentationInTx(client, teamNumber);

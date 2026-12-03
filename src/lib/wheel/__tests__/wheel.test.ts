@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { TxClient } from "@/lib/movements/cancellations";
-import { setNextPresentationInTx } from "@/lib/evaluations/presentationsState";
+import { startNextPresentationInTx } from "@/lib/evaluations/presentationsState";
 import {
   computeTargetRotation,
   getSegmentIndexAtAngle,
@@ -215,7 +215,11 @@ function createFakeWheelTx(overrides?: Partial<FakeWheelDb>) {
         };
       }
 
-      // Queries used by loadPresentationsOverviewInTx & setNextPresentationInTx
+      // Queries used by loadPresentationsOverviewInTx & startNextPresentationInTx
+      if (text.includes("SELECT number FROM slots WHERE team_number IS NULL")) {
+        const free = db.slots.filter((s) => s.team_number === null);
+        return { rows: free.map((s) => ({ number: s.number })) as T[], rowCount: free.length };
+      }
       if (text.includes("SELECT number, name FROM teams ORDER BY number ASC")) {
         return {
           rows: [...db.teams].sort((a, b) => a.number - b.number) as T[],
@@ -259,9 +263,9 @@ function createFakeWheelTx(overrides?: Partial<FakeWheelDb>) {
         }
         return { rows: [] as T[], rowCount: 0 };
       }
-      if (text.includes("SELECT number FROM teams WHERE number = $1")) {
+      if (text.includes("SELECT number, name FROM teams WHERE number = $1")) {
         const team = db.teams.find((t) => t.number === values[0]);
-        return { rows: (team ? [{ number: team.number }] : []) as T[], rowCount: team ? 1 : 0 };
+        return { rows: (team ? [team] : []) as T[], rowCount: team ? 1 : 0 };
       }
       if (text.includes("SELECT status FROM presentations WHERE team_number = $1")) {
         const p = db.presentations.get(values[0] as number);
@@ -509,7 +513,7 @@ describe("Presentation order wheel server state & spin transactions", () => {
     expect(raceDb.db.slotDrawLog).toEqual([]);
   });
 
-  it("advances presentations sequentially with Next team in slot start_time order and refuses if a team is already current", async () => {
+  it("advances presentations sequentially with startNextPresentationInTx in slot start_time order and refuses if a team is already current", async () => {
     const { db, tx } = createFakeWheelTx();
     await spinWheelInTx(tx, {
       organizerName: "Hamza",
@@ -528,18 +532,18 @@ describe("Presentation order wheel server state & spin transactions", () => {
     });
 
     // Order is Team 2 (10:00) -> Team 1 (10:10) -> Team 3 (10:20) -> Team 4 (10:30)
-    const first = await setNextPresentationInTx(tx, 5);
+    const first = await startNextPresentationInTx(tx, 5);
     expect(first).toBe(2);
     expect(db.presentations.get(2)?.status).toBe("current");
 
-    // Refuses Next team while Team 2 is still current
-    await expect(setNextPresentationInTx(tx, 5)).rejects.toMatchObject({
+    // Refuses starting next while Team 2 is still presenting
+    await expect(startNextPresentationInTx(tx, 5)).rejects.toMatchObject({
       status: 409,
     });
 
-    // Finish Team 2 manually in fake state -> Next team moves to Team 1 (10:10)
+    // Finish Team 2 manually in fake state -> Start next moves to Team 1 (10:10)
     db.presentations.set(2, { status: "finished", extra_seconds: 0 });
-    const second = await setNextPresentationInTx(tx, 5);
+    const second = await startNextPresentationInTx(tx, 5);
     expect(second).toBe(1);
     expect(db.presentations.get(1)?.status).toBe("current");
   });

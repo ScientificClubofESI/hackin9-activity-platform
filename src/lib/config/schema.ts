@@ -257,6 +257,7 @@ export const hackinConfigSchema = z
         }),
       ui_language: nonEmptyTrimmedString,
       one_submission_per_device_per_team: z.boolean(),
+      close_grace_seconds: z.number().int().min(0).max(300).default(10),
     }),
   })
   .superRefine((cfg, ctx) => {

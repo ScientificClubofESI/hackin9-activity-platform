@@ -10,12 +10,11 @@ import {
   buildEvaluationsJson,
 } from "../exportFormatters";
 import {
-  closeEvaluationWindowInTx,
+  cancelStartInTx,
   finishPresentationInTx,
   loadPresentationsOverviewInTx,
-  openEvaluationWindowInTx,
   reopenPresentationInTx,
-  setCurrentPresentationInTx,
+  startPresentationInTx,
 } from "../presentationsState";
 import {
   computeTeamEvaluationStats,
@@ -29,11 +28,13 @@ const mockCookies = vi.fn();
 const mockHeaders = vi.fn();
 const mockBroadcast = vi.fn().mockResolvedValue(undefined);
 
+let mockCloseGraceSeconds = 10;
 let mockPresentationRow: {
   team_number: number;
   status: string;
   window_open: boolean;
   opened_at: string | null;
+  closed_at?: string | null;
 } | null = null;
 let mockTeamRow: { number: number; name: string } | null = null;
 const mockInsertedPayloads: Array<Record<string, unknown>> = [];
@@ -64,6 +65,7 @@ vi.mock("@/lib/config/loader", () => ({
       justification: { min_length: 10, max_length: 300 },
       ui_language: "en",
       one_submission_per_device_per_team: true,
+      close_grace_seconds: mockCloseGraceSeconds,
     },
   }),
 }));
@@ -114,11 +116,13 @@ describe("public anonymous evaluation routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInsertedPayloads.length = 0;
+    mockCloseGraceSeconds = 10;
     mockPresentationRow = {
       team_number: 2,
       status: "current",
       window_open: true,
       opened_at: "2026-12-03T10:15:00.000Z",
+      closed_at: null,
     };
     mockTeamRow = { number: 2, name: "Team Beta" };
   });
@@ -179,12 +183,13 @@ describe("public anonymous evaluation routes", () => {
     );
     expect(overBound.ok).toBe(false);
 
-    // Window closed -> 409
+    // Upcoming team -> 409
     mockPresentationRow = {
       team_number: 2,
-      status: "current",
+      status: "upcoming",
       window_open: false,
-      opened_at: "2026-12-03T10:15:00.000Z",
+      opened_at: null,
+      closed_at: null,
     };
     const closedRes = await POST(
       new Request("http://localhost/api/evaluations", {
@@ -198,6 +203,73 @@ describe("public anonymous evaluation routes", () => {
       }),
     );
     expect(closedRes.status).toBe(409);
+
+    // Grace period: accepted within 10s after finish with created_at = opened_at
+    mockPresentationRow = {
+      team_number: 2,
+      status: "finished",
+      window_open: false,
+      opened_at: "2026-12-03T10:15:00.000Z",
+      closed_at: new Date(Date.now() - 4_000).toISOString(),
+    };
+    const graceRes = await POST(
+      new Request("http://localhost/api/evaluations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamNumber: 2,
+          score: 4,
+          justification: "Solid demo and architecture.",
+        }),
+      }),
+    );
+    expect(graceRes.status).toBe(201);
+    expect(mockInsertedPayloads.at(-1)?.created_at).toBe(
+      "2026-12-03T10:15:00.000Z",
+    );
+
+    // Expired grace period (15s > 10s) -> 409
+    mockPresentationRow = {
+      team_number: 2,
+      status: "finished",
+      window_open: false,
+      opened_at: "2026-12-03T10:15:00.000Z",
+      closed_at: new Date(Date.now() - 15_000).toISOString(),
+    };
+    const expiredRes = await POST(
+      new Request("http://localhost/api/evaluations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamNumber: 2,
+          score: 4,
+          justification: "Solid demo and architecture.",
+        }),
+      }),
+    );
+    expect(expiredRes.status).toBe(409);
+
+    // Disabled grace period (0s) -> 409 even 1s after finish
+    mockCloseGraceSeconds = 0;
+    mockPresentationRow = {
+      team_number: 2,
+      status: "finished",
+      window_open: false,
+      opened_at: "2026-12-03T10:15:00.000Z",
+      closed_at: new Date(Date.now() - 1_000).toISOString(),
+    };
+    const disabledGraceRes = await POST(
+      new Request("http://localhost/api/evaluations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamNumber: 2,
+          score: 4,
+          justification: "Solid demo and architecture.",
+        }),
+      }),
+    );
+    expect(disabledGraceRes.status).toBe(409);
   });
 
   it("inserts ONLY allowed columns with created_at = opened_at and NEVER touches cookies/headers/session", async () => {
@@ -266,6 +338,7 @@ describe("presentation state machine & single-current enforcement", () => {
       { number: 1, start_time: "10:12", team_number: 2 },
       { number: 2, start_time: "10:00", team_number: 1 },
     ];
+    const evalCounts = new Map<number, number>();
     const pres = new Map<
       number,
       {
@@ -287,11 +360,22 @@ describe("presentation state machine & single-current enforcement", () => {
           const found = teams.find((t) => t.number === values[0]);
           return { rows: (found ? [found] : []) as T[], rowCount: found ? 1 : 0 };
         }
+        if (text.includes("FROM slots WHERE team_number IS NULL")) {
+          return { rows: [] as T[], rowCount: 0 };
+        }
         if (text.includes("FROM slots")) {
           return { rows: slots as T[], rowCount: slots.length };
         }
+        if (text.includes("FROM evaluations") && text.includes("WHERE team_number = $1")) {
+          const cnt = evalCounts.get(values[0] as number) ?? 0;
+          return { rows: [{ eval_count: cnt }] as T[], rowCount: 1 };
+        }
         if (text.includes("FROM evaluations") && text.includes("GROUP BY")) {
-          return { rows: [] as T[], rowCount: 0 };
+          const rows = Array.from(evalCounts.entries()).map(([team_number, eval_count]) => ({
+            team_number,
+            eval_count,
+          }));
+          return { rows: rows as T[], rowCount: rows.length };
         }
         if (text.includes("FROM presentations") && text.includes("WHERE status = 'current' AND team_number <> $1")) {
           const other = Array.from(pres.values()).find(
@@ -327,69 +411,92 @@ describe("presentation state machine & single-current enforcement", () => {
           pres.set(teamNum, {
             team_number: teamNum,
             status: "current",
-            window_open: false,
+            window_open: true,
             extra_seconds: existing?.extra_seconds ?? 0,
-            opened_at: existing?.opened_at ?? null,
-            closed_at: existing?.closed_at ?? null,
+            opened_at: "2026-12-03T10:00:00Z",
+            closed_at: null,
           });
           return { rows: [] as T[], rowCount: 1 };
         }
         if (text.startsWith("UPDATE presentations")) {
           const teamNum = values[0] as number;
           const cur = pres.get(teamNum)!;
-          if (text.includes("window_open = true")) {
-            cur.window_open = true;
-            cur.opened_at = cur.opened_at ?? "2026-12-03T10:00:00Z";
-          } else if (text.includes("SET status = 'finished'")) {
+          if (text.includes("SET status = 'finished'")) {
             cur.status = "finished";
             cur.window_open = false;
             cur.closed_at = "2026-12-03T10:15:00Z";
+          } else if (text.includes("SET status = 'upcoming'")) {
+            cur.status = "upcoming";
+            cur.window_open = false;
+            cur.opened_at = null;
+            cur.closed_at = null;
           } else if (text.includes("SET status = 'current'")) {
             cur.status = "current";
-            cur.window_open = false;
+            cur.window_open = true;
+            cur.opened_at = cur.opened_at ?? "2026-12-03T10:00:00Z";
             cur.closed_at = null;
-          } else if (text.includes("window_open = false")) {
-            cur.window_open = false;
           }
           return { rows: [] as T[], rowCount: 1 };
         }
         throw new Error(`Unexpected SQL in test: ${text}`);
       },
     };
-    return { tx, pres };
+    return { tx, pres, evalCounts };
   }
 
-  it("orders by slot start_time with No slot last, enforces single-current, and handles reopen", async () => {
-    const { tx, pres } = createFakePresTx();
+  it("orders by slot start_time, auto-opens on start, enforces single-current, guards cancelStart, and handles reopen", async () => {
+    const { tx, pres, evalCounts } = createFakePresTx();
 
     const overview = await loadPresentationsOverviewInTx(tx, 10);
     expect(overview.map((p) => p.teamNumber)).toEqual([1, 2, 3]);
+    expect(overview.map((p) => p.position)).toEqual([1, 2, 3]);
     expect(overview[0].grantedTimeLabel).toBe("10 min + 1 min");
     expect(overview[2].slotLabel).toBe("No slot");
 
-    await setCurrentPresentationInTx(tx, 1);
-    await expect(setCurrentPresentationInTx(tx, 2)).rejects.toThrow(
-      /currently presenting/i,
+    // Start sets current + window_open = true in one commit
+    await startPresentationInTx(tx, 1);
+    expect(pres.get(1)?.status).toBe("current");
+    expect(pres.get(1)?.window_open).toBe(true);
+    expect(pres.get(1)?.opened_at).toBeTruthy();
+
+    // Refuses starting another team while Team 1 is current, naming Team 1
+    await expect(startPresentationInTx(tx, 2)).rejects.toThrow(
+      /1 · Team Alpha is currently presenting/i,
     );
 
-    await openEvaluationWindowInTx(tx, 1);
-    expect(pres.get(1)?.window_open).toBe(true);
-
-    await closeEvaluationWindowInTx(tx, 1);
+    // Cancel start succeeds when 0 evaluations exist -> back to upcoming + closed
+    await cancelStartInTx(tx, 1);
+    expect(pres.get(1)?.status).toBe("upcoming");
     expect(pres.get(1)?.window_open).toBe(false);
+    expect(pres.get(1)?.opened_at).toBeNull();
+
+    // Re-start Team 1, simulate evaluation received -> cancelStart MUST refuse, finish works
+    await startPresentationInTx(tx, 1);
+    evalCounts.set(1, 1);
+    await expect(cancelStartInTx(tx, 1)).rejects.toThrow(
+      "Evaluations were already received for this team, use Finish instead.",
+    );
 
     await finishPresentationInTx(tx, 1);
     expect(pres.get(1)?.status).toBe("finished");
+    expect(pres.get(1)?.window_open).toBe(false);
+    expect(pres.get(1)?.closed_at).toBeTruthy();
 
-    await setCurrentPresentationInTx(tx, 2);
-    // Cannot reopen team 1 while team 2 is current
+    // Refuses starting finished team directly
+    await expect(startPresentationInTx(tx, 1)).rejects.toThrow(/Use Reopen/i);
+
+    await startPresentationInTx(tx, 2);
+    // Cannot reopen Team 1 while Team 2 is current
     await expect(reopenPresentationInTx(tx, 1)).rejects.toThrow(
-      /Finish it before reopening/i,
+      /currently presenting/i,
     );
 
     await finishPresentationInTx(tx, 2);
+    const originalOpenedAt = pres.get(1)?.opened_at;
     await reopenPresentationInTx(tx, 1);
     expect(pres.get(1)?.status).toBe("current");
+    expect(pres.get(1)?.window_open).toBe(true);
+    expect(pres.get(1)?.opened_at).toBe(originalOpenedAt);
 
     // Unique index violation maps clearly
     const mapped = mapPgError({

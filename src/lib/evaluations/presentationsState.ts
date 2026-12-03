@@ -1,3 +1,4 @@
+import { formatTeamLabel } from "@/lib/formatters";
 import type { TxClient } from "@/lib/movements/cancellations";
 import { MovementError } from "@/lib/movements/errors";
 import { formatSlotStartTime } from "@/lib/purchases/formatters";
@@ -6,6 +7,7 @@ import { formatGrantedTime } from "./validation";
 export type PresentationStatus = "upcoming" | "current" | "finished";
 
 export interface PresentationRow {
+  position: number;
   teamNumber: number;
   teamName: string;
   slotNumber: number | null;
@@ -58,7 +60,12 @@ export async function loadPresentationsOverviewInTx(
 
   const slotByTeam = new Map(
     slotsRes.rows
-      .filter((s): s is { number: number; start_time: string; team_number: number } => s.team_number !== null)
+      .filter(
+        (
+          s,
+        ): s is { number: number; start_time: string; team_number: number } =>
+          s.team_number !== null,
+      )
       .map((s) => [s.team_number, s]),
   );
   const presByTeam = new Map(presRes.rows.map((p) => [p.team_number, p]));
@@ -66,7 +73,7 @@ export async function loadPresentationsOverviewInTx(
     countsRes.rows.map((c) => [c.team_number, c.eval_count]),
   );
 
-  const combined: PresentationRow[] = teamsRes.rows.map((team) => {
+  const combined = teamsRes.rows.map((team) => {
     const slot = slotByTeam.get(team.number);
     const pres = presByTeam.get(team.number);
     const startTime = slot ? formatSlotStartTime(slot.start_time) : null;
@@ -80,7 +87,7 @@ export async function loadPresentationsOverviewInTx(
       slotLabel: startTime ?? "No slot",
       extraSeconds,
       grantedTimeLabel: formatGrantedTime(baseMinutes, extraSeconds),
-      status: pres?.status ?? "upcoming",
+      status: pres?.status ?? ("upcoming" as PresentationStatus),
       windowOpen: pres?.window_open ?? false,
       openedAt: pres?.opened_at ?? null,
       closedAt: pres?.closed_at ?? null,
@@ -89,7 +96,7 @@ export async function loadPresentationsOverviewInTx(
   });
 
   // Sort by slot start_time ascending; teams without a slot go last ordered by team number.
-  return combined.sort((a, b) => {
+  combined.sort((a, b) => {
     if (a.slotStartTime && b.slotStartTime) {
       const cmp = a.slotStartTime.localeCompare(b.slotStartTime);
       if (cmp !== 0) return cmp;
@@ -99,85 +106,135 @@ export async function loadPresentationsOverviewInTx(
     if (!a.slotStartTime && b.slotStartTime) return 1;
     return a.teamNumber - b.teamNumber;
   });
+
+  return combined.map((row, idx) => ({
+    position: idx + 1,
+    ...row,
+  }));
 }
 
-async function assertTeamExists(tx: TxClient, teamNumber: number): Promise<void> {
-  const res = await tx.query<{ number: number }>(
-    `SELECT number FROM teams WHERE number = $1 LIMIT 1`,
+async function assertTeamExists(
+  tx: TxClient,
+  teamNumber: number,
+): Promise<{ number: number; name: string }> {
+  const res = await tx.query<{ number: number; name: string }>(
+    `SELECT number, name FROM teams WHERE number = $1 LIMIT 1`,
     [teamNumber],
   );
   if (!res.rows[0]) {
     throw new MovementError("NOT_FOUND", 404, `Team ${teamNumber} not found.`);
   }
+  return res.rows[0];
 }
 
-export async function setCurrentPresentationInTx(
+async function formatTeamNumberLabel(
+  tx: TxClient,
+  teamNumber: number,
+): Promise<string> {
+  const res = await tx.query<{ number: number; name: string }>(
+    `SELECT number, name FROM teams WHERE number = $1 LIMIT 1`,
+    [teamNumber],
+  );
+  return res.rows[0]
+    ? formatTeamLabel(res.rows[0].number, res.rows[0].name)
+    : `Team ${teamNumber}`;
+}
+
+async function assertNoOtherCurrentTeam(
+  tx: TxClient,
+  excludeTeamNumber?: number,
+): Promise<void> {
+  const activeRes =
+    excludeTeamNumber !== undefined
+      ? await tx.query<{ team_number: number }>(
+          `SELECT team_number
+           FROM presentations
+           WHERE status = 'current' AND team_number <> $1
+           LIMIT 1
+           FOR UPDATE`,
+          [excludeTeamNumber],
+        )
+      : await tx.query<{ team_number: number }>(
+          `SELECT team_number
+           FROM presentations
+           WHERE status = 'current'
+           LIMIT 1
+           FOR UPDATE`,
+        );
+
+  if (activeRes.rows[0]) {
+    const activeLabel = await formatTeamNumberLabel(
+      tx,
+      activeRes.rows[0].team_number,
+    );
+    throw new MovementError(
+      "VALIDATION",
+      409,
+      `${activeLabel} is currently presenting. Finish it before starting another team.`,
+    );
+  }
+}
+
+/**
+ * Starts a team's presentation and automatically opens its evaluation window
+ * in one transaction (`status = 'current', window_open = true, opened_at = now(), closed_at = NULL`).
+ */
+export async function startPresentationInTx(
   tx: TxClient,
   teamNumber: number,
 ): Promise<void> {
   await assertTeamExists(tx, teamNumber);
-
-  const activeOther = await tx.query<{ team_number: number }>(
-    `SELECT team_number
-     FROM presentations
-     WHERE status = 'current' AND team_number <> $1
-     LIMIT 1
-     FOR UPDATE`,
-    [teamNumber],
-  );
-  if (activeOther.rows[0]) {
-    throw new MovementError(
-      "VALIDATION",
-      409,
-      `Team ${activeOther.rows[0].team_number} is currently presenting. Finish it before setting another team as current.`,
-    );
-  }
+  await assertNoOtherCurrentTeam(tx, teamNumber);
 
   const selfRes = await tx.query<{ status: PresentationStatus }>(
     `SELECT status FROM presentations WHERE team_number = $1 FOR UPDATE`,
     [teamNumber],
   );
-  if (selfRes.rows[0]?.status === "finished") {
+  const currentStatus = selfRes.rows[0]?.status ?? "upcoming";
+  if (currentStatus === "current") {
     throw new MovementError(
       "VALIDATION",
       409,
-      `Team ${teamNumber}'s presentation is finished. Use Reopen to set it as current again.`,
+      `Team ${teamNumber} is already presenting.`,
     );
   }
-  if (selfRes.rows[0]?.status === "current") {
-    return;
+  if (currentStatus === "finished") {
+    throw new MovementError(
+      "VALIDATION",
+      409,
+      `Team ${teamNumber}'s presentation is finished. Use Reopen instead.`,
+    );
   }
 
   await tx.query(
-    `INSERT INTO presentations (team_number, status, window_open)
-     VALUES ($1, 'current', false)
+    `INSERT INTO presentations (team_number, status, window_open, opened_at, closed_at)
+     VALUES ($1, 'current', true, now(), NULL)
      ON CONFLICT (team_number) DO UPDATE
        SET status = 'current',
-           window_open = false`,
+           window_open = true,
+           opened_at = now(),
+           closed_at = NULL`,
     [teamNumber],
   );
 }
 
 /**
- * Selects the next 'upcoming' team according to slot presentation order and
- * marks it as 'current'. Refuses if any team is already presenting.
+ * Starts the next 'upcoming' team in slot presentation order once the order draw is complete.
  */
-export async function setNextPresentationInTx(
+export async function startNextPresentationInTx(
   tx: TxClient,
   baseMinutes: number,
 ): Promise<number> {
-  const activeRes = await tx.query<{ team_number: number }>(
-    `SELECT team_number
-     FROM presentations
-     WHERE status = 'current'
-     LIMIT 1
-     FOR UPDATE`,
+  await assertNoOtherCurrentTeam(tx);
+
+  const freeSlotsRes = await tx.query<{ number: number }>(
+    `SELECT number FROM slots WHERE team_number IS NULL`,
   );
-  if (activeRes.rows[0]) {
+  if (freeSlotsRes.rows.length > 0) {
     throw new MovementError(
       "VALIDATION",
       409,
-      `Team ${activeRes.rows[0].team_number} is currently presenting. Finish it before advancing to the next team.`,
+      "Complete the presentation order wheel first, or start a specific team manually.",
     );
   }
 
@@ -191,76 +248,13 @@ export async function setNextPresentationInTx(
     );
   }
 
-  await setCurrentPresentationInTx(tx, nextUpcoming.teamNumber);
+  await startPresentationInTx(tx, nextUpcoming.teamNumber);
   return nextUpcoming.teamNumber;
 }
 
-export async function openEvaluationWindowInTx(
-  tx: TxClient,
-  teamNumber: number,
-): Promise<void> {
-  const selfRes = await tx.query<{
-    status: PresentationStatus;
-    window_open: boolean;
-  }>(
-    `SELECT status, window_open
-     FROM presentations
-     WHERE team_number = $1
-     FOR UPDATE`,
-    [teamNumber],
-  );
-  const row = selfRes.rows[0];
-  if (!row || row.status !== "current") {
-    throw new MovementError(
-      "VALIDATION",
-      409,
-      `Team ${teamNumber} must be marked as Current before opening its evaluation window.`,
-    );
-  }
-  if (row.window_open) {
-    return;
-  }
-
-  await tx.query(
-    `UPDATE presentations
-     SET window_open = true,
-         opened_at = COALESCE(opened_at, now())
-     WHERE team_number = $1 AND status = 'current'`,
-    [teamNumber],
-  );
-}
-
-export async function closeEvaluationWindowInTx(
-  tx: TxClient,
-  teamNumber: number,
-): Promise<void> {
-  const selfRes = await tx.query<{
-    status: PresentationStatus;
-    window_open: boolean;
-  }>(
-    `SELECT status, window_open
-     FROM presentations
-     WHERE team_number = $1
-     FOR UPDATE`,
-    [teamNumber],
-  );
-  const row = selfRes.rows[0];
-  if (!row || row.status !== "current") {
-    throw new MovementError(
-      "VALIDATION",
-      409,
-      `Team ${teamNumber} is not currently presenting.`,
-    );
-  }
-
-  await tx.query(
-    `UPDATE presentations
-     SET window_open = false
-     WHERE team_number = $1 AND status = 'current'`,
-    [teamNumber],
-  );
-}
-
+/**
+ * Finishes the active presentation and automatically closes its evaluation window.
+ */
 export async function finishPresentationInTx(
   tx: TxClient,
   teamNumber: number,
@@ -277,7 +271,7 @@ export async function finishPresentationInTx(
     throw new MovementError(
       "VALIDATION",
       409,
-      `Team ${teamNumber} must be Current to finish its presentation.`,
+      `Team ${teamNumber} must be currently presenting to finish.`,
     );
   }
 
@@ -291,26 +285,65 @@ export async function finishPresentationInTx(
   );
 }
 
+/**
+ * Reverts a mistakenly started presentation back to 'upcoming' with window closed,
+ * allowed only when zero evaluations have been received for that team.
+ */
+export async function cancelStartInTx(
+  tx: TxClient,
+  teamNumber: number,
+): Promise<void> {
+  const selfRes = await tx.query<{ status: PresentationStatus }>(
+    `SELECT status
+     FROM presentations
+     WHERE team_number = $1
+     FOR UPDATE`,
+    [teamNumber],
+  );
+  const row = selfRes.rows[0];
+  if (!row || row.status !== "current") {
+    throw new MovementError(
+      "VALIDATION",
+      409,
+      `Team ${teamNumber} is not currently presenting.`,
+    );
+  }
+
+  const countRes = await tx.query<{ eval_count: number }>(
+    `SELECT COUNT(*)::integer AS eval_count
+     FROM evaluations
+     WHERE team_number = $1`,
+    [teamNumber],
+  );
+  if ((countRes.rows[0]?.eval_count ?? 0) > 0) {
+    throw new MovementError(
+      "VALIDATION",
+      409,
+      "Evaluations were already received for this team, use Finish instead.",
+    );
+  }
+
+  await tx.query(
+    `UPDATE presentations
+     SET status = 'upcoming',
+         window_open = false,
+         opened_at = NULL,
+         closed_at = NULL
+     WHERE team_number = $1 AND status = 'current'`,
+    [teamNumber],
+  );
+}
+
+/**
+ * Reopens a finished presentation when no other team is presenting,
+ * reopening its evaluation window and preserving its original opened_at timestamp.
+ */
 export async function reopenPresentationInTx(
   tx: TxClient,
   teamNumber: number,
 ): Promise<void> {
   await assertTeamExists(tx, teamNumber);
-
-  const activeCurrent = await tx.query<{ team_number: number }>(
-    `SELECT team_number
-     FROM presentations
-     WHERE status = 'current'
-     LIMIT 1
-     FOR UPDATE`,
-  );
-  if (activeCurrent.rows[0]) {
-    throw new MovementError(
-      "VALIDATION",
-      409,
-      `Team ${activeCurrent.rows[0].team_number} is currently presenting. Finish it before reopening another team.`,
-    );
-  }
+  await assertNoOtherCurrentTeam(tx, teamNumber);
 
   const selfRes = await tx.query<{ status: PresentationStatus }>(
     `SELECT status
@@ -323,14 +356,15 @@ export async function reopenPresentationInTx(
     throw new MovementError(
       "VALIDATION",
       409,
-      `Only finished presentations can be reopened.`,
+      "Only finished presentations can be reopened.",
     );
   }
 
   await tx.query(
     `UPDATE presentations
      SET status = 'current',
-         window_open = false,
+         window_open = true,
+         opened_at = COALESCE(opened_at, now()),
          closed_at = NULL
      WHERE team_number = $1 AND status = 'finished'`,
     [teamNumber],

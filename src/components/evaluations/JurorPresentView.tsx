@@ -125,7 +125,7 @@ export function JurorPresentView({
           <Card>
             <EmptyState
               title="No finished presentations yet"
-              description="Teams appear here once their presentation is marked Finished in Window Control."
+              description="Teams appear here once their presentation is marked Finished in Presentation Control."
             />
           </Card>
         ) : (
