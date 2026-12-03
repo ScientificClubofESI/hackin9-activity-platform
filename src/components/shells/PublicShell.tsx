@@ -1,35 +1,26 @@
 import type { ReactNode } from "react";
-import { Badge, BrandLogo } from "@/components/ui";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { BrandLogo } from "@/components/ui";
 
 export interface PublicShellProps {
-  eventName: string;
   evaluationButton?: ReactNode;
   children: ReactNode;
 }
 
 /**
- * Shell for unauthenticated HackPoints access screens.
+ * Minimal unauthenticated shell: top bar displays the unmodified brand logo
+ * aligned with the main content column (optional evaluationButton for non-access public screens).
  */
-export function PublicShell({
-  eventName,
-  evaluationButton,
-  children,
-}: PublicShellProps) {
+export function PublicShell({ evaluationButton, children }: PublicShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 py-3">
+          <div className="inline-flex min-h-11 items-center">
             <BrandLogo variant="textual" height={28} />
-            <span className="hidden text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] sm:inline">
-              {PRODUCT_NAME}
-            </span>
           </div>
-          <div className="flex items-center gap-2.5">
-            {evaluationButton}
-            <Badge variant="cyan">{eventName}</Badge>
-          </div>
+          {evaluationButton ? (
+            <div className="flex items-center">{evaluationButton}</div>
+          ) : null}
         </div>
       </header>
 

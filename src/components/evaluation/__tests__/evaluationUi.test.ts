@@ -320,7 +320,6 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       React.createElement(
         PublicShellComp,
         {
-          eventName: "HackIn9",
           evaluationButton: React.createElement(EvaluationBar, {
             href: "/evaluate",
             config: EVAL_CONFIG,

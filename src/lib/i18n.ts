@@ -24,10 +24,14 @@ export const UI_TEXT = {
     forbidden: "You do not have permission to perform this action.",
   },
   access: {
+    welcomeHeading: `Welcome to ${PRODUCT_NAME}`,
+    welcomeBody: (eventName: string) =>
+      `Earn Hack Points by taking part in the ${eventName} activities, spend them on presentation slots and extra time, and follow your team's progress.`,
     title: `${PRODUCT_NAME} Access`,
     subtitle: "Select your space and enter your 4-digit access code.",
     roleSelectLabel: "Team or Role",
     roleSelectPlaceholder: "Choose a team or role...",
+    technicalTeamLabel: "Technical Team",
     codeLabel: "4-digit access code",
     codePlaceholder: "••••",
     submitButton: "Sign in",

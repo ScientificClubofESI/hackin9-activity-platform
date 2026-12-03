@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
 import { PublicShell } from "@/components/shells";
 import {
   Alert,
@@ -16,7 +15,7 @@ import {
   startNavigationProgress,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
-import { formatTeamLabel } from "@/lib/formatters";
+import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
 export interface AccessFormProps {
@@ -110,63 +109,77 @@ export function AccessForm({
     }
   }
 
+  const sortedTeams = [...teams].sort((a, b) => a.number - b.number);
+  const resolvedTechLabel = formatRoleLabel(
+    technicalTeamLabel,
+    UI_TEXT.access.technicalTeamLabel,
+  );
+
   return (
-    <PublicShell eventName={eventName}>
-      <Card>
-        <CardHeader>
-          <CardTitle>{UI_TEXT.access.title}</CardTitle>
-          <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
-        </CardHeader>
+    <PublicShell>
+      <div className="space-y-6">
+        <div className="space-y-2 text-center">
+          <h1 className="text-[var(--text-2xl)] font-bold leading-tight text-[var(--color-text-primary)]">
+            {UI_TEXT.access.welcomeHeading}
+          </h1>
+          <p className="text-[var(--text-sm)] leading-relaxed text-[var(--color-text-muted)]">
+            {UI_TEXT.access.welcomeBody(eventName)}
+          </p>
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Select
-            label={UI_TEXT.access.roleSelectLabel}
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            disabled={submitting}
-            required
-          >
-            <option value="">{UI_TEXT.access.roleSelectPlaceholder}</option>
-            <option value="tech" className="capitalize">
-              {technicalTeamLabel}
-            </option>
-            {teams.map((team) => (
-              <option key={team.number} value={String(team.number)}>
-                {formatTeamLabel(team.number, team.name)}
-              </option>
-            ))}
-          </Select>
+        <Card>
+          <CardHeader>
+            <CardTitle>{UI_TEXT.access.title}</CardTitle>
+            <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
+          </CardHeader>
 
-          <Input
-            ref={codeInputRef}
-            label={UI_TEXT.access.codeLabel}
-            type="password"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder={UI_TEXT.access.codePlaceholder}
-            maxLength={codeLength}
-            value={code}
-            disabled={submitting}
-            onChange={(e) =>
-              setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
-            }
-            required
-          />
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Select
+              label={UI_TEXT.access.roleSelectLabel}
+              placeholder={UI_TEXT.access.roleSelectPlaceholder}
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              disabled={submitting}
+              required
+            >
+              {sortedTeams.map((team) => (
+                <option key={team.number} value={String(team.number)}>
+                  {formatTeamLabel(team.number, team.name)}
+                </option>
+              ))}
+              <option value="tech">{resolvedTechLabel}</option>
+            </Select>
 
-          {error ? <Alert variant="error">{error}</Alert> : null}
+            <Input
+              ref={codeInputRef}
+              label={UI_TEXT.access.codeLabel}
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder={UI_TEXT.access.codePlaceholder}
+              maxLength={codeLength}
+              value={code}
+              disabled={submitting}
+              onChange={(e) =>
+                setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
+              }
+              required
+            />
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            className="w-full"
-            loading={submitting}
-          >
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
-            <span>{UI_TEXT.access.submitButton}</span>
-          </Button>
-        </form>
-      </Card>
+            {error ? <Alert variant="error">{error}</Alert> : null}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="w-full"
+              loading={submitting}
+            >
+              {submitting ? UI_TEXT.access.signingIn : UI_TEXT.access.submitButton}
+            </Button>
+          </form>
+        </Card>
+      </div>
     </PublicShell>
   );
 }

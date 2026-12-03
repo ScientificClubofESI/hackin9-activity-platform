@@ -39,6 +39,7 @@ import {
 } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { formatTeamLabel } from "@/lib/formatters";
+import { UI_TEXT } from "@/lib/i18n";
 
 interface SampleRow {
   teamNumber: number;
@@ -1171,6 +1172,63 @@ export function DesignShowcase() {
             }}
           />
         </div>
+
+        {/* Access Page Header, Welcome & Sign-In Card */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Access Page Layout (/)</CardTitle>
+            <CardDescription>
+              Logo-only PublicShell bar aligned with content, concrete i18n welcome copy, sorted Team or Role select with Technical Team last, and text-only Sign in CTA.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
+            <div className="border-b border-[var(--color-border-dark)]">
+              <div className="mx-auto flex w-full max-w-md items-center px-4 py-3">
+                <div className="inline-flex min-h-11 items-center">
+                  <BrandLogo variant="textual" height={28} />
+                </div>
+              </div>
+            </div>
+
+            <div className="mx-auto w-full max-w-md space-y-6 px-4 py-8">
+              <div className="space-y-2 text-center">
+                <h2 className="text-[var(--text-2xl)] font-bold leading-tight text-[var(--color-text-primary)]">
+                  {UI_TEXT.access.welcomeHeading}
+                </h2>
+                <p className="text-[var(--text-sm)] leading-relaxed text-[var(--color-text-muted)]">
+                  {UI_TEXT.access.welcomeBody("HackIn9")}
+                </p>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>{UI_TEXT.access.title}</CardTitle>
+                  <CardDescription>{UI_TEXT.access.subtitle}</CardDescription>
+                </CardHeader>
+                <div className="space-y-4">
+                  <Select
+                    label={UI_TEXT.access.roleSelectLabel}
+                    placeholder={UI_TEXT.access.roleSelectPlaceholder}
+                    defaultValue=""
+                  >
+                    <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+                    <option value="2">{formatTeamLabel(2, "Team Bravo")}</option>
+                    <option value="tech">{UI_TEXT.access.technicalTeamLabel}</option>
+                  </Select>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Button variant="primary" size="lg" className="w-full">
+                      {UI_TEXT.access.submitButton}
+                    </Button>
+                    <Button variant="primary" size="lg" className="w-full" loading>
+                      {UI_TEXT.access.signingIn}
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </div>
+        </Card>
 
         {/* Evaluation Header Button & Dedicated /evaluate Page */}
         <Card>

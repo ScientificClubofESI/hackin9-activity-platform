@@ -6,6 +6,19 @@ export function formatTeamLabel(teamNumber: number, teamName: string): string {
   return `${teamNumber} · ${teamName}`;
 }
 
+/**
+ * Capitalizes each word in a config role label (e.g. "technical team" -> "Technical Team"),
+ * falling back to the provided localized label when blank.
+ */
+export function formatRoleLabel(
+  label: string | null | undefined,
+  fallback: string,
+): string {
+  const trimmed = label?.trim();
+  if (!trimmed) return fallback;
+  return trimmed.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 const algiersTimeFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Algiers",
   hour: "2-digit",
