@@ -1,7 +1,7 @@
 
-# HACK-IN — Design Tokens
+# HackIn9 / HackPoints — Design Tokens
 
-These tokens are the shared visual foundation of the HACK-IN frontend.
+These tokens are the shared visual foundation of the HackPoints frontend.
 
 Use these values instead of introducing arbitrary colors, typography or effects.
 

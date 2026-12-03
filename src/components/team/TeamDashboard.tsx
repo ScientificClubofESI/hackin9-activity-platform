@@ -12,6 +12,7 @@ import {
   EmptyState,
   Table,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -121,8 +122,8 @@ export function TeamDashboard({
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="capitalize">
-              {`${data.labels.team} ${data.team.number} — ${data.team.name}`}
+            <CardTitle>
+              {formatTeamLabel(data.team.number, data.team.name)}
             </CardTitle>
             <Badge variant="cyan">
               {`${data.total} ${data.labels.currency_short}`}

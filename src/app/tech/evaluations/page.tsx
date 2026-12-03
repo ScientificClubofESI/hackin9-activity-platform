@@ -13,6 +13,7 @@ import {
   EmptyState,
   Spinner,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -172,7 +173,9 @@ export default function TechEvaluationsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                        {team ? `${team.number}. ${team.name}` : `Team ${item.team_number}`}
+                        {team
+                          ? formatTeamLabel(team.number, team.name)
+                          : `Team ${item.team_number}`}
                       </span>
                       <Badge variant="cyan" className="tabular-nums">
                         {`Score: ${item.score}/5`}

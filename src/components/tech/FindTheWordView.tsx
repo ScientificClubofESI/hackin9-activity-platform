@@ -20,6 +20,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { computeLettersWordsCounter } from "@/lib/rules/lettersWordsCounter";
 import type { LettersWordsCounterParams } from "@/lib/rules/types";
@@ -273,7 +274,7 @@ export function FindTheWordView({
                     value={String(t.number)}
                     disabled={alreadyScored}
                   >
-                    {`${t.number}. ${t.name}${alreadyScored ? " (Recorded)" : ""}`}
+                    {`${formatTeamLabel(t.number, t.name)}${alreadyScored ? " (Recorded)" : ""}`}
                   </option>
                 );
               })}
@@ -371,7 +372,7 @@ export function FindTheWordView({
               header: "Team",
               cell: (row) => (
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {`${row.teamNumber}. ${row.teamName}`}
+                  {formatTeamLabel(row.teamNumber, row.teamName)}
                 </span>
               ),
             },

@@ -22,7 +22,7 @@ export {
   type ConfirmDialogProps,
   type ModalProps,
 } from "./Modal";
-export { Select, type SelectProps } from "./Select";
+export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner";
 export { Switch, type SwitchProps } from "./Switch";
 export { Table, type TableColumn, type TableProps } from "./Table";

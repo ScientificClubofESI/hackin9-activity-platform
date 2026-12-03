@@ -1,12 +1,13 @@
-# HACK-IN — Mandatory Design System Rules
+# HackPoints (HackIn9) — Mandatory Design System Rules
 
-Source of truth for all frontend work. Visual direction matches the HACK-IN landing reference (deep navy `#02153B`, bright cyan `#1FFAEE`, crisp white `#FFFFFF`, Satoshi Variable, top-left logo) adapted for a sober, high-contrast operational tool.
+Source of truth for all frontend work. Visual direction matches the HackIn9 landing reference (deep navy `#02153B`, bright cyan `#1FFAEE`, crisp white `#FFFFFF`, Satoshi Variable, top-left logo) adapted for a sober, high-contrast operational tool.
 
 ## 1. Workflow
 1. Read `.agents/rules/design-system.md`, `docs/design/brand-guidelines.md`, and `docs/design/design-tokens.md`.
 2. Reuse components from `src/components/ui` and tokens from `src/styles/theme.css`.
 3. Never write hex colors, font families, or arbitrary spacing/radii inside components or pages.
-4. If a UI component is missing, add it to `src/components/ui` and showcase every state on `/dev/design`.
+4. Never use the native `<select>`. Always use `src/components/ui/Select`.
+5. If a UI component is missing, add it to `src/components/ui` and showcase every state on `/dev/design`.
 
 ## 2. Color Tokens (Defined Only in `src/styles/theme.css`)
 - **Canvas & Surfaces:** `--color-background` (`#02153B` page background), `--color-surface-dark` (`#071D49` cards/bars/tables), `--color-surface-hover` (`rgba(255, 255, 255, 0.06)` row/item hover).

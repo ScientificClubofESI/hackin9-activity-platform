@@ -1,10 +1,23 @@
 import type { Metadata } from "next";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { getConfig } from "@/lib/config/loader";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "HackIN 2026 — Activity Platform",
-  description: "HackIN 2026 Hack Points and live presentation evaluation platform",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let eventName = "";
+  try {
+    eventName = getConfig().settings.event_name;
+  } catch {
+    eventName = "";
+  }
+
+  return {
+    title: eventName ? `${PRODUCT_NAME} — ${eventName}` : PRODUCT_NAME,
+    description: eventName
+      ? `${PRODUCT_NAME} activity points and live presentation evaluation for ${eventName}`
+      : `${PRODUCT_NAME} activity points and live presentation evaluation`,
+  };
+}
 
 export default function RootLayout({
   children,

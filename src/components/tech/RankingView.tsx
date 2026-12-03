@@ -14,6 +14,7 @@ import {
   EmptyState,
   Table,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -159,7 +160,7 @@ export function RankingView({ initialData }: { initialData: RankingData }) {
                 header: UI_TEXT.tech.ranking.teamHeader,
                 cell: (row) => (
                   <span className="font-bold text-[var(--color-text-primary)]">
-                    {`${row.teamNumber}. ${row.name}`}
+                    {formatTeamLabel(row.teamNumber, row.name)}
                   </span>
                 ),
               },

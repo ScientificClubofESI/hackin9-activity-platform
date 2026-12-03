@@ -1,23 +1,22 @@
 import type { ReactNode } from "react";
 import { Badge, BrandLogo } from "@/components/ui";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { LogoutButton } from "./LogoutButton";
 
 export interface TeamShellProps {
   eventName: string;
   teamLabel: string;
-  teamName: string;
   evaluationBar: ReactNode;
   children: ReactNode;
 }
 
 /**
- * Authenticated team shell.
+ * Authenticated team shell for HackPoints.
  * Reserves the evaluation bar slot at the very top of the viewport.
  */
 export function TeamShell({
   eventName,
   teamLabel,
-  teamName,
   evaluationBar,
   children,
 }: TeamShellProps) {
@@ -33,13 +32,10 @@ export function TeamShell({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                  {eventName}
+                  {`${PRODUCT_NAME} · ${eventName}`}
                 </span>
                 <Badge variant="blue">{teamLabel}</Badge>
               </div>
-              <p className="truncate text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                {teamName}
-              </p>
             </div>
           </div>
 

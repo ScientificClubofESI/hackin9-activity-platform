@@ -1,4 +1,5 @@
 import type { ImgHTMLAttributes } from "react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 export type BrandLogoVariant = "textual" | "mark";
 
@@ -16,18 +17,18 @@ const LOGO_ASSETS: Record<
     src: "/brand/logos/TextualLogo.svg",
     width: 775,
     height: 221,
-    defaultAlt: "HACKIN official logo",
+    defaultAlt: `${PRODUCT_NAME} official logo`,
   },
   mark: {
     src: "/brand/logos/MainLogo.svg",
     width: 236,
     height: 333,
-    defaultAlt: "HACKIN H emblem",
+    defaultAlt: `${PRODUCT_NAME} emblem`,
   },
 };
 
 /**
- * Renders the unmodified official HACK-IN brand logos on dark surfaces.
+ * Renders the unmodified official HackIn9 / HackPoints brand logos on dark surfaces.
  * Never alters aspect ratio, colors, or proportions.
  */
 export function BrandLogo({

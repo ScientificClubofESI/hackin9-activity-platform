@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Lock, MessageSquare, Radio } from "lucide-react";
 import { Alert, Badge, Button, Textarea } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -192,7 +193,9 @@ export function EvaluationBar() {
                   <span>{UI_TEXT.evaluationBar.windowOpenPrefix}</span>
                 </Badge>
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {statusData.teamName ?? `Team ${statusData.teamNumber}`}
+                  {statusData.teamName
+                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
+                    : `Team ${statusData.teamNumber}`}
                 </span>
               </>
             ) : null}
@@ -204,7 +207,9 @@ export function EvaluationBar() {
                   <span>{UI_TEXT.evaluationBar.alreadySentPrefix}</span>
                 </Badge>
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {statusData.teamName ?? `Team ${statusData.teamNumber}`}
+                  {statusData.teamName
+                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
+                    : `Team ${statusData.teamNumber}`}
                 </span>
               </>
             ) : null}
@@ -216,7 +221,9 @@ export function EvaluationBar() {
                   <span>{UI_TEXT.evaluationBar.windowClosedPrefix}</span>
                 </Badge>
                 <span className="font-bold text-[var(--color-text-muted)]">
-                  {statusData.teamName ?? `Team ${statusData.teamNumber}`}
+                  {statusData.teamName
+                    ? formatTeamLabel(statusData.teamNumber!, statusData.teamName)
+                    : `Team ${statusData.teamNumber}`}
                 </span>
               </>
             ) : null}

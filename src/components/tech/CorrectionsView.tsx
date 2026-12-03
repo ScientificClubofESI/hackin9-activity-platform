@@ -19,6 +19,7 @@ import {
   Spinner,
   Table,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
 export interface LedgerMovement {
@@ -368,7 +369,7 @@ export function CorrectionsView({
               </option>
               {teams.map((t) => (
                 <option key={t.number} value={String(t.number)}>
-                  {`${t.number}. ${t.name}`}
+                  {formatTeamLabel(t.number, t.name)}
                 </option>
               ))}
             </Select>
@@ -407,7 +408,17 @@ export function CorrectionsView({
                   ) : null}
                   {row.transfer_id ? (
                     <span>
-                      Transfer paired with Team {row.related_team ?? "?"}
+                      Transfer paired with{" "}
+                      {row.related_team
+                        ? (() => {
+                            const rel = teams.find(
+                              (t) => t.number === row.related_team,
+                            );
+                            return rel
+                              ? formatTeamLabel(rel.number, rel.name)
+                              : `Team ${row.related_team}`;
+                          })()
+                        : "?"}
                     </span>
                   ) : null}
                   {row.status === "cancelled" && row.cancelled_by ? (
@@ -541,7 +552,7 @@ export function CorrectionsView({
               </option>
               {teams.map((t) => (
                 <option key={t.number} value={String(t.number)}>
-                  {`${t.number}. ${t.name}`}
+                  {formatTeamLabel(t.number, t.name)}
                 </option>
               ))}
             </Select>

@@ -1,6 +1,7 @@
 {
-  "name": "hackin-hackpoints",
+  "name": "hackpoints",
   "version": "0.1.0",
+  "description": "HackPoints — HackIn9 activity points and live presentation evaluation app",
   "private": true,
   "scripts": {
     "dev": "next dev",

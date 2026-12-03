@@ -1,9 +1,9 @@
 
-# HACK-IN — Project Instructions
+# HackPoints (HackIn9) — Project Instructions
 
 ## 1. Project Context
 
-This repository contains the HACK-IN project.
+This repository contains the **HackPoints** web application for **HackIn9**.
 
 The project must be developed with a focus on:
 - Code quality.
@@ -46,7 +46,7 @@ These documents must be respected for all frontend work.
 
 - Use reusable components.
 - Keep styling consistent.
-- Respect the HACK-IN design system.
+- Respect the HackIn9 / HackPoints design system.
 - Ensure responsive behavior.
 - Use semantic and accessible HTML.
 - Avoid hardcoded design values when a shared token exists.
@@ -83,10 +83,14 @@ Before any UI work, read `.agents/rules/design-system.md`. Use only components f
 - Report what was changed.
 - Mention anything that remains incomplete.
 
-## 8. Project-Specific Rules (HackIN 2026 Platform)
+## 8. Project-Specific Rules (HackPoints / HackIn9)
+
+### Naming
+- Product name: `HackPoints` (single source: `src/lib/brand.ts`). Event name: `HackIn9` (single source: `config.json`). Always use these names in UI, docs, commits and comments. Never write 'HackIN 2026'.
+- Whole UI in English.
 
 ### Product
-- Web platform for the HackIN 2026 event (Club Scientifique de l'ESI). Part A: Hack Points (HP) awarded by the tech team, each team sees its own history. Part B: anonymous evaluation bar.
+- **HackPoints** web app for the **HackIn9** event (Club Scientifique de l'ESI). Part A: Hack Points (HP) awarded by the tech team, each team sees its own history. Part B: anonymous evaluation bar.
 - Source of truth for requirements: `docs/CDC- Plateforme HackIN 2026.pdf` (rules) and `docs/HackIN_2026_flow_interface_activites.pdf` (flows). If they conflict, the CDC wins; flag the conflict instead of guessing.
 - The whole UI is in English.
 

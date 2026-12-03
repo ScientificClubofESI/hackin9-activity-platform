@@ -7,7 +7,7 @@ import { parseAndValidateConfig } from "@/lib/config/loader";
 function buildValidConfig() {
   return {
     settings: {
-      event_name: "HackIN 2026",
+      event_name: "HackIn9",
       ui_language: "en",
       labels: {
         currency_short: "HP",

@@ -31,7 +31,6 @@ export default async function AccessPage() {
     <AccessForm
       eventName={config.settings.event_name}
       technicalTeamLabel={config.settings.labels.technical_team}
-      teamLabel={config.settings.labels.team}
       codeLength={config.access.code_length}
       teams={teams && teams.length > 0 ? teams : fallbackTeams}
     />

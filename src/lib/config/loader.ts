@@ -5,7 +5,7 @@ import type { HackinConfig } from "./schema";
 let cachedConfig: HackinConfig | null = null;
 
 /**
- * Returns the validated platform configuration from /config.json.
+ * Returns the validated HackPoints configuration from /config.json.
  * Caches in memory during server execution unless `fresh: true` is passed.
  */
 export function getConfig(options?: { fresh?: boolean }): HackinConfig {

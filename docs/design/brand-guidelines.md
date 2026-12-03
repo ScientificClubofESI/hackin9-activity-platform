@@ -1,9 +1,9 @@
 
-# HACK-IN — Brand Guidelines
+# HackIn9 / HackPoints — Brand Guidelines
 
 ## 1. Brand Identity
 
-HACK-IN is a technology-oriented event identity built around innovation, creativity, collaboration and digital energy.
+HackIn9 is a technology-oriented event identity built around innovation, creativity, collaboration and digital energy. HackPoints is the event's activity points and evaluation app.
 
 The visual identity must communicate:
 - Technology and innovation.
@@ -15,12 +15,12 @@ The design should feel modern, bold, clean and energetic.
 
 ## 2. Logo
 
-The HACK-IN logo is a core part of the visual identity.
+The HackIn9 logo is a core part of the visual identity.
 
 ### Logo elements
 - Main logo symbol: the stylized letter "H".
-- Wordmark: the HACK-IN text.
-- Horizontal logo: symbol combined with the HACK-IN wordmark.
+- Wordmark: the HackIn9 text.
+- Horizontal logo: symbol combined with the HackIn9 wordmark.
 - Letter concepts: alternative typographic explorations of the H symbol.
 
 ### Logo usage rules
@@ -137,6 +137,6 @@ Every new page or component must follow these guidelines.
 
 Before implementing a visual element, reuse existing design tokens and components whenever possible.
 
-If a design decision is not covered by this document, choose the simplest solution that preserves the HACK-IN visual identity.
+If a design decision is not covered by this document, choose the simplest solution that preserves the HackIn9 visual identity.
 
 Do not invent new brand colors, fonts or logo variations.

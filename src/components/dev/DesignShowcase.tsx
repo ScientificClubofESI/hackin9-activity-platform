@@ -28,6 +28,8 @@ import {
   Tabs,
   Textarea,
 } from "@/components/ui";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { formatTeamLabel } from "@/lib/formatters";
 
 interface SampleRow {
   teamNumber: number;
@@ -68,6 +70,22 @@ export function DesignShowcase() {
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectVal, setSelectVal] = useState("1");
+  const [selectDefaultVal, setSelectDefaultVal] = useState("");
+  const [selectSearchVal, setSelectSearchVal] = useState("3");
+
+  const longTeamOptions = [
+    "Team Alpha",
+    "Team Bravo",
+    "Team Charlie",
+    "Team Delta",
+    "Team Echo",
+    "Team Foxtrot",
+    "Team Golf",
+    "Team Hotel",
+    "Team India",
+    "Team Juliet",
+    "Team Kilo",
+  ];
 
   return (
     <div className="min-h-screen bg-[var(--color-background)]">
@@ -75,7 +93,7 @@ export function DesignShowcase() {
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
             <BrandLogo variant="textual" height={30} />
-            <Badge variant="cyan">DEV / DESIGN SYSTEM</Badge>
+            <Badge variant="cyan">{`${PRODUCT_NAME} · DESIGN SYSTEM`}</Badge>
           </div>
           <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
             Development-only visual review
@@ -210,13 +228,71 @@ export function DesignShowcase() {
             <Input label="Disabled Input" defaultValue="Locked" disabled />
 
             <Select
-              label="Team Selector"
+              label="Select — Default"
+              value={selectDefaultVal}
+              onChange={(e) => setSelectDefaultVal(e.target.value)}
+            >
+              <option value="">Choose a team...</option>
+              <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+              <option value="2">{formatTeamLabel(2, "Team Bravo")}</option>
+            </Select>
+
+            <Select
+              label="Select — Selected & Disabled Option"
               value={selectVal}
               onChange={(e) => setSelectVal(e.target.value)}
+              hint="Option 2 is dimmed and disabled"
             >
-              <option value="1">Team 1 — Team Alpha</option>
-              <option value="2">Team 2 — Team Bravo</option>
+              <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+              <option value="2" disabled>
+                {`${formatTeamLabel(2, "Team Bravo")} (Recorded)`}
+              </option>
+              <option value="3">{formatTeamLabel(3, "Team Charlie")}</option>
             </Select>
+
+            <Select
+              label="Select — Error State"
+              value=""
+              onChange={() => undefined}
+              error="Please select a target team."
+            >
+              <option value="">Select a team...</option>
+              <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+            </Select>
+
+            <Select
+              label="Select — Long List (>8 options with Search)"
+              value={selectSearchVal}
+              onChange={(e) => setSelectSearchVal(e.target.value)}
+              hint="Search input appears automatically when >8 options exist"
+            >
+              <option value="">Choose a team...</option>
+              {longTeamOptions.map((name, idx) => (
+                <option
+                  key={name}
+                  value={String(idx + 1)}
+                  disabled={idx === 4}
+                >
+                  {`${formatTeamLabel(idx + 1, name)}${idx === 4 ? " (Served)" : ""}`}
+                </option>
+              ))}
+            </Select>
+
+            <div className="sm:col-span-2 pb-56">
+              <Select
+                label="Select — Open Panel Preview"
+                value="1"
+                initialOpen
+                onChange={() => undefined}
+                hint="Interactive custom listbox using theme tokens"
+              >
+                <option value="1">{formatTeamLabel(1, "Team Alpha")}</option>
+                <option value="2" disabled>
+                  {`${formatTeamLabel(2, "Team Bravo")} (Taken)`}
+                </option>
+                <option value="3">{formatTeamLabel(3, "Team Charlie")}</option>
+              </Select>
+            </div>
 
             <Counter
               label="Validated Letters"
@@ -374,7 +450,7 @@ export function DesignShowcase() {
                 header: "Team",
                 cell: (r) => (
                   <span className="font-bold text-[var(--color-text-primary)]">
-                    {`${r.teamNumber}. ${r.teamName}`}
+                    {formatTeamLabel(r.teamNumber, r.teamName)}
                   </span>
                 ),
               },

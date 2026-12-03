@@ -14,12 +14,12 @@ import {
   Input,
   Select,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
 export interface AccessFormProps {
   eventName: string;
   technicalTeamLabel: string;
-  teamLabel: string;
   codeLength: number;
   teams: Array<{ number: number; name: string }>;
 }
@@ -27,7 +27,6 @@ export interface AccessFormProps {
 export function AccessForm({
   eventName,
   technicalTeamLabel,
-  teamLabel,
   codeLength,
   teams,
 }: AccessFormProps) {
@@ -110,7 +109,7 @@ export function AccessForm({
             </option>
             {teams.map((team) => (
               <option key={team.number} value={String(team.number)}>
-                {`${teamLabel} ${team.number} — ${team.name}`}
+                {formatTeamLabel(team.number, team.name)}
               </option>
             ))}
           </Select>

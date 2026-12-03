@@ -4,6 +4,7 @@ import { ArrowLeft, Clock } from "lucide-react";
 import { ActivityHeader, TeamActivityTable } from "@/components/activity";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { getConfig } from "@/lib/config/loader";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import type { RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
@@ -120,7 +121,7 @@ export default async function ActivityDetailPlaceholderPage({
               header: "Team",
               cell: (r) => (
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {`${r.teamNumber}. ${r.teamName}`}
+                  {formatTeamLabel(r.teamNumber, r.teamName)}
                 </span>
               ),
             },

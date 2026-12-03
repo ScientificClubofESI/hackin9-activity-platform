@@ -11,6 +11,7 @@ import {
   CardTitle,
   Table,
 } from "@/components/ui";
+import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 
 export interface ConfirmationEntry {
@@ -70,7 +71,7 @@ export function ConfirmationScreen({
               header: "Team",
               cell: (row) => (
                 <span className="font-bold text-[var(--color-text-primary)]">
-                  {`${row.teamNumber}. ${row.teamName}`}
+                  {formatTeamLabel(row.teamNumber, row.teamName)}
                 </span>
               ),
             },

@@ -4,6 +4,7 @@ import { TeamShell } from "@/components/shells";
 import { TeamDashboard } from "@/components/team/TeamDashboard";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config/loader";
+import { formatTeamLabel } from "@/lib/formatters";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -54,8 +55,7 @@ export default async function TeamPage() {
   return (
     <TeamShell
       eventName={config.settings.event_name}
-      teamLabel={`${config.settings.labels.team} ${teamRes.data.number}`}
-      teamName={teamRes.data.name}
+      teamLabel={formatTeamLabel(teamRes.data.number, teamRes.data.name)}
       evaluationBar={<EvaluationBar />}
     >
       <TeamDashboard

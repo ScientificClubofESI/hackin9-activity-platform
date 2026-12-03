@@ -3,12 +3,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, UserCheck } from "lucide-react";
+import { UserCheck } from "lucide-react";
 import {
   OrganizerProvider,
   useOrganizer,
 } from "@/components/tech/OrganizerContext";
-import { Badge, BrandLogo } from "@/components/ui";
+import { Badge, BrandLogo, Select } from "@/components/ui";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { UI_TEXT } from "@/lib/i18n";
 import { LogoutButton } from "./LogoutButton";
 
@@ -26,27 +27,26 @@ function OrganizerTopBarSelect() {
 
   return (
     <div className="flex items-center gap-2">
-      <label
-        htmlFor="topbar-organizer-select"
-        className="hidden items-center gap-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] sm:inline-flex"
-      >
+      <span className="hidden items-center gap-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] sm:inline-flex">
         <UserCheck
           className="h-3.5 w-3.5 text-[var(--color-brand-cyan)]"
           aria-hidden="true"
         />
         <span>{UI_TEXT.tech.organizerLabel}</span>
-      </label>
-      <div className="relative">
-        <select
+      </span>
+      <div className="w-44">
+        <Select
           id="topbar-organizer-select"
-          aria-label={UI_TEXT.tech.organizerLabel}
+          label={UI_TEXT.tech.organizerLabel}
+          hideLabel
+          compact
           value={organizer}
           onChange={(e) => setOrganizer(e.target.value)}
-          className={`min-h-10 appearance-none rounded-[var(--radius-control)] border bg-[var(--color-surface-dark)] py-1.5 pl-3 pr-8 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] ${
+          className={
             organizer
-              ? "border-[var(--color-brand-cyan)]/50"
-              : "border-[var(--color-warning)]"
-          }`}
+              ? "border-[var(--color-brand-cyan)]/50 bg-[var(--color-surface-dark)]"
+              : "border-[var(--color-warning)] bg-[var(--color-surface-dark)]"
+          }
         >
           <option value="">{UI_TEXT.tech.organizerPlaceholder}</option>
           {organizers.map((name) => (
@@ -54,11 +54,7 @@ function OrganizerTopBarSelect() {
               {name}
             </option>
           ))}
-        </select>
-        <ChevronDown
-          className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-muted)]"
-          aria-hidden="true"
-        />
+        </Select>
       </div>
     </div>
   );
@@ -74,7 +70,7 @@ export interface TechShellProps {
 }
 
 /**
- * Authenticated technical team shell.
+ * Authenticated technical team shell for HackPoints.
  * Reserves the evaluation bar slot at the very top of the viewport and provides
  * persistent organizer identity across all write operations.
  */
@@ -103,7 +99,7 @@ export function TechShell({
               <div className="hidden h-5 w-px bg-[var(--color-border-dark)] sm:block" />
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="truncate text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                  {eventName}
+                  {`${PRODUCT_NAME} · ${eventName}`}
                 </span>
                 <Badge variant="cyan" className="capitalize">
                   {roleLabel}

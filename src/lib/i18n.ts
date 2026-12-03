@@ -1,6 +1,8 @@
+import { PRODUCT_NAME } from "@/lib/brand";
+
 /**
- * Centralized UI strings for the entire platform (English).
- * All content coming from config.json (team names, activity names, labels, etc.)
+ * Centralized UI strings for HackPoints (English).
+ * All content coming from config.json (event name, team names, activity names, labels, etc.)
  * is rendered dynamically from config/database rather than hardcoded here.
  */
 export const UI_TEXT = {
@@ -23,7 +25,7 @@ export const UI_TEXT = {
     todoNotice: "Coming soon — screen implementation planned for a later milestone.",
   },
   access: {
-    title: "Platform Access",
+    title: `${PRODUCT_NAME} Access`,
     subtitle: "Select your space and enter your 4-digit access code.",
     roleSelectLabel: "Team or Role",
     roleSelectPlaceholder: "Choose a team or role...",
