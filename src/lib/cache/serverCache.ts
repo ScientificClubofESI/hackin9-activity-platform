@@ -82,3 +82,4 @@ export function invalidateScoreCaches(teamNumbers?: number[]): void {
     teamHistoryReadCache.delete(`${num}:1:1`);
   }
 }
+

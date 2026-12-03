@@ -78,3 +78,4 @@ export async function verifyOrganizerCached(
     `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
   );
 }
+

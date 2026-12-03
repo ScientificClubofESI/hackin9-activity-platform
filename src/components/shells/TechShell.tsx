@@ -86,6 +86,9 @@ export function TechShell({
   const router = useRouter();
 
   useEffect(() => {
+    if (process.env.NODE_ENV !== "production") {
+      return;
+    }
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void) => number;
       cancelIdleCallback?: (id: number) => void;
@@ -147,7 +150,11 @@ export function TechShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onMouseEnter={() => router.prefetch(item.href)}
+                  onMouseEnter={
+                    process.env.NODE_ENV === "production"
+                      ? () => router.prefetch(item.href)
+                      : undefined
+                  }
                   className={`min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-4 py-1.5 text-[var(--text-xs)] font-bold transition-colors ${
                     active
                       ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"

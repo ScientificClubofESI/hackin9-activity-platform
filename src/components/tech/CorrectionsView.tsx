@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Edit3, PlusCircle } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
@@ -23,6 +23,7 @@ import { formatTeamLabel } from "@/lib/formatters";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
+import type { TeamMovementsLedger } from "@/lib/movements/ledgerService";
 
 export interface LedgerMovement {
   id: number;
@@ -47,23 +48,34 @@ export interface CorrectionsViewProps {
   currencyShort: string;
   teams: Array<{ number: number; name: string }>;
   activities: Array<{ id: string; name: string }>;
+  initialLedger?: TeamMovementsLedger | null;
 }
 
 export function CorrectionsView({
   currencyShort,
   teams,
   activities,
+  initialLedger = null,
 }: CorrectionsViewProps) {
   const { organizer } = useOrganizer();
-  const [selectedTeam, setSelectedTeam] = useState<string>(
-    teams[0] ? String(teams[0].number) : "",
+  const initialTeamStr = initialLedger
+    ? String(initialLedger.teamNumber)
+    : teams[0]
+      ? String(teams[0].number)
+      : "";
+  const [selectedTeam, setSelectedTeam] = useState<string>(initialTeamStr);
+  const [total, setTotal] = useState<number>(initialLedger?.total ?? 0);
+  const [rank, setRank] = useState<number>(initialLedger?.rank ?? 1);
+  const [movements, setMovements] = useState<LedgerMovement[]>(
+    initialLedger?.movements ?? [],
   );
-  const [total, setTotal] = useState<number>(0);
-  const [rank, setRank] = useState<number>(1);
-  const [movements, setMovements] = useState<LedgerMovement[]>([]);
-  const [loading, setLoading] = useState<boolean>(Boolean(teams[0]));
+  const [loading, setLoading] = useState<boolean>(
+    Boolean(initialTeamStr) && !initialLedger,
+  );
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [ledgerSuccess, setLedgerSuccess] = useState<string | null>(null);
+
+  const ledgerSeqRef = useRef(0);
 
   // Cancel confirmation dialog state
   const [cancelTarget, setCancelTarget] = useState<LedgerMovement | null>(null);
@@ -90,13 +102,13 @@ export function CorrectionsView({
   const [manualSubmitting, setManualSubmitting] = useState(false);
 
   const loadTeamLedger = useCallback(async (teamNum: string) => {
+    const seq = ++ledgerSeqRef.current;
     if (!teamNum) {
       setMovements([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
     setLedgerError(null);
     try {
       const res = await apiFetch(`/api/tech/movements?teamNumber=${teamNum}`, {
@@ -108,6 +120,7 @@ export function CorrectionsView({
         rank?: number;
         movements?: LedgerMovement[];
       };
+      if (seq !== ledgerSeqRef.current) return;
       if (!res.ok) {
         setLedgerError(payload.error ?? UI_TEXT.common.unexpectedError);
         return;
@@ -116,57 +129,27 @@ export function CorrectionsView({
       setRank(payload.rank ?? 1);
       setMovements(payload.movements ?? []);
     } catch {
-      setLedgerError(UI_TEXT.common.unexpectedError);
+      if (seq === ledgerSeqRef.current) {
+        setLedgerError(UI_TEXT.common.unexpectedError);
+      }
     } finally {
-      setLoading(false);
+      if (seq === ledgerSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
+  const didInitRef = useRef(false);
   useEffect(() => {
-    let active = true;
-
-    async function fetchLedger() {
-      if (!selectedTeam) {
-        if (active) {
-          setMovements([]);
-          setLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const res = await fetch(
-          `/api/tech/movements?teamNumber=${selectedTeam}`,
-          { cache: "no-store" },
-        );
-        const payload = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          total?: number;
-          rank?: number;
-          movements?: LedgerMovement[];
-        };
-        if (!active) return;
-        if (!res.ok) {
-          setLedgerError(payload.error ?? UI_TEXT.common.unexpectedError);
-          return;
-        }
-        setTotal(payload.total ?? 0);
-        setRank(payload.rank ?? 1);
-        setMovements(payload.movements ?? []);
-        setLedgerError(null);
-      } catch {
-        if (active) setLedgerError(UI_TEXT.common.unexpectedError);
-      } finally {
-        if (active) setLoading(false);
-      }
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    if (!initialLedger && initialTeamStr) {
+      const timer = setTimeout(() => {
+        void loadTeamLedger(initialTeamStr);
+      }, 0);
+      return () => clearTimeout(timer);
     }
-
-    void fetchLedger();
-
-    return () => {
-      active = false;
-    };
-  }, [selectedTeam]);
+  }, [initialLedger, initialTeamStr, loadTeamLedger]);
 
   async function handleConfirmCancel() {
     if (!cancelTarget || !organizer) return;
@@ -315,6 +298,7 @@ export function CorrectionsView({
         await loadTeamLedger(selectedTeam);
       } else {
         setSelectedTeam(String(parsedTeam));
+        await loadTeamLedger(String(parsedTeam));
       }
     } catch {
       setManualError(UI_TEXT.common.unexpectedError);
@@ -359,11 +343,11 @@ export function CorrectionsView({
               value={selectedTeam}
               onChange={(e) => {
                 const next = e.target.value;
-                setLoading(Boolean(next));
                 setSelectedTeam(next);
                 setManualTeam(next);
                 setLedgerSuccess(null);
                 setLedgerError(null);
+                void loadTeamLedger(next);
               }}
             >
               <option value="">
@@ -613,7 +597,6 @@ export function CorrectionsView({
               type="submit"
               variant="primary"
               loading={manualSubmitting}
-              loadingText="Recording..."
               disabled={!organizer}
             >
               <PlusCircle className="h-4 w-4" aria-hidden="true" />
@@ -678,7 +661,6 @@ export function CorrectionsView({
               type="submit"
               variant="primary"
               loading={correcting}
-              loadingText="Saving..."
               disabled={!organizer}
             >
               {UI_TEXT.common.confirm}
