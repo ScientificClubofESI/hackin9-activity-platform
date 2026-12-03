@@ -1036,6 +1036,7 @@ export function DesignShowcase() {
                   points: 12,
                   rawPoints: 12,
                   capped: false,
+                  totalHp: 32,
                 },
                 {
                   teamNumber: 2,
@@ -1044,6 +1045,7 @@ export function DesignShowcase() {
                   points: 16,
                   rawPoints: 16,
                   capped: false,
+                  totalHp: 46,
                 },
                 {
                   teamNumber: 3,
@@ -1052,6 +1054,7 @@ export function DesignShowcase() {
                   points: 0,
                   rawPoints: 0,
                   capped: false,
+                  totalHp: 20,
                 },
               ],
             }}

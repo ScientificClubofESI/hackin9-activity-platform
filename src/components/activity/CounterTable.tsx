@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Info } from "lucide-react";
 import {
   Alert,
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   Counter,
   type TableColumn,
 } from "@/components/ui";
@@ -30,10 +31,6 @@ import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 import { ActivityHeader } from "./ActivityHeader";
-import {
-  ConfirmationScreen,
-  type ConfirmationEntry,
-} from "./ConfirmationScreen";
 import { TeamActivityTable, type TeamActivityRowBase } from "./TeamActivityTable";
 
 export interface CounterTableProps {
@@ -47,16 +44,17 @@ interface CounterDisplayRow extends TeamActivityRowBase {
   points: number;
   rawPoints: number;
   capped: boolean;
+  totalHp: number;
 }
 
-function formatLiveFormula(
+function formatFormulaDetail(
   row: CounterDisplayRow,
   pointsPerUnit: number,
   currencyShort: string,
 ): string {
   const digitWord = row.count === 1 ? "digit" : "digits";
-  const base = `${row.count} ${digitWord} × ${pointsPerUnit} = ${row.points}`;
-  return row.capped ? `${base} ${currencyShort} (capped)` : `${base} ${currencyShort}`;
+  const base = `${row.count} ${digitWord} × ${pointsPerUnit} = ${row.points} ${currencyShort}`;
+  return row.capped ? `${base} (capped)` : base;
 }
 
 export function CounterTable({
@@ -66,13 +64,9 @@ export function CounterTable({
 }: CounterTableProps) {
   const { organizer } = useOrganizer();
   const [snapshot, setSnapshot] = useState<CounterSnapshot>(initialSnapshot);
-  const [pendingTeams, setPendingTeams] = useState<Set<number>>(
-    () => new Set(),
-  );
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [submittingFinish, setSubmittingFinish] = useState(false);
-  const [finishError, setFinishError] = useState<string | null>(null);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [closingActivity, setClosingActivity] = useState(false);
 
   const seqByTeamRef = useRef<Map<number, number>>(new Map());
   const lastServerRowByTeamRef = useRef<Map<number, CounterTeamRow>>(
@@ -81,9 +75,6 @@ export function CounterTable({
 
   const isFinished = snapshot.activity.status === "finished";
   const params = snapshot.activity.params;
-  const effectiveOrganizer = previewOnly
-    ? organizer || "Organizer Preview"
-    : organizer;
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
@@ -154,11 +145,6 @@ export function CounterTable({
       const rollbackRow = lastServerRowByTeamRef.current.get(teamNumber);
 
       setError(null);
-      setPendingTeams((prev) => {
-        const next = new Set(prev);
-        next.add(teamNumber);
-        return next;
-      });
       setSnapshot((prev) =>
         applyOptimisticCounterChange(prev, teamNumber, clampedCount),
       );
@@ -176,16 +162,25 @@ export function CounterTable({
               organizer,
               teamNumber,
               count: clampedCount,
+              seq: nextSeq,
             }),
           },
         );
-        const data = (await res.json()) as Partial<CounterSnapshot> & {
+        const data = (await res.json().catch(() => ({}))) as {
           updatedRow?: CounterTeamRow;
+          rows?: CounterTeamRow[];
+          seq?: number;
           error?: string;
         };
+
+        const effectiveSeq = typeof data.seq === "number" ? data.seq : nextSeq;
+        if (seqByTeamRef.current.get(teamNumber) !== effectiveSeq) {
+          return;
+        }
         if (seqByTeamRef.current.get(teamNumber) !== nextSeq) {
           return;
         }
+
         if (!res.ok) {
           setError(data.error ?? UI_TEXT.common.unexpectedError);
           if (rollbackRow) {
@@ -195,16 +190,10 @@ export function CounterTable({
           }
           return;
         }
+
         if (data.updatedRow) {
           lastServerRowByTeamRef.current.set(teamNumber, data.updatedRow);
           setSnapshot((prev) => mergeCounterUpdatedRow(prev, data.updatedRow!));
-          markLocalMutation(scope);
-        } else if (data.rows) {
-          const authoritative = data as CounterSnapshot;
-          lastServerRowByTeamRef.current = new Map(
-            authoritative.rows.map((r) => [r.teamNumber, r]),
-          );
-          setSnapshot(authoritative);
           markLocalMutation(scope);
         }
       } catch {
@@ -214,12 +203,6 @@ export function CounterTable({
             setSnapshot((prev) => mergeCounterUpdatedRow(prev, rollbackRow));
           }
         }
-      } finally {
-        setPendingTeams((prev) => {
-          const next = new Set(prev);
-          next.delete(teamNumber);
-          return next;
-        });
       }
     },
     [
@@ -232,9 +215,9 @@ export function CounterTable({
     ],
   );
 
-  const handleConfirmFinish = useCallback(async () => {
+  const handleCloseActivity = useCallback(async () => {
     if (previewOnly) {
-      setFinishError(null);
+      setError(null);
       setSnapshot((prev) => ({
         ...prev,
         activity: {
@@ -243,19 +226,21 @@ export function CounterTable({
           finished_at: new Date().toISOString(),
         },
       }));
-      setConfirming(false);
+      setConfirmCloseOpen(false);
       return;
     }
 
     if (!organizer.trim()) {
-      setFinishError(UI_TEXT.tech.organizerRequired);
+      setError(UI_TEXT.tech.organizerRequired);
+      setConfirmCloseOpen(false);
       return;
     }
 
-    setFinishError(null);
-    setSubmittingFinish(true);
+    setError(null);
+    setClosingActivity(true);
     try {
-      markLocalMutation(`activity:${snapshot.activity.id}`);
+      const scope = `activity:${snapshot.activity.id}`;
+      markLocalMutation(scope);
       const res = await apiFetch(
         `/api/tech/activities/${snapshot.activity.id}/finish-counter`,
         {
@@ -264,67 +249,23 @@ export function CounterTable({
           body: JSON.stringify({ organizer }),
         },
       );
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setFinishError(data.error ?? UI_TEXT.common.unexpectedError);
+        setError(data.error ?? UI_TEXT.common.unexpectedError);
         return;
       }
       await refresh();
-      setConfirming(false);
+      setConfirmCloseOpen(false);
     } catch {
-      setFinishError(UI_TEXT.common.unexpectedError);
+      setError(UI_TEXT.common.unexpectedError);
     } finally {
-      setSubmittingFinish(false);
+      setClosingActivity(false);
     }
   }, [organizer, previewOnly, refresh, snapshot.activity.id]);
 
   const rows: CounterDisplayRow[] = snapshot.rows;
   const teamsWithDigits = rows.filter((r) => r.count >= 1).length;
   const progressLabel = `${teamsWithDigits}/${rows.length} teams with >= 1 digit`;
-
-  const confirmationEntries: ConfirmationEntry[] = rows.map((row) => ({
-    teamNumber: row.teamNumber,
-    teamName: row.teamName,
-    resultSummary: `${row.count}`,
-    points: row.points,
-  }));
-
-  if (confirming) {
-    return (
-      <div className="space-y-5">
-        <ActivityHeader
-          name={snapshot.activity.name}
-          ruleType={snapshot.activity.rule_type}
-          params={snapshot.activity.params}
-          minPoints={snapshot.activity.min_points}
-          maxPoints={snapshot.activity.max_points}
-          currencyShort={currencyShort}
-          status={snapshot.activity.status}
-          recordedCount={teamsWithDigits}
-          totalTeams={rows.length}
-          progressLabel={progressLabel}
-        />
-
-        <ConfirmationScreen
-          title={`Confirm ${snapshot.activity.name}`}
-          description="Teams with at least 1 correct digit receive an active HP movement. Teams with 0 digits keep no movement."
-          resultHeader="Digits"
-          entries={confirmationEntries}
-          currencyShort={currencyShort}
-          organizerName={effectiveOrganizer}
-          submitting={submittingFinish}
-          error={finishError}
-          onConfirm={() => void handleConfirmFinish()}
-          onBack={() => {
-            if (!submittingFinish) {
-              setFinishError(null);
-              setConfirming(false);
-            }
-          }}
-        />
-      </div>
-    );
-  }
 
   const columns: TableColumn<CounterDisplayRow>[] = [
     {
@@ -352,10 +293,7 @@ export function CounterTable({
               value={row.count}
               min={0}
               max={params.max_units}
-              disabled={
-                pendingTeams.has(row.teamNumber) ||
-                (!previewOnly && !organizer.trim())
-              }
+              disabled={!previewOnly && !organizer.trim()}
               onChange={(nextCount) =>
                 void handleCountChange(row.teamNumber, nextCount)
               }
@@ -365,17 +303,27 @@ export function CounterTable({
     },
     {
       key: "points",
-      header: "Live points",
+      header: "Points",
       align: "right",
       cell: (row) => (
         <div className="inline-flex flex-wrap items-center justify-end gap-2">
           <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
-            {formatLiveFormula(row, params.points_per_unit, currencyShort)}
+            {formatFormulaDetail(row, params.points_per_unit, currencyShort)}
           </span>
           <Badge variant={row.points > 0 ? "open" : "muted"} className="tabular-nums">
             {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
           </Badge>
         </div>
+      ),
+    },
+    {
+      key: "totalHp",
+      header: "Total HP",
+      align: "right",
+      cell: (row) => (
+        <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+          {`${row.totalHp} ${currencyShort}`}
+        </span>
       ),
     },
   ];
@@ -406,6 +354,15 @@ export function CounterTable({
         }
       />
 
+      <Alert variant="info">
+        <div className="flex items-start gap-2">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            {`Points are added to the team total as soon as you change the digits. ${params.points_per_unit} ${currencyShort} per ${params.unit_label}, capped at ${params.cap_points} ${currencyShort} (0–${params.max_units}).`}
+          </span>
+        </div>
+      </Alert>
+
       {!previewOnly && !isFinished && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
@@ -417,7 +374,7 @@ export function CounterTable({
           readOnly={isFinished}
           rows={rows}
           columns={columns}
-          caption={`${snapshot.activity.name} correct digits and live points`}
+          caption={`${snapshot.activity.name} correct digits, points, and team total HP`}
         />
       </Card>
 
@@ -430,7 +387,7 @@ export function CounterTable({
                 aria-hidden="true"
               />
               <span>
-                Activity finished. To modify scores, use Corrections.
+                This activity is closed. To modify recorded HP, use Corrections.
               </span>
             </div>
             {!previewOnly ? (
@@ -448,30 +405,44 @@ export function CounterTable({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Finish activity and award HP
+                Optional end-of-event lock
               </p>
               <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                {`${teamsWithDigits} team(s) with at least 1 digit will receive active HP movements. Teams with 0 digits keep no movement.`}
+                Closing freezes digit editing here while keeping all recorded HP
+                active. Adjustments after closing go through Corrections.
               </p>
             </div>
 
             <Button
               type="button"
-              variant="primary"
-              size="lg"
-              disabled={
-                pendingTeams.size > 0 || (!previewOnly && !organizer.trim())
-              }
+              variant="secondary"
+              size="md"
+              disabled={!previewOnly && !organizer.trim()}
               onClick={() => {
-                setFinishError(null);
-                setConfirming(true);
+                setError(null);
+                setConfirmCloseOpen(true);
               }}
             >
-              Finish activity
+              Close activity
             </Button>
           </div>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        onClose={() => {
+          if (!closingActivity) {
+            setConfirmCloseOpen(false);
+          }
+        }}
+        onConfirm={() => void handleCloseActivity()}
+        variant="primary"
+        loading={closingActivity}
+        title="Close activity?"
+        message="Points are already saved to each team's live total. Closing freezes digit editing so future changes must go through Corrections."
+        confirmLabel="Close activity"
+      />
     </div>
   );
 }

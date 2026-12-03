@@ -213,12 +213,15 @@ export function applyOptimisticCounterChange(
         snapshot.activity.params,
         clampedCount,
       );
+      const nextPoints = clampedCount === 0 ? 0 : computed.value;
+      const delta = nextPoints - row.points;
       return {
         ...row,
         count: clampedCount,
-        points: computed.value,
+        points: nextPoints,
         rawPoints: computed.detail.rawPoints as number,
         capped: Boolean(computed.detail.capped),
+        totalHp: row.totalHp + delta,
       };
     }),
   };

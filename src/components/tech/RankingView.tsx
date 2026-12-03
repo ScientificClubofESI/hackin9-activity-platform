@@ -136,19 +136,21 @@ export function RankingView({
         }
       });
 
-    // 15-second fallback polling in case Realtime disconnects
-    const interval = setInterval(() => {
-      void refresh();
-    }, 15_000);
-
     return () => {
-      clearInterval(interval);
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current);
       }
       void supabase.removeChannel(channel);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    const pollMs = connectionState === "reconnecting" ? 2_000 : 15_000;
+    const interval = setInterval(() => {
+      void refresh();
+    }, pollMs);
+    return () => clearInterval(interval);
+  }, [connectionState, refresh]);
 
   async function toggleFullscreen() {
     try {

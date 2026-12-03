@@ -20,7 +20,9 @@ import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
+import { groupMovementChains } from "@/lib/movements/chains";
 import type {
+  ActivityMovementDetail,
   TeamActivitySummaryRow,
   TeamOtherEntryRow,
 } from "@/lib/team/historyPresenter";
@@ -113,16 +115,19 @@ export function TeamDashboard({
         }
       });
 
-    // 15-second fallback refetch
-    const interval = setInterval(() => {
-      void refresh();
-    }, 15_000);
-
     return () => {
-      clearInterval(interval);
       void supabase.removeChannel(channel);
     };
   }, [previewOnly, refresh]);
+
+  useEffect(() => {
+    if (previewOnly) return;
+    const pollMs = connectionState === "reconnecting" ? 2_000 : 15_000;
+    const interval = setInterval(() => {
+      void refresh();
+    }, pollMs);
+    return () => clearInterval(interval);
+  }, [connectionState, previewOnly, refresh]);
 
   const activityColumns: TableColumn<TeamActivitySummaryRow>[] = [
     {
@@ -376,61 +381,109 @@ export function TeamDashboard({
                 );
               }
 
+              const chains = readOnlyTechView
+                ? groupMovementChains<ActivityMovementDetail>(row.movements)
+                : row.movements.map((m) => ({ head: m, olderRevisions: [] }));
+
               return (
                 <div className="space-y-2">
-                  {row.movements.map((m) => {
+                  {chains.map(({ head: m, olderRevisions }) => {
                     const isCancelled = m.status === "cancelled";
                     const sign = m.points > 0 ? "+" : "";
                     return (
                       <div
                         key={m.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)]"
+                        className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)]"
                       >
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`font-bold ${
-                                isCancelled
-                                  ? "line-through text-[var(--color-text-muted)]"
-                                  : "text-[var(--color-text-primary)]"
-                              }`}
-                            >
-                              {m.label}
-                            </span>
-                            {m.resultText ? (
-                              <span className="text-[var(--color-text-muted)]">
-                                · {m.resultText}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`font-bold ${
+                                  isCancelled
+                                    ? "line-through text-[var(--color-text-muted)]"
+                                    : "text-[var(--color-text-primary)]"
+                                }`}
+                              >
+                                {m.label}
                               </span>
-                            ) : null}
-                            {isCancelled ? (
-                              <Badge variant="danger">Cancelled</Badge>
-                            ) : null}
+                              {m.resultText ? (
+                                <span className="text-[var(--color-text-muted)]">
+                                  · {m.resultText}
+                                </span>
+                              ) : null}
+                              {isCancelled ? (
+                                <Badge variant="danger">Cancelled</Badge>
+                              ) : null}
+                              {olderRevisions.length > 0 ? (
+                                <Badge variant="muted">
+                                  {`${olderRevisions.length + 1} revisions`}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="flex flex-wrap items-center gap-2 text-[var(--color-text-muted)]">
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                {formatAlgiersTime(m.createdAt)}
+                              </span>
+                              <span>· Entered by {m.enteredBy}</span>
+                              {isCancelled && m.cancelledBy ? (
+                                <span className="text-[var(--color-danger-border)]">
+                                  {`· Cancelled by ${m.cancelledBy} at ${formatAlgiersTime(m.cancelledAt)}`}
+                                </span>
+                              ) : null}
+                            </p>
                           </div>
-                          <p className="flex flex-wrap items-center gap-2 text-[var(--color-text-muted)]">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="h-3 w-3" aria-hidden="true" />
-                              {formatAlgiersTime(m.createdAt)}
-                            </span>
-                            <span>· Entered by {m.enteredBy}</span>
-                            {isCancelled && m.cancelledBy ? (
-                              <span className="text-[var(--color-danger-border)]">
-                                {`· Cancelled by ${m.cancelledBy} at ${formatAlgiersTime(m.cancelledAt)}`}
-                              </span>
-                            ) : null}
-                          </p>
+
+                          <span
+                            className={`font-bold tabular-nums ${
+                              isCancelled
+                                ? "line-through text-[var(--color-text-muted)]"
+                                : m.points < 0
+                                  ? "text-[var(--color-danger-border)]"
+                                  : "text-[var(--color-success)]"
+                            }`}
+                          >
+                            {`${sign}${m.points} ${currencyShort}`}
+                          </span>
                         </div>
 
-                        <span
-                          className={`font-bold tabular-nums ${
-                            isCancelled
-                              ? "line-through text-[var(--color-text-muted)]"
-                              : m.points < 0
-                                ? "text-[var(--color-danger-border)]"
-                                : "text-[var(--color-success)]"
-                          }`}
-                        >
-                          {`${sign}${m.points} ${currencyShort}`}
-                        </span>
+                        {olderRevisions.length > 0 ? (
+                          <details className="border-t border-[var(--color-border-dark)] pt-2">
+                            <summary className="cursor-pointer select-none font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
+                              {`Previous revisions (${olderRevisions.length})`}
+                            </summary>
+                            <div className="mt-2 space-y-1.5 pl-3 border-l border-[var(--color-border-dark)]">
+                              {olderRevisions.map((rev) => (
+                                <div
+                                  key={rev.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 text-[var(--color-text-muted)] opacity-70"
+                                >
+                                  <div className="space-y-0.5">
+                                    <span className="line-through">
+                                      {rev.label}
+                                      {rev.resultText ? ` · ${rev.resultText}` : ""}
+                                    </span>
+                                    <p className="flex flex-wrap items-center gap-2">
+                                      <span className="tabular-nums">
+                                        {formatAlgiersTime(rev.createdAt)}
+                                      </span>
+                                      <span>· Entered by {rev.enteredBy}</span>
+                                      {rev.cancelledBy ? (
+                                        <span>
+                                          {`· Cancelled by ${rev.cancelledBy} at ${formatAlgiersTime(rev.cancelledAt)}`}
+                                        </span>
+                                      ) : null}
+                                    </p>
+                                  </div>
+                                  <span className="tabular-nums line-through">
+                                    {`${rev.points > 0 ? "+" : ""}${rev.points} ${currencyShort}`}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        ) : null}
                       </div>
                     );
                   })}

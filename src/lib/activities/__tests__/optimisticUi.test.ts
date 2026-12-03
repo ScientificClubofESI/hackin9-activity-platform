@@ -150,8 +150,8 @@ describe("Optimistic UI helpers and race protection", () => {
         finished_at: null,
       },
       rows: [
-        { teamNumber: 1, teamName: "Alpha", count: 1, points: 20, rawPoints: 20, capped: false },
-        { teamNumber: 2, teamName: "Beta", count: 0, points: 0, rawPoints: 0, capped: false },
+        { teamNumber: 1, teamName: "Alpha", count: 1, points: 20, rawPoints: 20, capped: false, totalHp: 50 },
+        { teamNumber: 2, teamName: "Beta", count: 0, points: 0, rawPoints: 0, capped: false, totalHp: 10 },
       ],
     };
 
@@ -159,6 +159,7 @@ describe("Optimistic UI helpers and race protection", () => {
     expect(opt.rows[0].count).toBe(4);
     expect(opt.rows[0].points).toBe(60);
     expect(opt.rows[0].capped).toBe(true);
+    expect(opt.rows[0].totalHp).toBe(90);
     expect(opt.rows[1]).toEqual(base.rows[1]);
 
     const merged = mergeCounterUpdatedRow(opt, {
@@ -168,6 +169,7 @@ describe("Optimistic UI helpers and race protection", () => {
       points: 60,
       rawPoints: 60,
       capped: false,
+      totalHp: 90,
     });
     expect(merged.rows[0].count).toBe(3);
     expect(merged.rows[1].teamNumber).toBe(2);

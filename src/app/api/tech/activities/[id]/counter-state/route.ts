@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTechSession } from "@/lib/auth/session";
-import { updateCounterDraft } from "@/lib/activities/counterService";
+import { setTeamDigitCount } from "@/lib/activities/counterService";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 import { runWithPerf } from "@/lib/perf";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 const bodySchema = z.object({
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
-  teamNumber: z.number().int().positive(),
+  teamNumber: positiveBigintIdSchema("teamNumber"),
   count: z.number().int().min(0),
+  seq: z.number().int().min(0).optional(),
 });
 
 export async function POST(
@@ -38,13 +40,16 @@ export async function POST(
     }
 
     try {
-      const snapshot = await updateCounterDraft(
+      const result = await setTeamDigitCount(
         id,
         parsed.data.teamNumber,
         parsed.data.count,
         parsed.data.organizer,
       );
-      return NextResponse.json(snapshot);
+      return NextResponse.json({
+        ...result,
+        ...(parsed.data.seq !== undefined ? { seq: parsed.data.seq } : {}),
+      });
     } catch (err) {
       if (err instanceof MovementError) {
         return NextResponse.json(

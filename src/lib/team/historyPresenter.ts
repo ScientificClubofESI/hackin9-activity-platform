@@ -23,6 +23,7 @@ export interface RawTeamMovementRow {
   created_at: string;
   cancelled_by: string | null;
   cancelled_at: string | null;
+  replaces_id?: number | null;
 }
 
 export interface ActivityMovementDetail {
@@ -36,6 +37,7 @@ export interface ActivityMovementDetail {
   createdAt: string;
   cancelledBy: string | null;
   cancelledAt: string | null;
+  replaces_id: number | null;
 }
 
 export interface TeamActivitySummaryRow {
@@ -61,6 +63,7 @@ export interface TeamOtherEntryRow {
   createdAt: string;
   cancelledBy: string | null;
   cancelledAt: string | null;
+  replaces_id: number | null;
 }
 
 export interface TeamHistoryViewModel {
@@ -132,9 +135,15 @@ export function formatActivityResultText(
     }
 
     case "capped_counter": {
-      if (typeof result.count === "number") {
-        const unit = result.count === 1 ? "digit" : "digits";
-        return `${result.count} ${unit}`;
+      const digits =
+        typeof result.digits === "number"
+          ? result.digits
+          : typeof result.count === "number"
+            ? result.count
+            : null;
+      if (digits !== null) {
+        const unit = digits === 1 ? "digit" : "digits";
+        return `${digits} ${unit}`;
       }
       return null;
     }
@@ -228,6 +237,7 @@ export function buildTeamHistoryViewModel(input: {
         createdAt: m.created_at,
         cancelledBy: m.cancelled_by,
         cancelledAt: m.cancelled_at,
+        replaces_id: m.replaces_id ?? null,
       }));
 
       return {
@@ -257,6 +267,7 @@ export function buildTeamHistoryViewModel(input: {
       createdAt: m.created_at,
       cancelledBy: m.cancelled_by,
       cancelledAt: m.cancelled_at,
+      replaces_id: m.replaces_id ?? null,
     }));
 
   return {

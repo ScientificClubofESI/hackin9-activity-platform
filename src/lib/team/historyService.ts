@@ -60,6 +60,7 @@ interface TeamHistoryAggregateRow {
     created_at: string;
     cancelled_by: string | null;
     cancelled_at: string | null;
+    replaces_id: number | null;
   }> | null;
 }
 
@@ -128,7 +129,8 @@ export async function getTeamHistoryData(
               'entered_by', entered_by,
               'created_at', created_at,
               'cancelled_by', cancelled_by,
-              'cancelled_at', cancelled_at
+              'cancelled_at', cancelled_at,
+              'replaces_id', replaces_id
             )
             ORDER BY created_at ASC, id ASC
           ),
@@ -174,6 +176,7 @@ export async function getTeamHistoryData(
     created_at: m.created_at,
     cancelled_by: m.cancelled_by ?? null,
     cancelled_at: m.cancelled_at ?? null,
+    replaces_id: m.replaces_id != null ? toSafeInt(m.replaces_id) : null,
   }));
 
   const viewModel = buildTeamHistoryViewModel({

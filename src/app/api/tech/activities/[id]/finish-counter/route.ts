@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTechSession } from "@/lib/auth/session";
-import { commitCounterActivity } from "@/lib/activities/counterService";
+import { closeCounterActivity } from "@/lib/activities/counterService";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 import { runWithPerf } from "@/lib/perf";
@@ -41,7 +41,7 @@ export async function POST(
       }
 
       try {
-        const result = await commitCounterActivity(id, parsed.data.organizer);
+        const result = await closeCounterActivity(id, parsed.data.organizer);
         return NextResponse.json(result);
       } catch (err) {
         if (err instanceof MovementError) {

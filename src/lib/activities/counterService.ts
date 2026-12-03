@@ -1,19 +1,17 @@
 import "server-only";
-import { withPgQuery } from "@/lib/db/pg";
+import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
-  createActivityMovements,
   finishActivity,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
-import { computeCappedCounter } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   loadCounterSnapshotFast,
-  setCounterDraftFast,
+  setTeamDigitCountInTx,
+  type CounterMutationResult,
   type CounterSnapshot,
-  type CounterTeamRow,
 } from "./counterState";
 import { verifyOrganizerCached } from "./organizersCache";
 
@@ -27,34 +25,41 @@ export async function getCounterSnapshot(
   }
 }
 
-export async function updateCounterDraft(
+export async function setTeamDigitCount(
   activityId: string,
   teamNumber: number,
   count: number,
   organizer: string,
-): Promise<{
-  updatedRow: CounterTeamRow;
-  count: number;
-  teamNumber: number;
-}> {
+): Promise<CounterMutationResult> {
   try {
-    await verifyOrganizerCached(organizer);
-    const updated = await withPgQuery((db) =>
-      setCounterDraftFast(db, activityId, teamNumber, count),
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const result = await withPgTransaction((tx) =>
+      setTeamDigitCountInTx(
+        tx,
+        activityId,
+        teamNumber,
+        count,
+        verifiedOrganizer,
+      ),
     );
 
-    void broadcastRealtimeEvent("activity_state_updated", {
+    invalidateScoreCaches([teamNumber]);
+    broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      teamNumber,
+    });
+    broadcastRealtimeEvent("activity_state_updated", {
       activityId,
       teamNumber,
     });
 
-    return updated;
+    return result;
   } catch (err) {
     throw mapPgError(err);
   }
 }
 
-export async function commitCounterActivity(
+export async function closeCounterActivity(
   activityId: string,
   organizer: string,
 ): Promise<{
@@ -63,7 +68,7 @@ export async function commitCounterActivity(
   recordedCount: number;
 }> {
   try {
-    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    await verifyOrganizerCached(organizer);
     const snapshot = await withPgQuery((db) =>
       loadCounterSnapshotFast(db, activityId),
     );
@@ -72,41 +77,20 @@ export async function commitCounterActivity(
       throw new MovementError(
         "ACTIVITY_FINISHED",
         409,
-        "This activity is already finished.",
+        "This activity is already closed.",
       );
     }
 
-    const entries = snapshot.rows
-      .filter((row) => row.count >= 1)
-      .map((row) => {
-        const computed = computeCappedCounter(
-          snapshot.activity.params,
-          row.count,
-        );
-        return {
-          teamNumber: row.teamNumber,
-          points: computed.value,
-          result: computed.detail,
-        };
-      })
-      .filter((entry) => entry.points !== 0);
-
-    let recordedCount = 0;
-    if (entries.length > 0) {
-      const movementResult = await createActivityMovements(
-        activityId,
-        entries,
-        verifiedOrganizer,
-      );
-      recordedCount = movementResult.recorded.filter(
-        (r) => r.movementId !== null,
-      ).length;
-    }
-
+    // Points are already recorded live per digit change; closing only freezes editing
+    // and sets status = 'finished' without creating duplicate movements.
     const finished = await finishActivity(activityId);
 
     invalidateScoreCaches();
-    void broadcastRealtimeEvent("ranking_updated", {
+    broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      status: "finished",
+    });
+    broadcastRealtimeEvent("activity_state_updated", {
       activityId,
       status: "finished",
     });
@@ -114,9 +98,15 @@ export async function commitCounterActivity(
     return {
       activityId,
       finishedAt: finished.finished_at,
-      recordedCount,
+      recordedCount: snapshot.rows.filter((r) => r.count >= 1).length,
     };
   } catch (err) {
     throw mapPgError(err);
   }
 }
+
+/**
+ * @deprecated Kept as alias for existing imports; closes the live counter activity
+ * without inserting duplicate point movements.
+ */
+export const commitCounterActivity = closeCounterActivity;

@@ -214,6 +214,21 @@ export async function cancelMovementInTx(
     [rowId, input.organizerName],
   );
 
+  if (
+    row.kind === "activity" &&
+    row.activity_id &&
+    row.rule_snapshot?.rule_type === "capped_counter"
+  ) {
+    await tx.query(
+      `INSERT INTO activity_team_state (activity_id, team_number, status, data)
+       VALUES ($1, $2, 'none', '{"count":0}'::jsonb)
+       ON CONFLICT (activity_id, team_number) DO UPDATE
+         SET status = EXCLUDED.status,
+             data = EXCLUDED.data`,
+      [row.activity_id, rowTeamNumber],
+    );
+  }
+
   return {
     cancelledIds: updated.rows.map((r) => toSafeInt(r.id)),
     affectedTeams: updated.rows.map((r) => toSafeInt(r.team_number)),
@@ -327,6 +342,46 @@ export async function correctMovementInTx(
       rowId,
     ],
   );
+
+  if (
+    row.kind === "activity" &&
+    row.activity_id &&
+    row.rule_snapshot?.rule_type === "capped_counter" &&
+    row.rule_snapshot.params &&
+    typeof row.rule_snapshot.params === "object"
+  ) {
+    const p = row.rule_snapshot.params as {
+      points_per_unit?: unknown;
+      max_units?: unknown;
+      cap_points?: unknown;
+      floor_points?: unknown;
+    };
+    const ppu = typeof p.points_per_unit === "number" ? p.points_per_unit : 0;
+    const maxU = typeof p.max_units === "number" ? p.max_units : 0;
+    const capP = typeof p.cap_points === "number" ? p.cap_points : 0;
+    const floorP = typeof p.floor_points === "number" ? p.floor_points : 0;
+    if (
+      ppu > 0 &&
+      input.newPoints >= floorP &&
+      input.newPoints <= capP &&
+      input.newPoints % ppu === 0
+    ) {
+      const derivedCount = Math.max(0, Math.min(maxU, input.newPoints / ppu));
+      await tx.query(
+        `INSERT INTO activity_team_state (activity_id, team_number, status, data)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (activity_id, team_number) DO UPDATE
+           SET status = EXCLUDED.status,
+               data = EXCLUDED.data`,
+        [
+          row.activity_id,
+          rowTeamNumber,
+          derivedCount > 0 ? "scored" : "none",
+          JSON.stringify({ count: derivedCount }),
+        ],
+      );
+    }
+  }
 
   return {
     cancelledId: rowId,

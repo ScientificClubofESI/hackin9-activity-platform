@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ban, Edit3, PlusCircle } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
@@ -22,6 +22,7 @@ import {
 import { formatTeamLabel } from "@/lib/formatters";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
+import { groupMovementChains, type MovementChain } from "@/lib/movements/chains";
 import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
 import type { TeamMovementsLedger } from "@/lib/movements/ledgerService";
 
@@ -42,6 +43,26 @@ export interface LedgerMovement {
   transfer_id: string | null;
   related_team: number | null;
   replaces_id: number | null;
+}
+
+interface GroupedLedgerRow extends MovementChain<LedgerMovement> {
+  id: number;
+}
+
+function formatLedgerEntryTitle(row: LedgerMovement): string {
+  const base = formatMovementDisplayTitle(row.kind, row.title, row.result);
+  if (row.kind === "activity" && row.result) {
+    const rawDigits =
+      typeof row.result.digits === "number"
+        ? row.result.digits
+        : typeof row.result.count === "number"
+          ? row.result.count
+          : null;
+    if (rawDigits !== null) {
+      return `${base} · ${rawDigits} ${rawDigits === 1 ? "digit" : "digits"}`;
+    }
+  }
+  return base;
 }
 
 export interface CorrectionsViewProps {
@@ -76,6 +97,14 @@ export function CorrectionsView({
   const [ledgerSuccess, setLedgerSuccess] = useState<string | null>(null);
 
   const ledgerSeqRef = useRef(0);
+  const groupedMovements = useMemo<GroupedLedgerRow[]>(
+    () =>
+      groupMovementChains(movements).map((chain) => ({
+        ...chain,
+        id: chain.head.id,
+      })),
+    [movements],
+  );
 
   // Cancel confirmation dialog state
   const [cancelTarget, setCancelTarget] = useState<LedgerMovement | null>(null);
@@ -371,121 +400,185 @@ export function CorrectionsView({
               <Spinner size="sm" />
               <span>{UI_TEXT.common.loading}</span>
             </div>
-          ) : movements.length === 0 ? (
+          ) : groupedMovements.length === 0 ? (
             <EmptyState title={UI_TEXT.team.historyEmpty} />
           ) : (
-            <Table<LedgerMovement>
-              rows={movements}
+            <Table<GroupedLedgerRow>
+              rows={groupedMovements}
               getRowKey={(r) => r.id}
               caption={UI_TEXT.tech.corrections.historyTitle}
-              renderExpandedRow={(row) => (
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  <span>ID: #{row.id}</span>
-                  <span>Entered by: {row.entered_by}</span>
-                  <span className="tabular-nums">
-                    Created:{" "}
-                    {new Date(row.created_at).toLocaleString("en-GB", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                  {row.replaces_id ? (
-                    <span>Replaces movement #{row.replaces_id}</span>
-                  ) : null}
-                  {row.transfer_id ? (
-                    <span>
-                      Transfer paired with{" "}
-                      {row.related_team
-                        ? (() => {
-                            const rel = teams.find(
-                              (t) => t.number === row.related_team,
-                            );
-                            return rel
-                              ? formatTeamLabel(rel.number, rel.name)
-                              : `Team ${row.related_team}`;
-                          })()
-                        : "?"}
-                    </span>
-                  ) : null}
-                  {row.status === "cancelled" && row.cancelled_by ? (
-                    <span className="font-bold text-[var(--color-danger-border)]">
-                      Cancelled by {row.cancelled_by}
-                      {row.cancelled_at
-                        ? ` on ${new Date(row.cancelled_at).toLocaleString(
-                            "en-GB",
-                            { dateStyle: "short", timeStyle: "short" },
-                          )}`
-                        : ""}
-                    </span>
-                  ) : null}
-                </div>
-              )}
+              renderExpandedRow={(chain) => {
+                const row = chain.head;
+                return (
+                  <div className="space-y-3 text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                      <span>ID: #{row.id}</span>
+                      <span>Entered by: {row.entered_by}</span>
+                      <span className="tabular-nums">
+                        Created:{" "}
+                        {new Date(row.created_at).toLocaleString("en-GB", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                      {row.replaces_id ? (
+                        <span>Replaces movement #{row.replaces_id}</span>
+                      ) : null}
+                      {row.transfer_id ? (
+                        <span>
+                          Transfer paired with{" "}
+                          {row.related_team
+                            ? (() => {
+                                const rel = teams.find(
+                                  (t) => t.number === row.related_team,
+                                );
+                                return rel
+                                  ? formatTeamLabel(rel.number, rel.name)
+                                  : `Team ${row.related_team}`;
+                              })()
+                            : "?"}
+                        </span>
+                      ) : null}
+                      {row.status === "cancelled" && row.cancelled_by ? (
+                        <span className="font-bold text-[var(--color-danger-border)]">
+                          Cancelled by {row.cancelled_by}
+                          {row.cancelled_at
+                            ? ` on ${new Date(row.cancelled_at).toLocaleString(
+                                "en-GB",
+                                { dateStyle: "short", timeStyle: "short" },
+                              )}`
+                            : ""}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {chain.olderRevisions.length > 0 ? (
+                      <details className="border-t border-[var(--color-border-dark)] pt-2">
+                        <summary className="cursor-pointer select-none font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
+                          {`Previous revisions (${chain.olderRevisions.length})`}
+                        </summary>
+                        <div className="mt-2 space-y-1.5 border-l border-[var(--color-border-dark)] pl-3">
+                          {chain.olderRevisions.map((rev) => (
+                            <div
+                              key={rev.id}
+                              className="flex flex-wrap items-center justify-between gap-2 opacity-65"
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="line-through">
+                                    {`#${rev.id} · ${formatLedgerEntryTitle(rev)}`}
+                                  </span>
+                                  {rev.replaces_id ? (
+                                    <span>{`(replaces #${rev.replaces_id})`}</span>
+                                  ) : null}
+                                </div>
+                                <p className="flex flex-wrap items-center gap-2">
+                                  <span>Entered by {rev.entered_by}</span>
+                                  <span className="tabular-nums">
+                                    {new Date(rev.created_at).toLocaleString(
+                                      "en-GB",
+                                      { dateStyle: "short", timeStyle: "short" },
+                                    )}
+                                  </span>
+                                  {rev.cancelled_by ? (
+                                    <span>
+                                      {`· Cancelled by ${rev.cancelled_by}`}
+                                      {rev.cancelled_at
+                                        ? ` (${new Date(
+                                            rev.cancelled_at,
+                                          ).toLocaleString("en-GB", {
+                                            dateStyle: "short",
+                                            timeStyle: "short",
+                                          })})`
+                                        : ""}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              </div>
+                              <span className="font-bold tabular-nums line-through">
+                                {`${rev.points > 0 ? "+" : ""}${rev.points} ${currencyShort}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    ) : null}
+                  </div>
+                );
+              }}
               columns={[
                 {
                   key: "entry",
                   header: "Entry",
-                  cell: (row) => (
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`font-bold ${
-                            row.status === "cancelled"
-                              ? "line-through text-[var(--color-text-muted)]"
-                              : "text-[var(--color-text-primary)]"
-                          }`}
-                        >
-                          {formatMovementDisplayTitle(
-                            row.kind,
-                            row.title,
-                            row.result,
+                  cell: (chain) => {
+                    const row = chain.head;
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`font-bold ${
+                              row.status === "cancelled"
+                                ? "line-through text-[var(--color-text-muted)]"
+                                : "text-[var(--color-text-primary)]"
+                            }`}
+                          >
+                            {formatLedgerEntryTitle(row)}
+                          </span>
+                          <Badge variant="muted">{row.kind}</Badge>
+                          {chain.olderRevisions.length > 0 ? (
+                            <Badge variant="blue">
+                              {`${chain.olderRevisions.length + 1} revisions`}
+                            </Badge>
+                          ) : row.replaces_id ? (
+                            <Badge variant="blue">{`Replaces #${row.replaces_id}`}</Badge>
+                          ) : null}
+                          {row.status === "cancelled" ? (
+                            <Badge variant="danger">Cancelled</Badge>
+                          ) : (
+                            <Badge variant="open">Active</Badge>
                           )}
-                        </span>
-                        <Badge variant="muted">{row.kind}</Badge>
-                        {row.replaces_id ? (
-                          <Badge variant="blue">{`Replaces #${row.replaces_id}`}</Badge>
+                        </div>
+                        {row.status === "cancelled" && row.cancelled_by ? (
+                          <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                            Cancelled by {row.cancelled_by}
+                            {row.cancelled_at
+                              ? ` (${new Date(row.cancelled_at).toLocaleString(
+                                  "en-GB",
+                                  { dateStyle: "short", timeStyle: "short" },
+                                )})`
+                              : ""}
+                          </p>
                         ) : null}
-                        {row.status === "cancelled" ? (
-                          <Badge variant="danger">Cancelled</Badge>
-                        ) : (
-                          <Badge variant="open">Active</Badge>
-                        )}
                       </div>
-                      {row.status === "cancelled" && row.cancelled_by ? (
-                        <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                          Cancelled by {row.cancelled_by}
-                          {row.cancelled_at
-                            ? ` (${new Date(row.cancelled_at).toLocaleString(
-                                "en-GB",
-                                { dateStyle: "short", timeStyle: "short" },
-                              )})`
-                            : ""}
-                        </p>
-                      ) : null}
-                    </div>
-                  ),
+                    );
+                  },
                 },
                 {
                   key: "points",
                   header: currencyShort,
                   align: "right",
-                  cell: (row) => (
-                    <span
-                      className={`font-bold tabular-nums ${
-                        row.status === "cancelled"
-                          ? "line-through text-[var(--color-text-muted)]"
-                          : "text-[var(--color-brand-cyan)]"
-                      }`}
-                    >
-                      {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
-                    </span>
-                  ),
+                  cell: (chain) => {
+                    const row = chain.head;
+                    return (
+                      <span
+                        className={`font-bold tabular-nums ${
+                          row.status === "cancelled"
+                            ? "line-through text-[var(--color-text-muted)]"
+                            : "text-[var(--color-brand-cyan)]"
+                        }`}
+                      >
+                        {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: "actions",
                   header: "Actions",
                   align: "right",
-                  cell: (row) =>
-                    row.status === "active" ? (
+                  cell: (chain) => {
+                    const row = chain.head;
+                    return row.status === "active" ? (
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         {row.kind !== "transfer" &&
                         row.kind !== "slot_purchase" &&
@@ -514,7 +607,8 @@ export function CorrectionsView({
                       <span className="text-[var(--text-xs)] text-[var(--color-disabled)]">
                         —
                       </span>
-                    ),
+                    );
+                  },
                 },
               ]}
             />

@@ -172,6 +172,13 @@ export async function createActivityMovements(
           "This activity is finished. New entries are blocked; use Corrections to modify existing scores.",
         );
       }
+      if (activity.rule_type === "capped_counter") {
+        throw new MovementError(
+          "VALIDATION",
+          400,
+          "Live capped counter activities update movements immediately and do not batch-create on finish.",
+        );
+      }
 
       const snapshot = buildRuleSnapshot(activity.rule_type, activity.params);
       const results: ActivityMovementEntryResult[] = [];

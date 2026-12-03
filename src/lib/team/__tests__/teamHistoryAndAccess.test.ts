@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
+import { groupMovementChains } from "@/lib/movements/chains";
 import { sortGlobalStandings } from "@/lib/ranking/utils";
 import {
   buildTeamHistoryViewModel,
@@ -93,6 +94,8 @@ describe("global ranking & team history presentation", () => {
     );
 
     expect(formatActivityResultText("capped_counter", { count: 2 })).toBe("2 digits");
+    expect(formatActivityResultText("capped_counter", { digits: 1 })).toBe("1 digit");
+    expect(formatActivityResultText("capped_counter", { digits: 3 })).toBe("3 digits");
   });
 
   it("groups activities in sort_order with Not done rows and places spendings chronologically", () => {
@@ -200,6 +203,21 @@ describe("global ranking & team history presentation", () => {
     expect(techView.activities[1].movements).toHaveLength(1);
     expect(techView.activities[1].movements[0].status).toBe("cancelled");
     expect(techView.activities[1].movements[0].cancelledBy).toBe("Sonia");
+  });
+
+  it("groups replaces_id revision chains under one head and excludes cancelled revisions for teams", () => {
+    const ledger = [
+      { id: 30, replaces_id: 20, status: "active" as const, points: 12 },
+      { id: 20, replaces_id: 10, status: "cancelled" as const, points: 8 },
+      { id: 10, replaces_id: null, status: "cancelled" as const, points: 4 },
+      { id: 5, replaces_id: null, status: "active" as const, points: -45 },
+    ];
+    const chains = groupMovementChains(ledger);
+    expect(chains).toHaveLength(2);
+    expect(chains[0].head.id).toBe(30);
+    expect(chains[0].olderRevisions.map((r) => r.id)).toEqual([20, 10]);
+    expect(chains[1].head.id).toBe(5);
+    expect(chains[1].olderRevisions).toEqual([]);
   });
 });
 

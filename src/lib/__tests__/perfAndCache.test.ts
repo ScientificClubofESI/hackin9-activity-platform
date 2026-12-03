@@ -136,7 +136,10 @@ describe("Server caches and fast single-CTE queries", () => {
             finished_at: null,
           },
           teams: [{ number: 1, name: "Alpha" }],
-          states: [{ team_number: 1, data: { count: 4 } }],
+          movements: [
+            { id: 10, team_number: 1, points: 60, result: { digits: 4 } },
+          ],
+          totals: [{ team_number: 1, total: 80 }],
         },
       ],
     });
@@ -148,5 +151,6 @@ describe("Server caches and fast single-CTE queries", () => {
     expect(counterQuery).toHaveBeenCalledTimes(1);
     expect(counterSnap.rows[0].points).toBe(60);
     expect(counterSnap.rows[0].capped).toBe(true);
+    expect(counterSnap.rows[0].totalHp).toBe(80);
   });
 });
