@@ -1,5 +1,6 @@
 import { formatTeamLabel } from "@/lib/formatters";
 import type { TxClient } from "@/lib/movements/cancellations";
+import { applyEarnedCeilingInTx } from "@/lib/movements/ceiling";
 import { MovementError } from "@/lib/movements/errors";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import { rankingParamsSchema } from "@/lib/config/schema";
@@ -15,6 +16,9 @@ export interface PitchTeamRow {
   status: "upcoming" | "pitched";
   place: number | null;
   points: number;
+  computedPoints?: number;
+  capped?: boolean;
+  ceilingReached?: boolean;
   totalHp: number;
 }
 
@@ -539,6 +543,7 @@ export async function setTeamPitchStateInTx(
   teamNumber: number,
   input: { pitched: boolean; place: number | null },
   organizerName: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<PitchMutationResult> {
   // 1. Lock the activity row first so place assignments serialize cleanly across teams
   const actRes = await tx.query<{
@@ -706,7 +711,32 @@ export async function setTeamPitchStateInTx(
     participated: input.pitched,
     place: targetPlace,
   });
-  const targetPoints = input.pitched ? computed.value : 0;
+  const computedPoints = input.pitched ? computed.value : 0;
+  const baseResultPayload = {
+    status: "pitched",
+    participated: true,
+    place: targetPlace,
+    tier: targetPlace !== null ? "podium" : "participation",
+  };
+  const decision = input.pitched
+    ? await applyEarnedCeilingInTx(tx, {
+        teamNumber: canonicalTeamNumber,
+        computedPoints,
+        result: baseResultPayload,
+        excludeMovementId: activeMov ? toSafeInt(activeMov.id) : null,
+        ceilingOverride: options?.ceilingOverride,
+      })
+    : {
+        ceiling: null,
+        earnedExcludingCurrent: 0,
+        headroom: null,
+        computedPoints: 0,
+        storedPoints: 0,
+        ceilingCapped: false,
+        ceilingReached: false,
+        result: {},
+      };
+  const targetPoints = decision.storedPoints;
 
   const isSameState = input.pitched
     ? currentStatus === "pitched" &&
@@ -730,21 +760,24 @@ export async function setTeamPitchStateInTx(
           [toSafeInt(activeMov.id), organizerName],
         );
       }
+      const atsData =
+        input.pitched && decision.ceilingCapped ? decision.result : {};
       await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, place)
-         VALUES ($1, $2, $3, NULL)
+        `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
+         VALUES ($1, $2, $3, $4, $5::jsonb)
          ON CONFLICT (activity_id, team_number) DO UPDATE
            SET status = EXCLUDED.status,
-               place = NULL`,
-        [activity.id, canonicalTeamNumber, targetStatus],
+               place = EXCLUDED.place,
+               data = EXCLUDED.data`,
+        [
+          activity.id,
+          canonicalTeamNumber,
+          targetStatus,
+          input.pitched ? targetPlace : null,
+          JSON.stringify(atsData),
+        ],
       );
     } else {
-      const resultPayload = {
-        status: "pitched",
-        participated: true,
-        place: targetPlace,
-        tier: targetPlace !== null ? "podium" : "participation",
-      };
       const ruleSnapshot = buildRuleSnapshot("ranking", params);
 
       if (
@@ -771,7 +804,7 @@ export async function setTeamPitchStateInTx(
             canonicalTeamNumber,
             targetPoints,
             activity.id,
-            JSON.stringify(resultPayload),
+            JSON.stringify(decision.result),
             JSON.stringify(ruleSnapshot),
             organizerName,
             oldId,
@@ -788,20 +821,27 @@ export async function setTeamPitchStateInTx(
             canonicalTeamNumber,
             targetPoints,
             activity.id,
-            JSON.stringify(resultPayload),
+            JSON.stringify(decision.result),
             JSON.stringify(ruleSnapshot),
             organizerName,
           ],
         );
       }
 
+      const atsData = decision.ceilingCapped ? decision.result : {};
       await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, place)
-         VALUES ($1, $2, 'pitched', $3)
+        `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
+         VALUES ($1, $2, 'pitched', $3, $4::jsonb)
          ON CONFLICT (activity_id, team_number) DO UPDATE
            SET status = EXCLUDED.status,
-               place = EXCLUDED.place`,
-        [activity.id, canonicalTeamNumber, targetPlace],
+               place = EXCLUDED.place,
+               data = EXCLUDED.data`,
+        [
+          activity.id,
+          canonicalTeamNumber,
+          targetPlace,
+          JSON.stringify(atsData),
+        ],
       );
     }
   }
@@ -823,6 +863,9 @@ export async function setTeamPitchStateInTx(
       status: targetStatus,
       place: targetPlace,
       points: targetPoints,
+      computedPoints,
+      capped: decision.ceilingCapped,
+      ceilingReached: decision.ceilingReached,
       totalHp,
     },
     activityStatus: activity.status,

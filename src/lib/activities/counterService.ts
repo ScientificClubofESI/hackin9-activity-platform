@@ -3,13 +3,14 @@ import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   finishActivity,
+  getConfiguredEarnedCeiling,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   loadCounterSnapshotFast,
-  setTeamDigitCountInTx,
+  setTeamTargetDigitsInTx,
   type CounterMutationResult,
   type CounterSnapshot,
 } from "./counterState";
@@ -19,36 +20,43 @@ export async function getCounterSnapshot(
   activityId: string,
 ): Promise<CounterSnapshot> {
   try {
-    return await withPgQuery((db) => loadCounterSnapshotFast(db, activityId));
+    return await withPgQuery((db) =>
+      loadCounterSnapshotFast(db, activityId, {
+        ceilingOverride: getConfiguredEarnedCeiling(),
+      }),
+    );
   } catch (err) {
     throw mapPgError(err);
   }
 }
 
-export async function setTeamDigitCount(
+export async function setTeamTargetDigits(
   activityId: string,
   teamNumber: number,
+  targetTeam: number | null,
   count: number,
   organizer: string,
 ): Promise<CounterMutationResult> {
   try {
     const verifiedOrganizer = await verifyOrganizerCached(organizer);
     const result = await withPgTransaction((tx) =>
-      setTeamDigitCountInTx(
+      setTeamTargetDigitsInTx(
         tx,
         activityId,
         teamNumber,
+        targetTeam,
         count,
         verifiedOrganizer,
+        { ceilingOverride: getConfiguredEarnedCeiling() },
       ),
     );
 
     invalidateScoreCaches([teamNumber]);
-    broadcastRealtimeEvent("ranking_updated", {
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       teamNumber,
     });
-    broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
       teamNumber,
     });
@@ -70,7 +78,9 @@ export async function closeCounterActivity(
   try {
     await verifyOrganizerCached(organizer);
     const snapshot = await withPgQuery((db) =>
-      loadCounterSnapshotFast(db, activityId),
+      loadCounterSnapshotFast(db, activityId, {
+        ceilingOverride: getConfiguredEarnedCeiling(),
+      }),
     );
 
     if (snapshot.activity.status === "finished") {
@@ -86,11 +96,11 @@ export async function closeCounterActivity(
     const finished = await finishActivity(activityId);
 
     invalidateScoreCaches();
-    broadcastRealtimeEvent("ranking_updated", {
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       status: "finished",
     });
-    broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
       status: "finished",
     });
@@ -98,15 +108,9 @@ export async function closeCounterActivity(
     return {
       activityId,
       finishedAt: finished.finished_at,
-      recordedCount: snapshot.rows.filter((r) => r.count >= 1).length,
+      recordedCount: snapshot.rows.filter((r) => r.totalDigits >= 1).length,
     };
   } catch (err) {
     throw mapPgError(err);
   }
 }
-
-/**
- * @deprecated Kept as alias for existing imports; closes the live counter activity
- * without inserting duplicate point movements.
- */
-export const commitCounterActivity = closeCounterActivity;

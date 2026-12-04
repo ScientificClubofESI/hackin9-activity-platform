@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
 import { formatOrdinalPlace } from "@/lib/activities/rankingState";
+import { formatTechMovementBreakdown } from "@/lib/team/historyPresenter";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import { groupMovementChains, type MovementChain } from "@/lib/movements/chains";
@@ -60,16 +61,39 @@ function formatLedgerEntryTitle(row: LedgerMovement): string {
       return `${base} · Pitched`;
     }
     const rawDigits =
-      typeof row.result.digits === "number"
-        ? row.result.digits
-        : typeof row.result.count === "number"
-          ? row.result.count
-          : null;
+      typeof row.result.totalDigits === "number"
+        ? row.result.totalDigits
+        : typeof row.result.digits === "number"
+          ? row.result.digits
+          : typeof row.result.count === "number"
+            ? row.result.count
+            : null;
     if (rawDigits !== null) {
-      return `${base} · ${rawDigits} ${rawDigits === 1 ? "digit" : "digits"}`;
+      return `${base} · ${rawDigits} ${rawDigits === 1 ? "digit" : "digits"} found`;
     }
   }
   return base;
+}
+
+function getLedgerTechBreakdown(
+  row: LedgerMovement,
+  teamNamesByNumber: Map<number, string>,
+): string | null {
+  if (row.kind !== "activity" || !row.result) return null;
+  if ("digitsByTarget" in row.result || "unassignedDigits" in row.result || "digits" in row.result || "count" in row.result) {
+    return formatTechMovementBreakdown(
+      "capped_counter",
+      row.result,
+      row.points,
+      teamNamesByNumber,
+    );
+  }
+  return formatTechMovementBreakdown(
+    "ranking",
+    row.result,
+    row.points,
+    teamNamesByNumber,
+  );
 }
 
 export interface CorrectionsViewProps {
@@ -103,6 +127,10 @@ export function CorrectionsView({
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [ledgerSuccess, setLedgerSuccess] = useState<string | null>(null);
 
+  const teamNamesByNumber = useMemo(
+    () => new Map(teams.map((t) => [t.number, t.name])),
+    [teams],
+  );
   const ledgerSeqRef = useRef(0);
   const groupedMovements = useMemo<GroupedLedgerRow[]>(
     () =>
@@ -431,6 +459,11 @@ export function CorrectionsView({
                       {row.replaces_id ? (
                         <span>Replaces movement #{row.replaces_id}</span>
                       ) : null}
+                      {getLedgerTechBreakdown(row, teamNamesByNumber) ? (
+                        <span className="text-[var(--color-brand-cyan)]">
+                          {getLedgerTechBreakdown(row, teamNamesByNumber)}
+                        </span>
+                      ) : null}
                       {row.transfer_id ? (
                         <span>
                           Transfer paired with{" "}
@@ -477,6 +510,11 @@ export function CorrectionsView({
                                   </span>
                                   {rev.replaces_id ? (
                                     <span>{`(replaces #${rev.replaces_id})`}</span>
+                                  ) : null}
+                                  {getLedgerTechBreakdown(rev, teamNamesByNumber) ? (
+                                    <span>
+                                      {`· ${getLedgerTechBreakdown(rev, teamNamesByNumber)}`}
+                                    </span>
                                   ) : null}
                                 </div>
                                 <p className="flex flex-wrap items-center gap-2">
@@ -566,16 +604,27 @@ export function CorrectionsView({
                   align: "right",
                   cell: (chain) => {
                     const row = chain.head;
+                    const isCeilingCapped =
+                      Boolean(row.result?.ceilingCapped || row.result?.capped) &&
+                      typeof row.result?.computedPoints === "number" &&
+                      row.result.computedPoints !== row.points;
                     return (
-                      <span
-                        className={`font-bold tabular-nums ${
-                          row.status === "cancelled"
-                            ? "line-through text-[var(--color-text-muted)]"
-                            : "text-[var(--color-brand-cyan)]"
-                        }`}
-                      >
-                        {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
-                      </span>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <span
+                          className={`font-bold tabular-nums ${
+                            row.status === "cancelled"
+                              ? "line-through text-[var(--color-text-muted)]"
+                              : "text-[var(--color-brand-cyan)]"
+                          }`}
+                        >
+                          {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
+                        </span>
+                        {isCeilingCapped ? (
+                          <Badge variant="warning" className="tabular-nums">
+                            {`computed ${row.result?.computedPoints}`}
+                          </Badge>
+                        ) : null}
+                      </div>
                     );
                   },
                 },

@@ -13,6 +13,11 @@ import {
   type TxClient,
 } from "./cancellations";
 import {
+  applyEarnedCeilingInTx,
+  type EarnedCeilingDecision,
+} from "./ceiling";
+import { getConfiguredEarnedCeiling } from "./ceilingConfig";
+import {
   DUPLICATE_ACTIVITY_MESSAGE,
   MovementError,
   mapPgError,
@@ -103,12 +108,16 @@ async function requireOrganizer(
 export interface ActivityMovementEntryResult {
   teamNumber: number;
   points: number;
+  computedPoints: number;
+  capped: boolean;
+  ceilingReached: boolean;
   movementId: number | null;
 }
 
 /**
  * Inserts activity point movements for one or more teams in ONE transaction,
- * recording a rule_snapshot of rule_type + params and broadcasting ranking_updated.
+ * recording a rule_snapshot of rule_type + params, enforcing the configured
+ * team earned-points ceiling via `applyEarnedCeilingInTx`, and broadcasting ranking_updated.
  */
 export async function createActivityMovements(
   activityId: string,
@@ -118,6 +127,7 @@ export async function createActivityMovements(
     result: Record<string, unknown>;
   }>,
   organizer: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<{ activityId: string; recorded: ActivityMovementEntryResult[] }> {
   const parsed = createActivityMovementsSchema.safeParse({
     activityId,
@@ -188,7 +198,7 @@ export async function createActivityMovements(
 
       for (const entry of parsed.data.entries) {
         const teamRes = await client.query<{ number: number }>(
-          `SELECT number FROM teams WHERE number = $1 LIMIT 1`,
+          `SELECT number FROM teams WHERE number = $1 FOR UPDATE`,
           [entry.teamNumber],
         );
         if (!teamRes.rows[0]) {
@@ -213,8 +223,21 @@ export async function createActivityMovements(
           );
         }
 
+        const decision: EarnedCeilingDecision = await applyEarnedCeilingInTx(
+          client,
+          {
+            teamNumber: entry.teamNumber,
+            computedPoints: entry.points,
+            result: entry.result,
+            ceilingOverride:
+            options?.ceilingOverride !== undefined
+              ? options.ceilingOverride
+              : getConfiguredEarnedCeiling(),
+          },
+        );
+
         let movementId: number | null = null;
-        if (entry.points !== 0) {
+        if (decision.storedPoints !== 0) {
           const inserted = await client.query<{ id: number }>(
             `INSERT INTO point_movements (
                team_number, kind, points, activity_id, result, rule_snapshot, entered_by
@@ -223,15 +246,23 @@ export async function createActivityMovements(
              RETURNING id`,
             [
               entry.teamNumber,
-              entry.points,
+              decision.storedPoints,
               activity.id,
-              JSON.stringify(entry.result),
+              JSON.stringify(decision.result),
               JSON.stringify(snapshot),
               organizerName,
             ],
           );
           movementId = inserted.rows[0] ? toSafeInt(inserted.rows[0].id) : null;
         }
+
+        const atsData = decision.ceilingCapped
+          ? {
+              ...decision.result,
+              storedPoints: decision.storedPoints,
+              ceilingReached: decision.ceilingReached,
+            }
+          : decision.result;
 
         await client.query(
           `INSERT INTO activity_team_state (activity_id, team_number, status, data)
@@ -243,13 +274,16 @@ export async function createActivityMovements(
             activity.id,
             entry.teamNumber,
             entry.points === 0 ? "absent" : "scored",
-            JSON.stringify(entry.result),
+            JSON.stringify(atsData),
           ],
         );
 
         results.push({
           teamNumber: entry.teamNumber,
-          points: entry.points,
+          points: decision.storedPoints,
+          computedPoints: decision.computedPoints,
+          capped: decision.ceilingCapped,
+          ceilingReached: decision.ceilingReached,
           movementId,
         });
       }

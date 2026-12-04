@@ -4,9 +4,9 @@ import type { CounterSnapshot } from "@/lib/activities/counterState";
 import {
   applyOptimisticCheckinCancel,
   applyOptimisticCheckinValidate,
-  applyOptimisticCounterChange,
   applyOptimisticPitchChange,
   applyOptimisticRankingAction,
+  applyOptimisticTargetCounterChange,
   mergeCounterUpdatedRow,
   mergePitchServerRow,
   type PitchLiveSnapshot,
@@ -177,47 +177,96 @@ describe("Optimistic UI helpers and race protection", () => {
     expect(undone.totalsByTeam[1]).toBe(20);
   });
 
-  it("applies optimistic counter updates with clamping and single-row server merge", () => {
+  it("applies optimistic targeted counter updates with per_target summing, ceiling cap, and single-row server merge", () => {
     const base: CounterSnapshot = {
       activity: {
         id: "secret_card",
         name: "Secret Card",
         rule_type: "capped_counter",
         params: {
-        points_per_unit: 20,
-        unit_label: "digit",
-        max_units: 4,
-        cap_points: 60,
-        floor_points: 0,
-      },
+          points_per_unit: 2,
+          unit_label: "correct digit",
+          max_units: 4,
+          cap_scope: "per_target",
+          cap_points: 8,
+          floor_points: 0,
+        },
         min_points: 0,
-        max_points: 60,
+        max_points: 16,
         status: "open",
         finished_at: null,
       },
+      teams: [
+        { number: 1, name: "Alpha" },
+        { number: 2, name: "Beta" },
+        { number: 3, name: "Gamma" },
+      ],
+      earnedCeiling: 100,
       rows: [
-        { teamNumber: 1, teamName: "Alpha", count: 1, points: 20, rawPoints: 20, capped: false, totalHp: 50 },
-        { teamNumber: 2, teamName: "Beta", count: 0, points: 0, rawPoints: 0, capped: false, totalHp: 10 },
+        {
+          teamNumber: 1,
+          teamName: "Alpha",
+          targets: { 2: 2 },
+          legacyCount: 0,
+          perTarget: [
+            {
+              targetTeam: 2,
+              targetName: "Beta",
+              digits: 2,
+              rawPoints: 4,
+              points: 4,
+              capped: false,
+            },
+          ],
+          totalDigits: 2,
+          points: 4,
+          computedPoints: 4,
+          rawPoints: 4,
+          activityCapped: false,
+          ceilingCapped: false,
+          ceilingReached: false,
+          totalHp: 94,
+          earnedActivityHp: 94,
+        },
+        {
+          teamNumber: 2,
+          teamName: "Beta",
+          targets: {},
+          legacyCount: 0,
+          perTarget: [],
+          totalDigits: 0,
+          points: 0,
+          computedPoints: 0,
+          rawPoints: 0,
+          activityCapped: false,
+          ceilingCapped: false,
+          ceilingReached: false,
+          totalHp: 10,
+          earnedActivityHp: 10,
+        },
       ],
     };
 
-    const opt = applyOptimisticCounterChange(base, 1, 9);
-    expect(opt.rows[0].count).toBe(4);
-    expect(opt.rows[0].points).toBe(60);
-    expect(opt.rows[0].capped).toBe(true);
-    expect(opt.rows[0].totalHp).toBe(90);
+    // Add 4 digits of Team 3 (+8 computed -> 12 computed, but 90 earned elsewhere leaves headroom = 10!)
+    const opt = applyOptimisticTargetCounterChange(base, 1, 3, 4);
+    expect(opt.rows[0].totalDigits).toBe(6);
+    expect(opt.rows[0].computedPoints).toBe(12);
+    expect(opt.rows[0].points).toBe(10);
+    expect(opt.rows[0].ceilingCapped).toBe(true);
+    expect(opt.rows[0].totalHp).toBe(100);
+    expect(opt.rows[0].earnedActivityHp).toBe(100);
     expect(opt.rows[1]).toEqual(base.rows[1]);
 
     const merged = mergeCounterUpdatedRow(opt, {
-      teamNumber: 1,
-      teamName: "Alpha",
-      count: 3,
-      points: 60,
-      rawPoints: 60,
-      capped: false,
-      totalHp: 90,
+      ...opt.rows[0],
+      targets: { 2: 2, 3: 3 },
+      totalDigits: 5,
+      computedPoints: 10,
+      points: 10,
+      ceilingCapped: false,
+      totalHp: 100,
     });
-    expect(merged.rows[0].count).toBe(3);
+    expect(merged.rows[0].targets).toEqual({ 2: 2, 3: 3 });
     expect(merged.rows[1].teamNumber).toBe(2);
   });
 

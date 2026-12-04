@@ -33,7 +33,8 @@ function buildValidConfig() {
     scoring: {
       starting_points: 0,
       allow_negative_total: false,
-      expected_max_total: 100,
+      expected_max_total: 92,
+      team_earned_ceiling: 100,
     },
     activities: [
       {
@@ -104,14 +105,15 @@ function buildValidConfig() {
         rule_type: "capped_counter",
         input_mode: "counter",
         params: {
-          points_per_unit: 4,
+          points_per_unit: 2,
           unit_label: "correct digit",
           max_units: 4,
-          cap_points: 16,
+          cap_scope: "per_target",
+          cap_points: 8,
           floor_points: 0,
         },
         min_points: 0,
-        max_points: 16,
+        max_points: 8,
       },
     ],
     offers: {
@@ -187,5 +189,27 @@ describe("hackinConfigSchema", () => {
     expect(() => parseAndValidateConfig(badPodium)).toThrow(
       /ordered from highest to lowest/,
     );
+  });
+
+  it("scales per_target max_points with team count and accepts null team_earned_ceiling", () => {
+    const scaled = buildValidConfig();
+    scaled.teams.push(
+      { number: 3, name: "Charlie", code: "3333", members: ["Eve"] },
+      { number: 4, name: "Delta", code: "4444", members: ["Frank"] },
+    );
+    scaled.offers.presentation_slot.slots = [
+      { number: 1, start_time: "10:00" },
+      { number: 2, start_time: "10:12" },
+      { number: 3, start_time: "10:24" },
+      { number: 4, start_time: "10:36" },
+    ];
+    // 4 teams -> 3 targets * 8 = 24 for secret_card_deduction; total = 15+20+15+34+24 = 108
+    scaled.activities[4].max_points = 24;
+    scaled.scoring.expected_max_total = 108;
+    scaled.scoring.team_earned_ceiling = null as unknown as number;
+
+    const parsed = parseAndValidateConfig(scaled);
+    expect(parsed.scoring.team_earned_ceiling).toBeNull();
+    expect(parsed.activities[4].max_points).toBe(24);
   });
 });

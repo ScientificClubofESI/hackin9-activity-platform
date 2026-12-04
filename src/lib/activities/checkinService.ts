@@ -4,6 +4,7 @@ import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   createActivityMovements,
   finishActivity,
+  getConfiguredEarnedCeiling,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
@@ -21,7 +22,11 @@ export async function getCheckinStandings(
   activityId: string,
 ): Promise<CheckinSnapshot> {
   try {
-    return await withPgQuery((db) => loadCheckinSnapshotFast(db, activityId));
+    return await withPgQuery((db) =>
+      loadCheckinSnapshotFast(db, activityId, {
+        ceilingOverride: getConfiguredEarnedCeiling(),
+      }),
+    );
   } catch (err) {
     throw mapPgError(err);
   }
@@ -87,7 +92,9 @@ export async function commitCheckinActivity(
   try {
     const verifiedOrganizer = await verifyOrganizerCached(organizer);
     const snapshot = await withPgQuery((db) =>
-      loadCheckinSnapshotFast(db, activityId),
+      loadCheckinSnapshotFast(db, activityId, {
+        ceilingOverride: getConfiguredEarnedCeiling(),
+      }),
     );
 
     if (snapshot.activity.status === "finished") {

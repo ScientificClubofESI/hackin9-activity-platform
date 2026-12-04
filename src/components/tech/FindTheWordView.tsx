@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import {
   ActivityHeader,
+  ActivityPointsCell,
+  formatActivityCeilingNote,
   TeamActivityTable,
   type TeamActivityRowBase,
 } from "@/components/activity";
@@ -57,6 +59,9 @@ interface FindTheWordRow extends TeamActivityRowBase {
   lettersCount: number | null;
   validWordsCount: number | null;
   points: number | null;
+  computedPoints: number | null;
+  ceilingCapped: boolean;
+  ceilingReached: boolean;
   words: WordEntryInput[];
   detailText: string | null;
   enteredBy: string | null;
@@ -74,6 +79,7 @@ export interface FindTheWordProps {
   };
   teams: Array<{ number: number; name: string }>;
   initialMovements: ActiveMovement[];
+  earnedCeiling?: number | null;
   previewOnly?: boolean;
 }
 
@@ -109,16 +115,21 @@ export function FindTheWordView({
   activity: initialActivity,
   teams,
   initialMovements,
+  earnedCeiling: initialEarnedCeiling = null,
   previewOnly = false,
 }: FindTheWordProps) {
   const { organizer } = useOrganizer();
   const [activity, setActivity] = useState(initialActivity);
   const [movements, setMovements] = useState<ActiveMovement[]>(initialMovements);
+  const [earnedCeiling, setEarnedCeiling] = useState<number | null>(
+    initialEarnedCeiling,
+  );
   const [draftsByTeam, setDraftsByTeam] = useState<Record<number, TeamDraft>>({});
   const [savingTeam, setSavingTeam] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const ceilingNote = formatActivityCeilingNote(earnedCeiling, currencyShort);
   const effectiveOrganizer = previewOnly
     ? organizer || "Organizer Preview"
     : organizer;
@@ -141,12 +152,16 @@ export function FindTheWordView({
           params: LettersWordsCounterParams;
         };
         activeMovements?: ActiveMovement[];
+        earnedCeiling?: number | null;
       };
       if (payload.activity) {
         setActivity({ ...payload.activity, status: "open" });
       }
       if (payload.activeMovements) {
         setMovements(payload.activeMovements);
+      }
+      if (payload.earnedCeiling !== undefined) {
+        setEarnedCeiling(payload.earnedCeiling);
       }
     } catch {
       // Transient background refresh failure is non-fatal
@@ -187,6 +202,9 @@ export function FindTheWordView({
             lettersCount: null,
             validWordsCount: null,
             points: null,
+            computedPoints: null,
+            ceilingCapped: false,
+            ceilingReached: false,
             words: [],
             detailText: null,
             enteredBy: null,
@@ -202,6 +220,12 @@ export function FindTheWordView({
         const words = parseSavedWords(resObj.words);
         const detailText =
           typeof resObj.detailText === "string" ? resObj.detailText : null;
+        const computedPoints =
+          typeof resObj.computedPoints === "number"
+            ? resObj.computedPoints
+            : m.points;
+        const ceilingCapped = Boolean(resObj.ceilingCapped);
+        const ceilingReached = ceilingCapped && m.points === 0;
 
         return {
           teamNumber: t.number,
@@ -210,6 +234,9 @@ export function FindTheWordView({
           lettersCount,
           validWordsCount,
           points: m.points,
+          computedPoints,
+          ceilingCapped,
+          ceilingReached,
           words,
           detailText,
           enteredBy: m.entered_by,
@@ -347,9 +374,15 @@ export function FindTheWordView({
       header: "Points",
       cell: (row) =>
         row.points !== null ? (
-          <Badge variant="open" className="tabular-nums">
-            {`+${row.points} ${currencyShort}`}
-          </Badge>
+          <ActivityPointsCell
+            points={row.points}
+            computedPoints={row.computedPoints}
+            currencyShort={currencyShort}
+            ceilingCapped={row.ceilingCapped}
+            ceilingReached={row.ceilingReached}
+            earnedCeiling={earnedCeiling}
+            prefixPlus
+          />
         ) : (
           <span className="text-[var(--color-text-muted)]">—</span>
         ),
@@ -392,7 +425,10 @@ export function FindTheWordView({
       />
 
       <Alert variant="info">
-        {UI_TEXT.tech.activities.findTheWordLiveNote}
+        <div className="space-y-1">
+          <p>{UI_TEXT.tech.activities.findTheWordLiveNote}</p>
+          {ceilingNote ? <p>{ceilingNote}</p> : null}
+        </div>
       </Alert>
 
       {!previewOnly && !organizer.trim() ? (

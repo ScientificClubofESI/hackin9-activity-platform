@@ -117,6 +117,21 @@ function createFakeTx(initial?: {
           rowCount: teams.has(teamNum) ? 1 : 0,
         };
       }
+      if (text.includes("SUM(points)")) {
+        const teamNum = Number(values[0]);
+        const excludeId = values[1] != null ? Number(values[1]) : null;
+        const earned = movements
+          .filter(
+            (m) =>
+              m.team_number === teamNum &&
+              m.kind === "activity" &&
+              m.status === "active" &&
+              m.points > 0 &&
+              (excludeId === null || m.id !== excludeId),
+          )
+          .reduce((sum, m) => sum + m.points, 0);
+        return { rows: [{ earned }] as T[], rowCount: 1 };
+      }
       if (
         text.includes("FROM point_movements") &&
         text.includes("status = 'active'")
@@ -342,6 +357,9 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       status: "pitched",
       place: null,
       points: 6,
+      computedPoints: 6,
+      capped: false,
+      ceilingReached: false,
       totalHp: 16,
     });
     expect(tx.movements).toHaveLength(1);

@@ -51,7 +51,11 @@ export function computeActivityPoints<T extends RuleType>(
 export function computeActivityBounds<T extends RuleType>(
   ruleType: T,
   params: RuleParamsByType[T],
+  options?: { teamCount?: number },
 ): RuleBounds {
+  if (ruleType === "capped_counter") {
+    return boundsCappedCounter(params as RuleParamsByType["capped_counter"], options);
+  }
   const definition = RULE_REGISTRY[ruleType];
   return definition.bounds(params);
 }
@@ -60,6 +64,9 @@ export * from "./types";
 export {
   boundsCappedCounter,
   computeCappedCounter,
+  computeTargetedCounter,
+  type TargetedCounterEntry,
+  type TargetedCounterResult,
 } from "./cappedCounter";
 export {
   boundsLettersWordsCounter,

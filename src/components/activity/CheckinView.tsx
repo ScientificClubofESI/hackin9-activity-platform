@@ -44,6 +44,7 @@ import {
 } from "@/lib/rules";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
+import { formatActivityCeilingNote } from "./ActivityPointsCell";
 import {
   ConfirmationScreen,
   type ConfirmationEntry,
@@ -732,6 +733,12 @@ export function CheckinView({
           )
         }
       />
+
+      {formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort) ? (
+        <Alert variant="info">
+          {formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort)}
+        </Alert>
+      ) : null}
 
       {!previewOnly && !isFinished && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>

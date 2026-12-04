@@ -47,6 +47,7 @@ interface TeamHistoryAggregateRow {
     sort_order: number;
     rule_type: RuleType;
   }> | null;
+  all_teams: Array<{ number: number | string; name: string }> | null;
   movements: Array<{
     id: number | string;
     team_number: number;
@@ -144,6 +145,7 @@ export async function getTeamHistoryData(
         (SELECT total FROM tot) AS total_value,
         (SELECT list FROM mem) AS members,
         (SELECT list FROM act) AS activities,
+        (SELECT COALESCE(json_agg(json_build_object('number', number, 'name', name)), '[]'::json) FROM teams) AS all_teams,
         (SELECT list FROM mov) AS movements
       `,
       [teamNumber],
@@ -179,10 +181,19 @@ export async function getTeamHistoryData(
     replaces_id: m.replaces_id != null ? toSafeInt(m.replaces_id) : null,
   }));
 
+  const teamNamesByNumber = new Map<number, string>();
+  if (options.includeCancelled) {
+    for (const t of row.all_teams ?? []) {
+      teamNamesByNumber.set(toSafeInt(t.number), t.name);
+    }
+  }
+
   const viewModel = buildTeamHistoryViewModel({
     activities: activityRows,
     movements: rawMovements,
     includeCancelled: options.includeCancelled,
+    includeTechDetails: options.includeCancelled,
+    teamNamesByNumber,
   });
 
   const payload: TeamDashboardPayload = {

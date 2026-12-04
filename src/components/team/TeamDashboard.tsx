@@ -379,6 +379,11 @@ export function TeamDashboard({
                                   · {m.resultText}
                                 </span>
                               ) : null}
+                              {readOnlyTechView && m.techDetailText ? (
+                                <span className="text-[var(--color-brand-cyan)]">
+                                  · {m.techDetailText}
+                                </span>
+                              ) : null}
                               {isCancelled ? (
                                 <Badge variant="danger">Cancelled</Badge>
                               ) : null}
@@ -431,6 +436,11 @@ export function TeamDashboard({
                                       {rev.label}
                                       {rev.resultText ? ` · ${rev.resultText}` : ""}
                                     </span>
+                                    {readOnlyTechView && rev.techDetailText ? (
+                                      <p className="text-[var(--color-text-muted)]">
+                                        {rev.techDetailText}
+                                      </p>
+                                    ) : null}
                                     <p className="flex flex-wrap items-center gap-2">
                                       <span className="tabular-nums">
                                         {formatAlgiersTime(rev.createdAt)}

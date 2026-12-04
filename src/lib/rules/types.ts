@@ -47,16 +47,23 @@ export interface RankingInput {
   place?: number | null;
 }
 
+export type CappedCounterCapScope = "per_target" | "per_team";
+
 export interface CappedCounterParams {
   points_per_unit: number;
   unit_label: string;
   max_units: number;
+  cap_scope?: CappedCounterCapScope;
   cap_points: number;
   floor_points: number;
 }
 
 export interface CappedCounterInput {
   count: number;
+}
+
+export interface TargetedCounterCounts {
+  [targetTeam: string]: number;
 }
 
 export type RuleParamsByType = {

@@ -1,4 +1,9 @@
 export { ActivityHeader, type ActivityHeaderProps } from "./ActivityHeader";
+export {
+  ActivityPointsCell,
+  formatActivityCeilingNote,
+  type ActivityPointsCellProps,
+} from "./ActivityPointsCell";
 export { CheckinView, type CheckinViewProps } from "./CheckinView";
 export {
   ConfirmationScreen,

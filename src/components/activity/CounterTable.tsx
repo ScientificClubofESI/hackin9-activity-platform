@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Info } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -10,6 +10,8 @@ import {
   Card,
   ConfirmDialog,
   Counter,
+  Select,
+  type SelectOption,
   type TableColumn,
 } from "@/components/ui";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
@@ -18,7 +20,7 @@ import type {
   CounterTeamRow,
 } from "@/lib/activities/counterState";
 import {
-  applyOptimisticCounterChange,
+  applyOptimisticTargetCounterChange,
   mergeCounterUpdatedRow,
 } from "@/lib/activities/optimistic";
 import {
@@ -28,8 +30,13 @@ import {
 } from "@/lib/api/client";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+import { formatCappedCounterScale } from "@/lib/rules/format";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
+import {
+  ActivityPointsCell,
+  formatActivityCeilingNote,
+} from "./ActivityPointsCell";
 import { TeamActivityTable, type TeamActivityRowBase } from "./TeamActivityTable";
 
 export interface CounterTableProps {
@@ -38,22 +45,18 @@ export interface CounterTableProps {
   previewOnly?: boolean;
 }
 
-interface CounterDisplayRow extends TeamActivityRowBase {
-  count: number;
-  points: number;
-  rawPoints: number;
-  capped: boolean;
-  totalHp: number;
-}
+interface CounterDisplayRow extends CounterTeamRow, TeamActivityRowBase {}
 
-function formatFormulaDetail(
+const UNASSIGNED_TARGET_KEY = "unassigned";
+
+function formatCalculationText(
   row: CounterDisplayRow,
   pointsPerUnit: number,
   currencyShort: string,
 ): string {
-  const digitWord = row.count === 1 ? "digit" : "digits";
-  const base = `${row.count} ${digitWord} × ${pointsPerUnit} = ${row.points} ${currencyShort}`;
-  return row.capped ? `${base} (capped)` : base;
+  const digitWord = row.totalDigits === 1 ? "digit" : "digits";
+  const base = `${row.totalDigits} ${digitWord} × ${pointsPerUnit} = ${row.computedPoints} ${currencyShort}`;
+  return row.activityCapped ? `${base} (activity cap)` : base;
 }
 
 export function CounterTable({
@@ -63,17 +66,34 @@ export function CounterTable({
 }: CounterTableProps) {
   const { organizer } = useOrganizer();
   const [snapshot, setSnapshot] = useState<CounterSnapshot>(initialSnapshot);
+  const [selectedTargetByTeam, setSelectedTargetByTeam] = useState<
+    Record<number, string>
+  >({});
+  const [expandedKeys, setExpandedKeys] = useState<Set<string | number>>(
+    () =>
+      new Set(
+        initialSnapshot.rows
+          .filter((r) => r.totalDigits > 0)
+          .map((r) => r.teamNumber),
+      ),
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [closingActivity, setClosingActivity] = useState(false);
 
-  const seqByTeamRef = useRef<Map<number, number>>(new Map());
+  const seqByTargetKeyRef = useRef<Map<string, number>>(new Map());
+  const inFlightByTeamRef = useRef<Map<number, number>>(new Map());
+  const inFlightCountRef = useRef(0);
   const lastServerRowByTeamRef = useRef<Map<number, CounterTeamRow>>(
     new Map(initialSnapshot.rows.map((r) => [r.teamNumber, r])),
   );
 
   const isFinished = snapshot.activity.status === "finished";
   const params = snapshot.activity.params;
+  const ceilingNote = formatActivityCeilingNote(
+    snapshot.earnedCeiling,
+    currencyShort,
+  );
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
@@ -84,10 +104,12 @@ export function CounterTable({
       );
       if (!res.ok) return;
       const next = (await res.json()) as CounterSnapshot;
-      lastServerRowByTeamRef.current = new Map(
-        next.rows.map((r) => [r.teamNumber, r]),
-      );
-      setSnapshot(next);
+      if (inFlightCountRef.current === 0) {
+        lastServerRowByTeamRef.current = new Map(
+          next.rows.map((r) => [r.teamNumber, r]),
+        );
+        setSnapshot(next);
+      }
     } catch {
       // Transient background refresh failure is non-fatal
     }
@@ -109,17 +131,57 @@ export function CounterTable({
     },
   });
 
-  const handleCountChange = useCallback(
-    async (teamNumber: number, nextCount: number) => {
-      if (isFinished) return;
+  const handleSelectTarget = useCallback(
+    (teamNumber: number, targetKey: string) => {
+      setSelectedTargetByTeam((prev) => ({
+        ...prev,
+        [teamNumber]: targetKey,
+      }));
+    },
+    [],
+  );
 
-      const clampedCount = Math.max(0, Math.min(params.max_units, nextCount));
+  const handleToggleExpand = useCallback((key: string | number) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const handleTargetCountChange = useCallback(
+    async (teamNumber: number, targetKey: string, nextCount: number) => {
+      if (isFinished || !targetKey) return;
+
+      const targetTeam =
+        targetKey === UNASSIGNED_TARGET_KEY ? null : Number(targetKey);
+      if (targetTeam !== null && (!Number.isInteger(targetTeam) || targetTeam === teamNumber)) {
+        return;
+      }
+
+      const currentRow = snapshot.rows.find((r) => r.teamNumber === teamNumber);
+      const maxForTarget =
+        targetTeam === null ? (currentRow?.legacyCount ?? 0) : params.max_units;
+      const clampedCount = Math.max(0, Math.min(maxForTarget, nextCount));
 
       if (previewOnly) {
         setError(null);
         setSnapshot((prev) =>
-          applyOptimisticCounterChange(prev, teamNumber, clampedCount),
+          applyOptimisticTargetCounterChange(
+            prev,
+            teamNumber,
+            targetTeam,
+            clampedCount,
+          ),
         );
+        if (clampedCount > 0) {
+          setExpandedKeys((prev) => {
+            const next = new Set(prev);
+            next.add(teamNumber);
+            return next;
+          });
+        }
         return;
       }
 
@@ -128,14 +190,33 @@ export function CounterTable({
         return;
       }
 
-      const nextSeq = (seqByTeamRef.current.get(teamNumber) ?? 0) + 1;
-      seqByTeamRef.current.set(teamNumber, nextSeq);
+      const targetSeqKey = `${teamNumber}:${targetKey}`;
+      const nextSeq = (seqByTargetKeyRef.current.get(targetSeqKey) ?? 0) + 1;
+      seqByTargetKeyRef.current.set(targetSeqKey, nextSeq);
+      inFlightByTeamRef.current.set(
+        teamNumber,
+        (inFlightByTeamRef.current.get(teamNumber) ?? 0) + 1,
+      );
+      inFlightCountRef.current += 1;
+
       const rollbackRow = lastServerRowByTeamRef.current.get(teamNumber);
 
       setError(null);
       setSnapshot((prev) =>
-        applyOptimisticCounterChange(prev, teamNumber, clampedCount),
+        applyOptimisticTargetCounterChange(
+          prev,
+          teamNumber,
+          targetTeam,
+          clampedCount,
+        ),
       );
+      if (clampedCount > 0) {
+        setExpandedKeys((prev) => {
+          const next = new Set(prev);
+          next.add(teamNumber);
+          return next;
+        });
+      }
 
       const scope = `activity:${snapshot.activity.id}`;
       markLocalMutation(scope);
@@ -149,6 +230,7 @@ export function CounterTable({
             body: JSON.stringify({
               organizer,
               teamNumber,
+              targetTeam,
               count: clampedCount,
               seq: nextSeq,
             }),
@@ -156,16 +238,15 @@ export function CounterTable({
         );
         const data = (await res.json().catch(() => ({}))) as {
           updatedRow?: CounterTeamRow;
-          rows?: CounterTeamRow[];
           seq?: number;
           error?: string;
         };
 
         const effectiveSeq = typeof data.seq === "number" ? data.seq : nextSeq;
-        if (seqByTeamRef.current.get(teamNumber) !== effectiveSeq) {
-          return;
-        }
-        if (seqByTeamRef.current.get(teamNumber) !== nextSeq) {
+        if (
+          seqByTargetKeyRef.current.get(targetSeqKey) !== effectiveSeq ||
+          seqByTargetKeyRef.current.get(targetSeqKey) !== nextSeq
+        ) {
           return;
         }
 
@@ -185,12 +266,23 @@ export function CounterTable({
           markLocalMutation(scope);
         }
       } catch {
-        if (seqByTeamRef.current.get(teamNumber) === nextSeq) {
+        if (seqByTargetKeyRef.current.get(targetSeqKey) === nextSeq) {
           setError(UI_TEXT.common.unexpectedError);
           if (rollbackRow) {
             setSnapshot((prev) => mergeCounterUpdatedRow(prev, rollbackRow));
           }
         }
+      } finally {
+        const nextTeamFlight = Math.max(
+          0,
+          (inFlightByTeamRef.current.get(teamNumber) ?? 1) - 1,
+        );
+        if (nextTeamFlight === 0) {
+          inFlightByTeamRef.current.delete(teamNumber);
+        } else {
+          inFlightByTeamRef.current.set(teamNumber, nextTeamFlight);
+        }
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
       }
     },
     [
@@ -200,6 +292,7 @@ export function CounterTable({
       previewOnly,
       refresh,
       snapshot.activity.id,
+      snapshot.rows,
     ],
   );
 
@@ -252,8 +345,180 @@ export function CounterTable({
   }, [organizer, previewOnly, refresh, snapshot.activity.id]);
 
   const rows: CounterDisplayRow[] = snapshot.rows;
-  const teamsWithDigits = rows.filter((r) => r.count >= 1).length;
+  const teamsWithDigits = rows.filter((r) => r.totalDigits >= 1).length;
   const progressLabel = `${teamsWithDigits}/${rows.length} teams with >= 1 digit`;
+
+  const otherTeamsByRow = useMemo(() => {
+    const map = new Map<number, SelectOption[]>();
+    for (const row of rows) {
+      const opts: SelectOption[] = [];
+      if (row.legacyCount > 0) {
+        opts.push({
+          value: UNASSIGNED_TARGET_KEY,
+          label: "Not specified",
+        });
+      }
+      for (const team of snapshot.teams) {
+        if (team.number === row.teamNumber) continue;
+        opts.push({
+          value: String(team.number),
+          label: formatTeamLabel(team.number, team.name),
+        });
+      }
+      map.set(row.teamNumber, opts);
+    }
+    return map;
+  }, [rows, snapshot.teams]);
+
+  function getSelectedTargetState(row: CounterDisplayRow) {
+    const rawKey = selectedTargetByTeam[row.teamNumber] ?? "";
+    // Clear stale "unassigned" selection once legacyCount has reached 0.
+    const effectiveKey =
+      rawKey === UNASSIGNED_TARGET_KEY && row.legacyCount <= 0 ? "" : rawKey;
+    const isUnassigned = effectiveKey === UNASSIGNED_TARGET_KEY;
+    const targetNum =
+      effectiveKey && !isUnassigned ? Number(effectiveKey) : null;
+    const currentValue = isUnassigned
+      ? row.legacyCount
+      : targetNum !== null
+        ? (row.targets[targetNum] ?? 0)
+        : 0;
+    const maxForTarget = isUnassigned ? row.legacyCount : params.max_units;
+
+    return { effectiveKey, currentValue, maxForTarget };
+  }
+
+  function renderTargetSelect(row: CounterDisplayRow) {
+    if (isFinished) {
+      return (
+        <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+          {row.perTarget.length > 0
+            ? `${row.perTarget.length} ${row.perTarget.length === 1 ? "target" : "targets"}`
+            : row.legacyCount > 0
+              ? "Not specified"
+              : "—"}
+        </span>
+      );
+    }
+
+    const { effectiveKey } = getSelectedTargetState(row);
+    const options = otherTeamsByRow.get(row.teamNumber) ?? [];
+
+    return (
+      <div className="min-w-[180px]">
+        <Select
+          label={`Target team for ${formatTeamLabel(row.teamNumber, row.teamName)}`}
+          hideLabel
+          compact
+          placeholder="Select target team..."
+          options={options}
+          value={effectiveKey}
+          disabled={!previewOnly && !organizer.trim()}
+          onChange={(e) => handleSelectTarget(row.teamNumber, e.target.value)}
+        />
+      </div>
+    );
+  }
+
+  function renderDigitsCounter(row: CounterDisplayRow) {
+    if (isFinished) {
+      return (
+        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
+          {`${row.totalDigits} ${row.totalDigits === 1 ? "digit" : "digits"}`}
+        </span>
+      );
+    }
+
+    const { effectiveKey, currentValue, maxForTarget } =
+      getSelectedTargetState(row);
+
+    return (
+      <div className="min-w-[160px] max-w-[200px]">
+        <Counter
+          label={`Correct digits for ${formatTeamLabel(row.teamNumber, row.teamName)}`}
+          hideLabel
+          value={currentValue}
+          min={0}
+          max={maxForTarget}
+          disabled={!effectiveKey || (!previewOnly && !organizer.trim())}
+          onChange={(nextCount) =>
+            void handleTargetCountChange(row.teamNumber, effectiveKey, nextCount)
+          }
+        />
+      </div>
+    );
+  }
+
+  function renderBreakdown(row: CounterDisplayRow) {
+    const { effectiveKey } = getSelectedTargetState(row);
+
+    if (row.perTarget.length === 0 && row.legacyCount === 0) {
+      return (
+        <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+          No digits recorded yet. Select a target team to enter correct digits.
+        </p>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {row.perTarget.map((entry) => {
+            const targetKey = String(entry.targetTeam);
+            const isSelected = effectiveKey === targetKey;
+            const digitWord = entry.digits === 1 ? "digit" : "digits";
+            const label = `→ ${formatTeamLabel(entry.targetTeam, entry.targetName)}: ${entry.digits} ${digitWord}`;
+            return isFinished ? (
+              <Badge key={targetKey} variant="neutral" className="tabular-nums">
+                {label}
+              </Badge>
+            ) : (
+              <button
+                key={targetKey}
+                type="button"
+                onClick={() => handleSelectTarget(row.teamNumber, targetKey)}
+                aria-pressed={isSelected}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
+                  isSelected
+                    ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
+                    : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+
+          {row.legacyCount > 0 ? (
+            isFinished ? (
+              <Badge variant="warning" className="tabular-nums">
+                {`Not specified: ${row.legacyCount} ${row.legacyCount === 1 ? "digit" : "digits"}`}
+              </Badge>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  handleSelectTarget(row.teamNumber, UNASSIGNED_TARGET_KEY)
+                }
+                aria-pressed={effectiveKey === UNASSIGNED_TARGET_KEY}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
+                  effectiveKey === UNASSIGNED_TARGET_KEY
+                    ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
+                    : "border-[var(--color-warning)]/45 bg-[var(--color-warning-tint)] text-[var(--color-warning)] hover:brightness-110"
+                }`}
+              >
+                {`Not specified: ${row.legacyCount} ${row.legacyCount === 1 ? "digit" : "digits"}`}
+              </button>
+            )
+          ) : null}
+        </div>
+
+        <p className="text-[var(--text-xs)] font-bold tabular-nums text-[var(--color-text-muted)]">
+          {formatCalculationText(row, params.points_per_unit, currencyShort)}
+        </p>
+      </div>
+    );
+  }
 
   const columns: TableColumn<CounterDisplayRow>[] = [
     {
@@ -266,42 +531,29 @@ export function CounterTable({
       ),
     },
     {
+      key: "targetTeam",
+      header: "Target team",
+      cell: (row) => renderTargetSelect(row),
+    },
+    {
       key: "digits",
       header: "Correct digits",
-      cell: (row) =>
-        isFinished ? (
-          <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
-            {`${row.count}/${params.max_units}`}
-          </span>
-        ) : (
-          <div className="min-w-[160px] max-w-[200px]">
-            <Counter
-              label={`Correct digits for ${formatTeamLabel(row.teamNumber, row.teamName)}`}
-              hideLabel
-              value={row.count}
-              min={0}
-              max={params.max_units}
-              disabled={!previewOnly && !organizer.trim()}
-              onChange={(nextCount) =>
-                void handleCountChange(row.teamNumber, nextCount)
-              }
-            />
-          </div>
-        ),
+      cell: (row) => renderDigitsCounter(row),
     },
     {
       key: "points",
       header: "Points",
       align: "right",
       cell: (row) => (
-        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-          <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
-            {formatFormulaDetail(row, params.points_per_unit, currencyShort)}
-          </span>
-          <Badge variant={row.points > 0 ? "open" : "muted"} className="tabular-nums">
-            {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
-          </Badge>
-        </div>
+        <ActivityPointsCell
+          points={row.points}
+          computedPoints={row.computedPoints}
+          currencyShort={currencyShort}
+          ceilingCapped={row.ceilingCapped}
+          ceilingReached={row.ceilingReached}
+          earnedCeiling={snapshot.earnedCeiling}
+          prefixPlus
+        />
       ),
     },
     {
@@ -329,6 +581,7 @@ export function CounterTable({
         recordedCount={teamsWithDigits}
         totalTeams={rows.length}
         progressLabel={progressLabel}
+        description={formatCappedCounterScale(params, currencyShort)}
         action={
           previewOnly ? undefined : (
             <Link
@@ -343,11 +596,9 @@ export function CounterTable({
       />
 
       <Alert variant="info">
-        <div className="flex items-start gap-2">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            {`Points are added to the team total as soon as you change the digits. ${params.points_per_unit} ${currencyShort} per ${params.unit_label}, capped at ${params.cap_points} ${currencyShort} (0–${params.max_units}).`}
-          </span>
+        <div className="space-y-1">
+          <p>Points are added to the team total as soon as you change the digits.</p>
+          {ceilingNote ? <p>{ceilingNote}</p> : null}
         </div>
       </Alert>
 
@@ -358,12 +609,56 @@ export function CounterTable({
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       <Card>
-        <TeamActivityTable<CounterDisplayRow>
-          readOnly={isFinished}
-          rows={rows}
-          columns={columns}
-          caption={`${snapshot.activity.name} correct digits, points, and team total HP`}
-        />
+        <div className="hidden md:block">
+          <TeamActivityTable<CounterDisplayRow>
+            readOnly={isFinished}
+            rows={rows}
+            columns={columns}
+            expandedKeys={expandedKeys}
+            onToggleExpand={handleToggleExpand}
+            renderExpandedRow={(row) => renderBreakdown(row)}
+            caption={`${snapshot.activity.name} targeted correct digits, points, and team total HP`}
+          />
+        </div>
+
+        {/* Mobile stacked layout where Target team Select and Counter stack vertically */}
+        <div className="space-y-3 md:hidden">
+          {rows.map((row) => (
+            <div
+              key={row.teamNumber}
+              className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[var(--color-text-primary)]">
+                  {formatTeamLabel(row.teamNumber, row.teamName)}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ActivityPointsCell
+                    points={row.points}
+                    computedPoints={row.computedPoints}
+                    currencyShort={currencyShort}
+                    ceilingCapped={row.ceilingCapped}
+                    ceilingReached={row.ceilingReached}
+                    earnedCeiling={snapshot.earnedCeiling}
+                    prefixPlus
+                  />
+                  <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                    {`${row.totalHp} ${currencyShort}`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                {renderTargetSelect(row)}
+                {renderDigitsCounter(row)}
+              </div>
+
+              <div className="border-t border-[var(--color-border-dark)] pt-2.5">
+                {renderBreakdown(row)}
+              </div>
+            </div>
+          ))}
+        </div>
       </Card>
 
       {isFinished ? (

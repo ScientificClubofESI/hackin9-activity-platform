@@ -28,6 +28,18 @@ export function formatPitchRankingScale(
   return `${podiumText} · Other teams that pitched: ${p.participation_points} ${currencyShort} · Teams that did not pitch: ${p.absence_points} ${currencyShort}`;
 }
 
+export function formatCappedCounterScale(
+  p: CappedCounterParams,
+  currencyShort: string,
+): string {
+  const scope = p.cap_scope ?? "per_team";
+  const capText =
+    scope === "per_target"
+      ? `up to ${p.max_units} digits per target team · Cap ${p.cap_points} ${currencyShort} per target team`
+      : `up to ${p.max_units} digits · Cap ${p.cap_points} ${currencyShort} per team`;
+  return `${p.points_per_unit} ${currencyShort} per ${p.unit_label} · ${capText}`;
+}
+
 /**
  * Formats a human-readable scale/barème summary strictly from activity params.
  */
@@ -57,7 +69,7 @@ export function formatActivityScale(
     }
     case "capped_counter": {
       const p = params as CappedCounterParams;
-      return `${p.points_per_unit} ${currencyShort} per ${p.unit_label} (max ${p.max_units}) · Floor ${p.floor_points} ${currencyShort} · Cap ${p.cap_points} ${currencyShort}`;
+      return formatCappedCounterScale(p, currencyShort);
     }
   }
 }

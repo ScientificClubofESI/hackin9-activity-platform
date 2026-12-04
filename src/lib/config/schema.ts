@@ -60,6 +60,7 @@ export const cappedCounterParamsSchema = z
     points_per_unit: nonNegativeInt,
     unit_label: nonEmptyTrimmedString,
     max_units: positiveInt,
+    cap_scope: z.enum(["per_target", "per_team"]).default("per_team"),
     cap_points: nonNegativeInt,
     floor_points: nonNegativeInt,
   })
@@ -71,7 +72,7 @@ export const cappedCounterParamsSchema = z
         path: ["cap_points"],
       });
     }
-    if (p.max_units * p.points_per_unit < p.cap_points) {
+    if (p.cap_scope === "per_target" && p.max_units * p.points_per_unit < p.cap_points) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "max_units * points_per_unit must reach cap_points",
@@ -116,29 +117,6 @@ const activitySchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "max_points must be >= min_points",
-        path: ["max_points"],
-      });
-    }
-    const computed =
-      act.rule_type === "member_validation"
-        ? computeActivityBounds("member_validation", act.params)
-        : act.rule_type === "letters_words_counter"
-          ? computeActivityBounds("letters_words_counter", act.params)
-          : act.rule_type === "ranking"
-            ? computeActivityBounds("ranking", act.params)
-            : computeActivityBounds("capped_counter", act.params);
-
-    if (computed.min_points !== act.min_points) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `min_points (${act.min_points}) does not match params (${computed.min_points})`,
-        path: ["min_points"],
-      });
-    }
-    if (computed.max_points !== act.max_points) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `max_points (${act.max_points}) does not match params (${computed.max_points})`,
         path: ["max_points"],
       });
     }
@@ -201,6 +179,7 @@ export const hackinConfigSchema = z
       starting_points: nonNegativeInt,
       allow_negative_total: z.boolean(),
       expected_max_total: positiveInt,
+      team_earned_ceiling: positiveInt.nullable().default(null),
     }),
     activities: z
       .array(activitySchema)
@@ -352,6 +331,32 @@ export const hackinConfigSchema = z
       seenActivityOrders.add(act.order);
 
       totalMaxPoints += act.max_points;
+
+      const computed =
+        act.rule_type === "member_validation"
+          ? computeActivityBounds("member_validation", act.params)
+          : act.rule_type === "letters_words_counter"
+            ? computeActivityBounds("letters_words_counter", act.params)
+            : act.rule_type === "ranking"
+              ? computeActivityBounds("ranking", act.params)
+              : computeActivityBounds("capped_counter", act.params, {
+                  teamCount: cfg.teams.length,
+                });
+
+      if (computed.min_points !== act.min_points) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `min_points (${act.min_points}) does not match params (${computed.min_points})`,
+          path: ["activities", i, "min_points"],
+        });
+      }
+      if (computed.max_points !== act.max_points) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `max_points (${act.max_points}) does not match params (${computed.max_points})`,
+          path: ["activities", i, "max_points"],
+        });
+      }
     });
 
     if (totalMaxPoints !== cfg.scoring.expected_max_total) {

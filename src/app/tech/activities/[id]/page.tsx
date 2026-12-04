@@ -54,7 +54,7 @@ export default async function ActivityDetailPlaceholderPage({
         .order("number", { ascending: true }),
       admin
         .from("point_movements")
-        .select("team_number, points, entered_by")
+        .select("team_number, points, result, entered_by")
         .eq("activity_id", id)
         .eq("kind", "activity")
         .eq("status", "active"),
@@ -117,6 +117,10 @@ export default async function ActivityDetailPlaceholderPage({
       const initialMovements = (movementsRes.data ?? []).map((m) => ({
         team_number: m.team_number as number,
         points: m.points as number,
+        result:
+          m.result && typeof m.result === "object"
+            ? (m.result as Record<string, unknown>)
+            : undefined,
         entered_by: m.entered_by as string | undefined,
       }));
       const initialTotals = (totalsRes.data ?? []).map((t) => ({
@@ -139,6 +143,7 @@ export default async function ActivityDetailPlaceholderPage({
           initialStates={initialStates}
           initialMovements={initialMovements}
           initialTotals={initialTotals}
+          earnedCeiling={config.scoring.team_earned_ceiling ?? null}
           currencyShort={currencyShort}
         />
       );

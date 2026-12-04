@@ -194,7 +194,9 @@ async function main(): Promise<void> {
             ? computeActivityBounds("letters_words_counter", act.params)
             : act.rule_type === "ranking"
               ? computeActivityBounds("ranking", act.params)
-              : computeActivityBounds("capped_counter", act.params);
+              : computeActivityBounds("capped_counter", act.params, {
+                  teamCount: config.teams.length,
+                });
 
       const res = await client.query<{ inserted: boolean }>(
         `INSERT INTO activities (

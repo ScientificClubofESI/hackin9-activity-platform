@@ -14,6 +14,11 @@ export {
   type MovementErrorCode,
 } from "./errors";
 export {
+  applyEarnedCeilingInTx,
+  type EarnedCeilingDecision,
+} from "./ceiling";
+export { getConfiguredEarnedCeiling } from "./ceilingConfig";
+export {
   cancelMovement,
   correctMovement,
   createActivityMovements,

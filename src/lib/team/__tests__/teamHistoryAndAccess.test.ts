@@ -96,9 +96,9 @@ describe("global ranking & team history presentation", () => {
       "Participated",
     );
 
-    expect(formatActivityResultText("capped_counter", { count: 2 })).toBe("2 digits");
-    expect(formatActivityResultText("capped_counter", { digits: 1 })).toBe("1 digit");
-    expect(formatActivityResultText("capped_counter", { digits: 3 })).toBe("3 digits");
+    expect(formatActivityResultText("capped_counter", { count: 2 })).toBe("2 digits found");
+    expect(formatActivityResultText("capped_counter", { digits: 1 })).toBe("1 digit found");
+    expect(formatActivityResultText("capped_counter", { totalDigits: 3 })).toBe("3 digits found");
   });
 
   it("groups activities in sort_order with Not done rows and places spendings chronologically", () => {
@@ -206,6 +206,82 @@ describe("global ranking & team history presentation", () => {
     expect(techView.activities[1].movements).toHaveLength(1);
     expect(techView.activities[1].movements[0].status).toBe("cancelled");
     expect(techView.activities[1].movements[0].cancelledBy).toBe("Sonia");
+  });
+
+  it("keeps Secret Card target teams private in team history while showing target breakdowns and ceiling details in tech view", () => {
+    const activities: TeamHistoryActivityDef[] = [
+      { id: "secret_card_deduction", name: "Secret Card Deduction", sort_order: 5, rule_type: "capped_counter" },
+    ];
+    const teamNamesByNumber = new Map<number, string>([
+      [1, "Team Alpha"],
+      [4, "Team Delta"],
+      [6, "Team Foxtrot"],
+    ]);
+    const movements: RawTeamMovementRow[] = [
+      {
+        id: 2,
+        team_number: 1,
+        kind: "activity",
+        points: 6,
+        status: "cancelled",
+        activity_id: "secret_card_deduction",
+        label: null,
+        title: null,
+        result: { digitsByTarget: { "4": 2, "6": 1 }, totalDigits: 3 },
+        entered_by: "Hamza",
+        created_at: "2026-12-03T10:00:00Z",
+        cancelled_by: "Hamza",
+        cancelled_at: "2026-12-03T10:05:00Z",
+        replaces_id: null,
+      },
+      {
+        id: 3,
+        team_number: 1,
+        kind: "activity",
+        points: 5,
+        status: "active",
+        activity_id: "secret_card_deduction",
+        label: null,
+        title: null,
+        result: {
+          digitsByTarget: { "4": 4 },
+          totalDigits: 4,
+          capped: true,
+          ceilingCapped: true,
+          computedPoints: 8,
+          earnedCeiling: 100,
+        },
+        entered_by: "Hamza",
+        created_at: "2026-12-03T10:05:00Z",
+        cancelled_by: null,
+        cancelled_at: null,
+        replaces_id: 2,
+      },
+    ];
+
+    const teamView = buildTeamHistoryViewModel({
+      activities,
+      movements,
+      includeCancelled: false,
+      includeTechDetails: false,
+      teamNamesByNumber,
+    });
+    expect(teamView.activities[0].resultText).toBe("4 digits found");
+    expect(teamView.activities[0].points).toBe(5);
+    expect(teamView.activities[0].techDetailText).toBeUndefined();
+    const serialized = JSON.stringify(teamView);
+    expect(serialized).not.toContain("Team Delta");
+    expect(serialized).not.toContain("digitsByTarget");
+
+    const techView = buildTeamHistoryViewModel({
+      activities,
+      movements,
+      includeCancelled: true,
+      includeTechDetails: true,
+      teamNamesByNumber,
+    });
+    expect(techView.activities[0].techDetailText).toContain("→ 4 · Team Delta: 4 digits");
+    expect(techView.activities[0].techDetailText).toContain("Stored 5, computed 8 (ceiling 100 reached)");
   });
 
   it("groups replaces_id revision chains under one head and excludes cancelled revisions for teams", () => {

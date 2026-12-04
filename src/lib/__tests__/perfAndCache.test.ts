@@ -150,7 +150,7 @@ describe("Server caches and fast single-CTE queries", () => {
     );
     expect(counterQuery).toHaveBeenCalledTimes(1);
     expect(counterSnap.rows[0].points).toBe(60);
-    expect(counterSnap.rows[0].capped).toBe(true);
+    expect(counterSnap.rows[0].activityCapped).toBe(true);
     expect(counterSnap.rows[0].totalHp).toBe(80);
   });
 });

@@ -51,6 +51,7 @@ export default async function FindTheWordPage() {
       }}
       teams={teamsRes.data ?? []}
       initialMovements={movementsRes.data ?? []}
+      earnedCeiling={config.scoring.team_earned_ceiling ?? null}
     />
   );
 }

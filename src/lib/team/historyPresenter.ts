@@ -33,6 +33,7 @@ export interface ActivityMovementDetail {
   status: "active" | "cancelled";
   label: string;
   resultText: string | null;
+  techDetailText?: string | null;
   enteredBy: string;
   createdAt: string;
   cancelledBy: string | null;
@@ -49,6 +50,7 @@ export interface TeamActivitySummaryRow {
   statusLabel: "Done" | "Not done";
   points: number;
   resultText: string;
+  techDetailText?: string | null;
   movements: ActivityMovementDetail[];
 }
 
@@ -139,18 +141,76 @@ export function formatActivityResultText(
 
     case "capped_counter": {
       const digits =
-        typeof result.digits === "number"
-          ? result.digits
-          : typeof result.count === "number"
-            ? result.count
-            : null;
+        typeof result.totalDigits === "number"
+          ? result.totalDigits
+          : typeof result.digits === "number"
+            ? result.digits
+            : typeof result.count === "number"
+              ? result.count
+              : null;
       if (digits !== null) {
         const unit = digits === 1 ? "digit" : "digits";
-        return `${digits} ${unit}`;
+        return `${digits} ${unit} found`;
       }
       return null;
     }
   }
+}
+
+/**
+ * Formats tech-only movement breakdown details (per-target digit breakdown +
+ * earned-points ceiling computed vs stored comparison). Must NEVER be exposed
+ * on team-facing `/team` responses.
+ */
+export function formatTechMovementBreakdown(
+  ruleType: RuleType,
+  result: Record<string, unknown> | null | undefined,
+  storedPoints: number,
+  teamNamesByNumber?: Map<number, string>,
+): string | null {
+  if (!result || Object.keys(result).length === 0) return null;
+
+  const parts: string[] = [];
+
+  if (ruleType === "capped_counter") {
+    const rawTargets = result.digitsByTarget;
+    if (rawTargets && typeof rawTargets === "object" && !Array.isArray(rawTargets)) {
+      const targetEntries = Object.entries(rawTargets as Record<string, unknown>)
+        .map(([k, v]) => [Number(k), typeof v === "number" ? v : 0] as const)
+        .filter(([num, count]) => Number.isInteger(num) && num > 0 && count > 0)
+        .sort((a, b) => a[0] - b[0]);
+
+      if (targetEntries.length > 0) {
+        const formattedTargets = targetEntries.map(([num, count]) => {
+          const name = teamNamesByNumber?.get(num);
+          const label = name ? `${num} · ${name}` : `Team ${num}`;
+          return `→ ${label}: ${count} ${count === 1 ? "digit" : "digits"}`;
+        });
+        parts.push(formattedTargets.join(" · "));
+      }
+    }
+
+    if (typeof result.unassignedDigits === "number" && result.unassignedDigits > 0) {
+      const n = result.unassignedDigits;
+      parts.push(`Not specified: ${n} ${n === 1 ? "digit" : "digits"}`);
+    }
+  }
+
+  if (
+    Boolean(result.ceilingCapped || result.capped) &&
+    typeof result.computedPoints === "number" &&
+    result.computedPoints !== storedPoints
+  ) {
+    const ceilingSuffix =
+      typeof result.earnedCeiling === "number"
+        ? ` (ceiling ${result.earnedCeiling} reached)`
+        : "";
+    parts.push(
+      `Stored ${storedPoints}, computed ${result.computedPoints}${ceilingSuffix}`,
+    );
+  }
+
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function formatOtherEntryDetail(
@@ -188,6 +248,8 @@ export function buildTeamHistoryViewModel(input: {
   activities: TeamHistoryActivityDef[];
   movements: RawTeamMovementRow[];
   includeCancelled: boolean;
+  includeTechDetails?: boolean;
+  teamNamesByNumber?: Map<number, string>;
 }): TeamHistoryViewModel {
   const visibleMovements = input.includeCancelled
     ? input.movements
@@ -223,6 +285,7 @@ export function buildTeamHistoryViewModel(input: {
           ? "Not done (cancelled)"
           : "Not done";
 
+      const includeTechDetails = Boolean(input.includeTechDetails);
       const movements: ActivityMovementDetail[] = linked.map((m) => ({
         id: m.id,
         kind: m.kind,
@@ -236,12 +299,32 @@ export function buildTeamHistoryViewModel(input: {
           m.kind === "activity"
             ? formatActivityResultText(act.rule_type, m.result)
             : null,
+        ...(includeTechDetails && m.kind === "activity"
+          ? {
+              techDetailText: formatTechMovementBreakdown(
+                act.rule_type,
+                m.result,
+                m.points,
+                input.teamNamesByNumber,
+              ),
+            }
+          : {}),
         enteredBy: m.entered_by,
         createdAt: m.created_at,
         cancelledBy: m.cancelled_by,
         cancelledAt: m.cancelled_at,
         replaces_id: m.replaces_id ?? null,
       }));
+
+      const primaryTechDetail =
+        includeTechDetails && primaryActive?.kind === "activity"
+          ? formatTechMovementBreakdown(
+              act.rule_type,
+              primaryActive.result,
+              primaryActive.points,
+              input.teamNamesByNumber,
+            )
+          : null;
 
       return {
         activityId: act.id,
@@ -252,6 +335,7 @@ export function buildTeamHistoryViewModel(input: {
         statusLabel: done ? "Done" : "Not done",
         points: done ? activePoints : (primaryAny ? 0 : 0),
         resultText,
+        ...(primaryTechDetail ? { techDetailText: primaryTechDetail } : {}),
         movements,
       };
     },

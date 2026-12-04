@@ -1,22 +1,39 @@
 import { cappedCounterParamsSchema } from "@/lib/config/schema";
 import type { TxClient } from "@/lib/movements/cancellations";
+import { applyEarnedCeilingInTx } from "@/lib/movements/ceiling";
 import { MovementError } from "@/lib/movements/errors";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import {
-  computeCappedCounter,
+  computeTargetedCounter,
   type CappedCounterParams,
   type RuleType,
 } from "@/lib/rules";
 import { toSafeInt } from "@/lib/validation/ids";
 
+export interface CounterTargetBreakdown {
+  targetTeam: number;
+  targetName: string;
+  digits: number;
+  rawPoints: number;
+  points: number;
+  capped: boolean;
+}
+
 export interface CounterTeamRow {
   teamNumber: number;
   teamName: string;
-  count: number;
+  targets: Record<number, number>;
+  legacyCount: number;
+  perTarget: CounterTargetBreakdown[];
+  totalDigits: number;
   points: number;
+  computedPoints: number;
   rawPoints: number;
-  capped: boolean;
+  activityCapped: boolean;
+  ceilingCapped: boolean;
+  ceilingReached: boolean;
   totalHp: number;
+  earnedActivityHp: number;
 }
 
 export interface CounterSnapshot {
@@ -30,14 +47,15 @@ export interface CounterSnapshot {
     status: "open" | "finished";
     finished_at: string | null;
   };
+  teams: Array<{ number: number; name: string }>;
+  earnedCeiling: number | null;
   rows: CounterTeamRow[];
 }
 
 export interface CounterMutationResult {
   updatedRow: CounterTeamRow;
   activityStatus: "open" | "finished";
-  count: number;
-  teamNumber: number;
+  earnedCeiling: number | null;
 }
 
 interface ActiveCounterMovementRow {
@@ -47,190 +65,244 @@ interface ActiveCounterMovementRow {
   result: unknown;
 }
 
-export function extractCounterDigitsFromResult(
-  result: unknown,
+function parsePositiveTargetMap(
+  raw: unknown,
+  ownTeam: number,
   maxUnits: number,
-): number | null {
-  if (!result || typeof result !== "object") return null;
-  const obj = result as { digits?: unknown; count?: unknown };
-  const raw =
-    typeof obj.digits === "number"
-      ? obj.digits
-      : typeof obj.count === "number"
-        ? obj.count
-        : null;
-  if (raw === null || !Number.isInteger(raw)) return null;
-  return Math.max(0, Math.min(maxUnits, raw));
+): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const targetNum = Number(k);
+    if (!Number.isInteger(targetNum) || targetNum <= 0 || targetNum === ownTeam) {
+      continue;
+    }
+    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) {
+      continue;
+    }
+    out[targetNum] = Math.min(maxUnits, v);
+  }
+  return out;
 }
 
-export function deriveCounterRowFromMovement(
+/**
+ * Extracts targeted digit counts + optional legacy unassigned digit count
+ * from `activity_team_state.data` (primary) and active `point_movements.result` (fallback).
+ */
+export function extractCounterTargetsAndLegacy(
   params: CappedCounterParams,
   teamNumber: number,
-  teamName: string,
-  activeMov: { points: number | string; result: unknown } | null | undefined,
-  totalHp: number,
-): CounterTeamRow {
-  if (!activeMov) {
-    return {
+  stateData: unknown,
+  activeMovResult: unknown,
+): { targets: Record<number, number>; legacyCount: number } {
+  const dataObj =
+    stateData && typeof stateData === "object"
+      ? (stateData as Record<string, unknown>)
+      : null;
+  const movObj =
+    activeMovResult && typeof activeMovResult === "object"
+      ? (activeMovResult as Record<string, unknown>)
+      : null;
+
+  if (dataObj && "targets" in dataObj) {
+    const targets = parsePositiveTargetMap(
+      dataObj.targets,
       teamNumber,
-      teamName,
-      count: 0,
-      points: 0,
-      rawPoints: 0,
-      capped: false,
-      totalHp,
+      params.max_units,
+    );
+    const rawLegacy = dataObj.legacyCount;
+    const legacyCount =
+      typeof rawLegacy === "number" && Number.isInteger(rawLegacy) && rawLegacy > 0
+        ? Math.min(params.max_units, rawLegacy)
+        : 0;
+    return { targets, legacyCount };
+  }
+
+  if (movObj && "digitsByTarget" in movObj) {
+    const targets = parsePositiveTargetMap(
+      movObj.digitsByTarget,
+      teamNumber,
+      params.max_units,
+    );
+    const rawUnassigned = movObj.unassignedDigits;
+    const legacyCount =
+      typeof rawUnassigned === "number" &&
+      Number.isInteger(rawUnassigned) &&
+      rawUnassigned > 0
+        ? Math.min(params.max_units, rawUnassigned)
+        : 0;
+    return { targets, legacyCount };
+  }
+
+  const rawLegacyCount =
+    dataObj && typeof dataObj.count === "number"
+      ? dataObj.count
+      : movObj && typeof movObj.digits === "number"
+        ? movObj.digits
+        : movObj && typeof movObj.count === "number"
+          ? movObj.count
+          : 0;
+  const legacyCount =
+    Number.isInteger(rawLegacyCount) && rawLegacyCount > 0
+      ? Math.min(params.max_units, rawLegacyCount)
+      : 0;
+
+  return { targets: {}, legacyCount };
+}
+
+/**
+ * Computes activity-level score (pre-global ceiling) combining targeted entries
+ * and any remaining legacy unassigned count under either `per_target` or `per_team` scope.
+ */
+export function computeCounterScoreWithLegacy(
+  params: CappedCounterParams,
+  ownTeam: number,
+  targets: Record<number, number>,
+  legacyCount: number,
+): {
+  points: number;
+  totalDigits: number;
+  rawPoints: number;
+  activityCapped: boolean;
+  perTarget: Array<{
+    targetTeam: number;
+    digits: number;
+    rawPoints: number;
+    points: number;
+    capped: boolean;
+  }>;
+} {
+  const targeted = computeTargetedCounter(params, targets, ownTeam);
+  if (legacyCount <= 0) {
+    return {
+      points: targeted.points,
+      totalDigits: targeted.totalDigits,
+      rawPoints: targeted.rawPoints,
+      activityCapped: targeted.capped,
+      perTarget: targeted.perTarget,
     };
   }
 
-  const points = toSafeInt(activeMov.points);
-  const resultDigits = extractCounterDigitsFromResult(
-    activeMov.result,
-    params.max_units,
-  );
+  const scope = params.cap_scope ?? "per_team";
+  const legacyRaw = legacyCount * params.points_per_unit;
+  const totalDigits = targeted.totalDigits + legacyCount;
+  const rawPoints = targeted.rawPoints + legacyRaw;
 
-  let count = resultDigits ?? 0;
-  if (
-    resultDigits === null ||
-    computeCappedCounter(params, resultDigits).value !== points
-  ) {
-    if (
-      params.points_per_unit > 0 &&
-      points >= params.floor_points &&
-      points <= params.cap_points &&
-      points % params.points_per_unit === 0
-    ) {
-      count = Math.max(
-        0,
-        Math.min(params.max_units, points / params.points_per_unit),
-      );
-    }
+  if (scope === "per_target") {
+    const legacyPoints = Math.min(params.cap_points, legacyRaw);
+    const targetedPointsWithoutFloor = targeted.perTarget.reduce(
+      (sum, entry) => sum + entry.points,
+      0,
+    );
+    const points = Math.max(
+      params.floor_points,
+      targetedPointsWithoutFloor + legacyPoints,
+    );
+    return {
+      points,
+      totalDigits,
+      rawPoints,
+      activityCapped: targeted.capped || legacyRaw > params.cap_points,
+      perTarget: targeted.perTarget,
+    };
   }
 
-  const computed = computeCappedCounter(params, count);
+  const floored = Math.max(params.floor_points, rawPoints);
+  const points = Math.min(params.cap_points, floored);
   return {
-    teamNumber,
-    teamName,
-    count,
     points,
-    rawPoints: computed.detail.rawPoints as number,
-    capped:
-      points !== (computed.detail.rawPoints as number) ||
-      Boolean(computed.detail.capped),
-    totalHp,
+    totalDigits,
+    rawPoints,
+    activityCapped: rawPoints > params.cap_points,
+    perTarget: targeted.perTarget,
   };
 }
 
-export async function loadCounterSnapshot(
-  tx: TxClient,
-  activityId: string,
-): Promise<CounterSnapshot> {
-  const actRes = await tx.query<{
-    id: string;
-    name: string;
-    rule_type: RuleType;
-    params: unknown;
-    min_points: number;
-    max_points: number;
-    status: "open" | "finished";
-    finished_at: string | null;
-  }>(
-    `SELECT id, name, rule_type, params, min_points, max_points, status, finished_at
-     FROM activities
-     WHERE id = $1
-     LIMIT 1`,
-    [activityId],
+function buildCounterRow(input: {
+  params: CappedCounterParams;
+  teamNumber: number;
+  teamName: string;
+  teamNamesByNumber: Map<number, string>;
+  targets: Record<number, number>;
+  legacyCount: number;
+  activeMov: { points: number | string; result: unknown } | null | undefined;
+  stateData: unknown;
+  totalHp: number;
+  earnedActivityHp: number;
+  earnedCeiling: number | null;
+}): CounterTeamRow {
+  const scored = computeCounterScoreWithLegacy(
+    input.params,
+    input.teamNumber,
+    input.targets,
+    input.legacyCount,
   );
+  const storedPoints = input.activeMov ? toSafeInt(input.activeMov.points) : 0;
+  const movResult =
+    input.activeMov?.result && typeof input.activeMov.result === "object"
+      ? (input.activeMov.result as Record<string, unknown>)
+      : null;
+  const dataObj =
+    input.stateData && typeof input.stateData === "object"
+      ? (input.stateData as Record<string, unknown>)
+      : null;
 
-  const activity = actRes.rows[0];
-  if (!activity) {
-    throw new MovementError("NOT_FOUND", 404, "Activity not found.");
-  }
-  if (activity.rule_type !== "capped_counter") {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      `Activity "${activity.id}" does not use the capped_counter rule.`,
-    );
-  }
+  const computedPoints =
+    typeof movResult?.computedPoints === "number"
+      ? movResult.computedPoints
+      : typeof dataObj?.computedPoints === "number"
+        ? dataObj.computedPoints
+        : scored.points;
 
-  const parsedParams = cappedCounterParamsSchema.safeParse(activity.params);
-  if (!parsedParams.success) {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      "Activity capped_counter parameters are invalid.",
-    );
-  }
-  const params = parsedParams.data;
-
-  const teamsRes = await tx.query<{ number: number; name: string }>(
-    `SELECT number, name FROM teams ORDER BY number ASC`,
-  );
-
-  const movRes = await tx.query<ActiveCounterMovementRow>(
-    `SELECT id, team_number, points, result
-     FROM point_movements
-     WHERE activity_id = $1 AND kind = 'activity' AND status = 'active'`,
-    [activityId],
-  );
-
-  const totalsRes = await tx.query<{
-    team_number: number | string;
-    total: number | string;
-  }>(`SELECT team_number, total FROM team_totals`);
-
-  const movByTeam = new Map<number, ActiveCounterMovementRow>();
-  for (const m of movRes.rows) {
-    movByTeam.set(toSafeInt(m.team_number), m);
-  }
-
-  const totalByTeam = new Map<number, number>();
-  for (const t of totalsRes.rows) {
-    totalByTeam.set(toSafeInt(t.team_number), toSafeInt(t.total));
-  }
-
-  const rows: CounterTeamRow[] = teamsRes.rows.map((team) => {
-    const teamNumber = toSafeInt(team.number);
-    return deriveCounterRowFromMovement(
-      params,
-      teamNumber,
-      team.name,
-      movByTeam.get(teamNumber),
-      totalByTeam.get(teamNumber) ?? 0,
-    );
-  });
+  const ceilingCapped =
+    Boolean(movResult?.ceilingCapped) ||
+    Boolean(dataObj?.ceilingReached) ||
+    (input.earnedCeiling !== null &&
+      computedPoints > storedPoints &&
+      scored.totalDigits > 0);
+  const ceilingReached =
+    Boolean(dataObj?.ceilingReached) ||
+    (input.earnedCeiling !== null &&
+      computedPoints > 0 &&
+      storedPoints === 0);
 
   return {
-    activity: {
-      id: activity.id,
-      name: activity.name,
-      rule_type: activity.rule_type,
-      params,
-      min_points: toSafeInt(activity.min_points),
-      max_points: toSafeInt(activity.max_points),
-      status: activity.status,
-      finished_at: activity.finished_at,
-    },
-    rows,
+    teamNumber: input.teamNumber,
+    teamName: input.teamName,
+    targets: input.targets,
+    legacyCount: input.legacyCount,
+    perTarget: scored.perTarget.map((e) => ({
+      ...e,
+      targetName:
+        input.teamNamesByNumber.get(e.targetTeam) ?? `Team ${e.targetTeam}`,
+    })),
+    totalDigits: scored.totalDigits,
+    points: storedPoints,
+    computedPoints,
+    rawPoints: scored.rawPoints,
+    activityCapped: scored.activityCapped,
+    ceilingCapped,
+    ceilingReached,
+    totalHp: input.totalHp,
+    earnedActivityHp: input.earnedActivityHp,
   };
 }
 
 /**
- * Atomically updates a team's Secret Card digit count AND live HP movement in ONE transaction:
- * - Locks the team row first (`FOR UPDATE`) to serialize concurrent edits per team
- * - Reads the team's active `kind='activity'` movement for this activity
- * - No-op if the count & points are unchanged
- * - Cancels the active movement (no new row) when count === 0
- * - Inserts a new movement when count > 0 and none is active
- * - Cancels old + inserts replacement (`replaces_id`) when count > 0 and one is active
- * - Keeps `activity_team_state.data.count` synchronized
+ * Atomically updates a team's Secret Card digit count for one target team (or decrements
+ * a legacy unassigned bucket when `targetTeam === null`) and updates the live movement
+ * in ONE transaction with `applyEarnedCeilingInTx` + `replaces_id` chaining.
  */
-export async function setTeamDigitCountInTx(
+export async function setTeamTargetDigitsInTx(
   tx: TxClient,
   activityId: string,
   teamNumber: number,
+  targetTeam: number | null,
   count: number,
   organizerName: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<CounterMutationResult> {
   if (!Number.isInteger(count) || count < 0) {
     throw new MovementError(
@@ -239,8 +311,24 @@ export async function setTeamDigitCountInTx(
       "Count must be a non-negative integer.",
     );
   }
+  if (targetTeam !== null) {
+    if (!Number.isInteger(targetTeam) || targetTeam <= 0) {
+      throw new MovementError(
+        "VALIDATION",
+        400,
+        "targetTeam must be a positive integer.",
+      );
+    }
+    if (targetTeam === teamNumber) {
+      throw new MovementError(
+        "VALIDATION",
+        400,
+        "A team cannot be credited for its own Secret Card digits.",
+      );
+    }
+  }
 
-  // 1. Lock the target team row first so concurrent changes for the same team serialize cleanly
+  // 1. Lock the guessing team row first so concurrent updates & earned ceiling serialize cleanly
   const teamRes = await tx.query<{ number: number | string; name: string }>(
     `SELECT number, name FROM teams WHERE number = $1 FOR UPDATE`,
     [teamNumber],
@@ -248,6 +336,26 @@ export async function setTeamDigitCountInTx(
   const team = teamRes.rows[0];
   if (!team) {
     throw new MovementError("NOT_FOUND", 404, `Team ${teamNumber} not found.`);
+  }
+  const canonicalTeamNumber = toSafeInt(team.number);
+
+  const allTeamsRes = await tx.query<{ number: number | string; name: string }>(
+    `SELECT number, name FROM teams ORDER BY number ASC`,
+  );
+  const teamNamesByNumber = new Map<number, string>();
+  for (const t of allTeamsRes.rows) {
+    teamNamesByNumber.set(toSafeInt(t.number), t.name);
+  }
+  if (!teamNamesByNumber.has(canonicalTeamNumber)) {
+    teamNamesByNumber.set(canonicalTeamNumber, team.name);
+  }
+
+  if (targetTeam !== null && !teamNamesByNumber.has(targetTeam)) {
+    throw new MovementError(
+      "NOT_FOUND",
+      404,
+      `Target team ${targetTeam} not found.`,
+    );
   }
 
   // 2. Read activity rules & status
@@ -300,162 +408,219 @@ export async function setTeamDigitCountInTx(
     );
   }
 
-  // 3. Read & lock current ACTIVE movement for this team & activity
+  // 3. Read & lock current ACTIVE movement and current activity_team_state
   const activeRes = await tx.query<ActiveCounterMovementRow>(
     `SELECT id, team_number, points, result
      FROM point_movements
      WHERE activity_id = $1 AND team_number = $2 AND kind = 'activity' AND status = 'active'
      LIMIT 1
      FOR UPDATE`,
-    [activityId, teamNumber],
+    [activityId, canonicalTeamNumber],
   );
   const activeMov = activeRes.rows[0] ?? null;
 
-  const computed = computeCappedCounter(params, count);
-  const newPoints = count === 0 ? 0 : computed.value;
+  const stateRes = await tx.query<{ status: string | null; data: unknown }>(
+    `SELECT status, data
+     FROM activity_team_state
+     WHERE activity_id = $1 AND team_number = $2
+     LIMIT 1`,
+    [activityId, canonicalTeamNumber],
+  );
+  const stateData = stateRes.rows[0]?.data ?? null;
 
-  const currentCount = activeMov
-    ? deriveCounterRowFromMovement(
-        params,
-        teamNumber,
-        team.name,
-        activeMov,
-        0,
-      ).count
-    : 0;
-  const currentPoints = activeMov ? toSafeInt(activeMov.points) : 0;
+  const { targets: currentTargets, legacyCount: currentLegacyCount } =
+    extractCounterTargetsAndLegacy(
+      params,
+      canonicalTeamNumber,
+      stateData,
+      activeMov?.result,
+    );
 
-  const isSameCount =
-    count === 0
-      ? !activeMov
-      : Boolean(
-          activeMov && currentCount === count && currentPoints === newPoints,
-        );
+  const nextTargets: Record<number, number> = { ...currentTargets };
+  let nextLegacyCount = currentLegacyCount;
 
-  if (!isSameCount) {
-    const resultPayload = {
-      digits: count,
-      unitLabel: params.unit_label,
-      rawPoints: computed.detail.rawPoints,
-      capped: computed.detail.capped,
-    };
-    const ruleSnapshot = buildRuleSnapshot("capped_counter", params);
+  if (targetTeam === null) {
+    if (currentLegacyCount <= 0 || count > currentLegacyCount) {
+      throw new MovementError("VALIDATION", 400, "Select a target team.");
+    }
+    nextLegacyCount = count;
+  } else if (count === 0) {
+    delete nextTargets[targetTeam];
+  } else {
+    nextTargets[targetTeam] = count;
+  }
 
-    if (count === 0 || newPoints === 0) {
-      if (activeMov) {
-        await tx.query(
-          `UPDATE point_movements
-           SET status = 'cancelled',
-               cancelled_by = $2,
-               cancelled_at = now()
-           WHERE id = $1 AND status = 'active'`,
-          [toSafeInt(activeMov.id), organizerName],
-        );
-      }
-      await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, data)
-         VALUES ($1, $2, 'none', '{"count":0}'::jsonb)
-         ON CONFLICT (activity_id, team_number) DO UPDATE
-           SET status = EXCLUDED.status,
-               data = EXCLUDED.data`,
-        [activityId, teamNumber],
-      );
-    } else if (activeMov) {
-      const oldId = toSafeInt(activeMov.id);
+  // 4. Recompute activity score server-side and enforce global earned ceiling
+  const scored = computeCounterScoreWithLegacy(
+    params,
+    canonicalTeamNumber,
+    nextTargets,
+    nextLegacyCount,
+  );
+
+  const digitsByTarget: Record<string, number> = {};
+  for (const entry of scored.perTarget) {
+    digitsByTarget[String(entry.targetTeam)] = entry.digits;
+  }
+
+  const baseResult: Record<string, unknown> = {
+    digitsByTarget,
+    ...(nextLegacyCount > 0 ? { unassignedDigits: nextLegacyCount } : {}),
+    totalDigits: scored.totalDigits,
+    unitLabel: params.unit_label,
+    rawPoints: scored.rawPoints,
+    activityCapped: scored.activityCapped,
+    computedPoints: scored.points,
+  };
+
+  const decision = await applyEarnedCeilingInTx(tx, {
+    teamNumber: canonicalTeamNumber,
+    computedPoints: scored.points,
+    result: baseResult,
+    excludeMovementId: activeMov ? toSafeInt(activeMov.id) : null,
+    ceilingOverride: options?.ceilingOverride,
+  });
+
+  const storedPoints = decision.storedPoints;
+  const currentStoredPoints = activeMov ? toSafeInt(activeMov.points) : 0;
+
+  if (storedPoints === 0) {
+    if (activeMov) {
       await tx.query(
         `UPDATE point_movements
          SET status = 'cancelled',
              cancelled_by = $2,
              cancelled_at = now()
          WHERE id = $1 AND status = 'active'`,
-        [oldId, organizerName],
-      );
-      await tx.query<{ id: number | string }>(
-        `INSERT INTO point_movements (
-           team_number, kind, points, activity_id, result, rule_snapshot,
-           entered_by, replaces_id
-         )
-         VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6, $7)
-         RETURNING id`,
-        [
-          teamNumber,
-          newPoints,
-          activityId,
-          JSON.stringify(resultPayload),
-          JSON.stringify(ruleSnapshot),
-          organizerName,
-          oldId,
-        ],
-      );
-      await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, data)
-         VALUES ($1, $2, 'scored', $3::jsonb)
-         ON CONFLICT (activity_id, team_number) DO UPDATE
-           SET status = EXCLUDED.status,
-               data = EXCLUDED.data`,
-        [activityId, teamNumber, JSON.stringify({ count })],
-      );
-    } else {
-      await tx.query<{ id: number | string }>(
-        `INSERT INTO point_movements (
-           team_number, kind, points, activity_id, result, rule_snapshot, entered_by
-         )
-         VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6)
-         RETURNING id`,
-        [
-          teamNumber,
-          newPoints,
-          activityId,
-          JSON.stringify(resultPayload),
-          JSON.stringify(ruleSnapshot),
-          organizerName,
-        ],
-      );
-      await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, data)
-         VALUES ($1, $2, 'scored', $3::jsonb)
-         ON CONFLICT (activity_id, team_number) DO UPDATE
-           SET status = EXCLUDED.status,
-               data = EXCLUDED.data`,
-        [activityId, teamNumber, JSON.stringify({ count })],
+        [toSafeInt(activeMov.id), organizerName],
       );
     }
+  } else if (!activeMov) {
+    const ruleSnapshot = buildRuleSnapshot("capped_counter", params);
+    await tx.query<{ id: number | string }>(
+      `INSERT INTO point_movements (
+         team_number, kind, points, activity_id, result, rule_snapshot, entered_by
+       )
+       VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6)
+       RETURNING id`,
+      [
+        canonicalTeamNumber,
+        storedPoints,
+        activityId,
+        JSON.stringify(decision.result),
+        JSON.stringify(ruleSnapshot),
+        organizerName,
+      ],
+    );
+  } else if (storedPoints !== currentStoredPoints) {
+    const oldId = toSafeInt(activeMov.id);
+    const ruleSnapshot = buildRuleSnapshot("capped_counter", params);
+    await tx.query(
+      `UPDATE point_movements
+       SET status = 'cancelled',
+           cancelled_by = $2,
+           cancelled_at = now()
+       WHERE id = $1 AND status = 'active'`,
+      [oldId, organizerName],
+    );
+    await tx.query<{ id: number | string }>(
+      `INSERT INTO point_movements (
+         team_number, kind, points, activity_id, result, rule_snapshot,
+         entered_by, replaces_id
+       )
+       VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6, $7)
+       RETURNING id`,
+      [
+        canonicalTeamNumber,
+        storedPoints,
+        activityId,
+        JSON.stringify(decision.result),
+        JSON.stringify(ruleSnapshot),
+        organizerName,
+        oldId,
+      ],
+    );
   }
+  // Note: when storedPoints === currentStoredPoints (> 0) and activeMov exists,
+  // we intentionally leave point_movements untouched while still syncing activity_team_state below.
 
-  // 4. Read updated live total HP for the team from team_totals
+  const atsStatus = scored.totalDigits > 0 ? "scored" : "none";
+  const atsData = {
+    targets: digitsByTarget,
+    ...(nextLegacyCount > 0 ? { legacyCount: nextLegacyCount } : {}),
+    computedPoints: scored.points,
+    ...(decision.ceilingCapped
+      ? {
+          capped: true,
+          ceilingReached: decision.ceilingReached,
+          earnedCeiling: decision.ceiling,
+        }
+      : {}),
+  };
+
+  await tx.query(
+    `INSERT INTO activity_team_state (activity_id, team_number, status, data)
+     VALUES ($1, $2, $3, $4::jsonb)
+     ON CONFLICT (activity_id, team_number) DO UPDATE
+       SET status = EXCLUDED.status,
+           data = EXCLUDED.data`,
+    [activityId, canonicalTeamNumber, atsStatus, JSON.stringify(atsData)],
+  );
+
+  // 5. Read live team_totals + updated active activity earned sum
   const totalRes = await tx.query<{ total: number | string }>(
     `SELECT total FROM team_totals WHERE team_number = $1 LIMIT 1`,
-    [teamNumber],
+    [canonicalTeamNumber],
   );
   const totalHp =
-    totalRes.rows[0] !== undefined ? toSafeInt(totalRes.rows[0].total) : newPoints;
+    totalRes.rows[0] !== undefined
+      ? toSafeInt(totalRes.rows[0].total)
+      : storedPoints;
 
-  const updatedRow: CounterTeamRow = {
-    teamNumber: toSafeInt(team.number),
+  const earnedAfterRes = await tx.query<{ earned: number | string }>(
+    `SELECT COALESCE(SUM(points), 0)::integer AS earned
+     FROM point_movements
+     WHERE team_number = $1
+       AND kind = 'activity'
+       AND status = 'active'
+       AND points > 0`,
+    [canonicalTeamNumber],
+  );
+  const earnedActivityHp =
+    earnedAfterRes.rows[0] !== undefined
+      ? toSafeInt(earnedAfterRes.rows[0].earned)
+      : storedPoints;
+
+  const updatedRow = buildCounterRow({
+    params,
+    teamNumber: canonicalTeamNumber,
     teamName: team.name,
-    count,
-    points: newPoints,
-    rawPoints: computed.detail.rawPoints as number,
-    capped: Boolean(computed.detail.capped),
+    teamNamesByNumber,
+    targets: nextTargets,
+    legacyCount: nextLegacyCount,
+    activeMov: storedPoints > 0 ? { points: storedPoints, result: decision.result } : null,
+    stateData: atsData,
     totalHp,
-  };
+    earnedActivityHp,
+    earnedCeiling: decision.ceiling,
+  });
 
   return {
     updatedRow,
     activityStatus: activity.status,
-    count,
-    teamNumber: updatedRow.teamNumber,
+    earnedCeiling: decision.ceiling,
   };
 }
 
 /**
  * Single-query CTE loader for capped_counter snapshot (1 SQL round trip).
- * Active point_movements rows are the source of truth for points and digit counts,
- * paired with live `team_totals`.
+ * Combines `activity_team_state.data` (per-target digits), active `point_movements`,
+ * `team_totals`, and per-team earned activity totals.
  */
 export async function loadCounterSnapshotFast(
   db: TxClient,
   activityId: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<CounterSnapshot> {
   const res = await db.query<{
     activity: {
@@ -475,7 +640,13 @@ export async function loadCounterSnapshotFast(
       points: number | string;
       result: unknown;
     }>;
+    states: Array<{
+      team_number: number | string;
+      status: string | null;
+      data: unknown;
+    }>;
     totals: Array<{ team_number: number | string; total: number | string }>;
+    earned: Array<{ team_number: number | string; earned: number | string }>;
   }>(
     `WITH act AS (
        SELECT id, name, rule_type, params, min_points, max_points, status, finished_at
@@ -495,18 +666,37 @@ export async function loadCounterSnapshotFast(
          WHERE activity_id = $1 AND kind = 'activity' AND status = 'active'
        ) pm
      ),
+     ats_agg AS (
+       SELECT COALESCE(json_agg(ats), '[]'::json) AS rows
+       FROM (
+         SELECT team_number, status, data
+         FROM activity_team_state
+         WHERE activity_id = $1
+       ) ats
+     ),
      tot_agg AS (
        SELECT COALESCE(json_agg(tt), '[]'::json) AS rows
        FROM (
          SELECT team_number, total
          FROM team_totals
        ) tt
+     ),
+     earned_agg AS (
+       SELECT COALESCE(json_agg(ea), '[]'::json) AS rows
+       FROM (
+         SELECT team_number, COALESCE(SUM(points), 0)::integer AS earned
+         FROM point_movements
+         WHERE kind = 'activity' AND status = 'active' AND points > 0
+         GROUP BY team_number
+       ) ea
      )
      SELECT
        (SELECT row_to_json(act) FROM act) AS activity,
        (SELECT rows FROM teams_agg) AS teams,
        (SELECT rows FROM mov_agg) AS movements,
-       (SELECT rows FROM tot_agg) AS totals`,
+       (SELECT rows FROM ats_agg) AS states,
+       (SELECT rows FROM tot_agg) AS totals,
+       (SELECT rows FROM earned_agg) AS earned`,
     [activityId],
   );
 
@@ -532,6 +722,12 @@ export async function loadCounterSnapshotFast(
   }
   const params = parsedParams.data;
 
+  const teams = (raw?.teams ?? []).map((t) => ({
+    number: toSafeInt(t.number),
+    name: t.name,
+  }));
+  const teamNamesByNumber = new Map(teams.map((t) => [t.number, t.name]));
+
   const movByTeam = new Map<
     number,
     { points: number | string; result: unknown }
@@ -540,20 +736,45 @@ export async function loadCounterSnapshotFast(
     movByTeam.set(toSafeInt(m.team_number), m);
   }
 
+  const stateByTeam = new Map<number, unknown>();
+  for (const s of raw?.states ?? []) {
+    stateByTeam.set(toSafeInt(s.team_number), s.data);
+  }
+
   const totalByTeam = new Map<number, number>();
   for (const t of raw?.totals ?? []) {
     totalByTeam.set(toSafeInt(t.team_number), toSafeInt(t.total));
   }
 
-  const rows: CounterTeamRow[] = (raw?.teams ?? []).map((team) => {
-    const teamNumber = toSafeInt(team.number);
-    return deriveCounterRowFromMovement(
+  const earnedByTeam = new Map<number, number>();
+  for (const e of raw?.earned ?? []) {
+    earnedByTeam.set(toSafeInt(e.team_number), toSafeInt(e.earned));
+  }
+
+  const earnedCeiling = options?.ceilingOverride ?? null;
+
+  const rows: CounterTeamRow[] = teams.map((team) => {
+    const activeMov = movByTeam.get(team.number);
+    const stateData = stateByTeam.get(team.number) ?? null;
+    const { targets, legacyCount } = extractCounterTargetsAndLegacy(
       params,
-      teamNumber,
-      team.name,
-      movByTeam.get(teamNumber),
-      totalByTeam.get(teamNumber) ?? 0,
+      team.number,
+      stateData,
+      activeMov?.result,
     );
+    return buildCounterRow({
+      params,
+      teamNumber: team.number,
+      teamName: team.name,
+      teamNamesByNumber,
+      targets,
+      legacyCount,
+      activeMov,
+      stateData,
+      totalHp: totalByTeam.get(team.number) ?? 0,
+      earnedActivityHp: earnedByTeam.get(team.number) ?? 0,
+      earnedCeiling,
+    });
   });
 
   return {
@@ -567,6 +788,8 @@ export async function loadCounterSnapshotFast(
       status: activity.status,
       finished_at: activity.finished_at,
     },
+    teams,
+    earnedCeiling,
     rows,
   };
 }

@@ -4,6 +4,7 @@ import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
   createActivityMovements,
   finishActivity,
+  getConfiguredEarnedCeiling,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
@@ -58,7 +59,9 @@ export async function setTeamPitchState(
   try {
     const verifiedOrganizer = await verifyOrganizerCached(organizer);
     const result = await withPgTransaction((tx) =>
-      setTeamPitchStateInTx(tx, activityId, teamNumber, state, verifiedOrganizer),
+      setTeamPitchStateInTx(tx, activityId, teamNumber, state, verifiedOrganizer, {
+        ceilingOverride: getConfiguredEarnedCeiling(),
+      }),
     );
 
     invalidateScoreCaches([teamNumber]);

@@ -33,6 +33,7 @@ export interface CheckinSnapshot {
     status: "open" | "finished";
     finished_at: string | null;
   };
+  earnedCeiling?: number | null;
   standings: CheckinTeamStanding[];
   bonusAwardedCount: number;
   bonusLimit: number;
@@ -50,6 +51,7 @@ export function buildCheckinSnapshotFromRows(input: {
   members: Array<{ id: number; team_number: number; name: string }>;
   validations: CheckinValidationRecord[];
   movements?: Array<{ team_number: number; points: number }>;
+  earnedCeiling?: number | null;
 }): CheckinSnapshot {
   const { activity } = input;
   if (!activity) {
@@ -133,6 +135,7 @@ export function buildCheckinSnapshotFromRows(input: {
       status: activity.status,
       finished_at: activity.finished_at,
     },
+    earnedCeiling: input.earnedCeiling ?? null,
     standings,
     bonusAwardedCount,
     bonusLimit: params.completion_bonus.top_n,
@@ -194,6 +197,7 @@ async function assertOpenCheckinActivity(
 export async function loadCheckinSnapshotFast(
   db: TxClient,
   activityId: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<CheckinSnapshot> {
   const res = await db.query<{
     activity: CheckinActivityMeta | null;
@@ -248,6 +252,7 @@ export async function loadCheckinSnapshotFast(
     members: row?.members ?? [],
     validations: row?.validations ?? [],
     movements: row?.movements ?? [],
+    earnedCeiling: options?.ceilingOverride ?? null,
   });
 }
 
@@ -496,6 +501,7 @@ export async function cancelCheckinValidationFast(
 export async function loadCheckinSnapshot(
   tx: TxClient,
   activityId: string,
+  options?: { ceilingOverride?: number | null },
 ): Promise<CheckinSnapshot> {
   const actRes = await tx.query<{
     id: string;
@@ -623,6 +629,7 @@ export async function loadCheckinSnapshot(
       status: activity.status,
       finished_at: activity.finished_at,
     },
+    earnedCeiling: options?.ceilingOverride ?? null,
     standings,
     bonusAwardedCount,
     bonusLimit: params.completion_bonus.top_n,

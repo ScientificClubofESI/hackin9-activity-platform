@@ -103,6 +103,7 @@ export async function GET(
     {
       eventName: config.settings.event_name,
       labels: config.settings.labels,
+      earnedCeiling: config.scoring.team_earned_ceiling ?? null,
       activity: normalizedActivity,
       teams: teamsRes.data ?? [],
       activeMovements: movementsRes.data ?? [],
@@ -212,15 +213,19 @@ export async function POST(
       organizer,
     );
 
+    const recordedEntry = result.recorded[0];
     void broadcastRealtimeEvent("activity_state_updated", {
       activityId: activity.id,
     });
 
     return NextResponse.json(
       {
-        points: computed.points,
+        points: recordedEntry?.points ?? computed.points,
+        computedPoints: computed.points,
+        capped: recordedEntry?.capped ?? false,
+        ceilingReached: recordedEntry?.ceilingReached ?? false,
         detail: movementResultDetail,
-        movementId: result.recorded[0]?.movementId ?? null,
+        movementId: recordedEntry?.movementId ?? null,
       },
       { status: 201 },
     );

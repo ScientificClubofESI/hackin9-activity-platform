@@ -234,6 +234,18 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
         if (sql.includes("FROM teams")) {
           return { rows: [{ number: Number(values[0]) }] as T[], rowCount: 1 };
         }
+        if (sql.includes("SUM(points)")) {
+          const teamNum = Number(values[0]);
+          const earned = insertedMovements
+            .filter(
+              (m) =>
+                m.team_number === teamNum &&
+                m.status === "active" &&
+                m.points > 0,
+            )
+            .reduce((s, m) => s + m.points, 0);
+          return { rows: [{ earned }] as T[], rowCount: 1 };
+        }
         if (
           sql.includes("FROM point_movements") &&
           sql.includes("status = 'active'")

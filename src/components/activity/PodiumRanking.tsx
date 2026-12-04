@@ -58,6 +58,10 @@ import { formatPitchRankingScale } from "@/lib/rules/format";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
 import {
+  ActivityPointsCell,
+  formatActivityCeilingNote,
+} from "./ActivityPointsCell";
+import {
   ConfirmationScreen,
   type ConfirmationEntry,
 } from "./ConfirmationScreen";
@@ -71,6 +75,7 @@ export interface RankingActivityTeam {
 export interface RankingActivityMovement {
   team_number: number;
   points: number;
+  result?: Record<string, unknown>;
   entered_by?: string;
 }
 
@@ -95,6 +100,7 @@ export interface PodiumRankingProps {
   initialStates: ActivityTeamStateRecord[];
   initialMovements?: RankingActivityMovement[];
   initialTotals?: RankingTeamTotal[];
+  earnedCeiling?: number | null;
   currencyShort: string;
   previewOnly?: boolean;
 }
@@ -105,6 +111,9 @@ interface RankingTableRow extends TeamActivityRowBase {
   participating: boolean;
   place: number | null;
   points: number;
+  computedPoints: number;
+  ceilingCapped: boolean;
+  ceilingReached: boolean;
   totalHp: number;
 }
 
@@ -118,6 +127,7 @@ interface ActivityRefreshResponse {
     max_points: number;
     status: "open" | "finished";
   };
+  earnedCeiling?: number | null;
   teams?: RankingActivityTeam[];
   teamStates?: ActivityTeamStateRecord[];
   activeMovements?: RankingActivityMovement[];
@@ -212,11 +222,15 @@ export function PodiumRanking({
   initialStates,
   initialMovements = [],
   initialTotals,
+  earnedCeiling: initialEarnedCeiling = null,
   currencyShort,
   previewOnly = false,
 }: PodiumRankingProps) {
   const { organizer } = useOrganizer();
   const [activity, setActivity] = useState(initialActivity);
+  const [earnedCeiling, setEarnedCeiling] = useState<number | null>(
+    initialEarnedCeiling,
+  );
   const [teams, setTeams] = useState(initialTeams);
   const [states, setStates] = useState(initialStates);
   const [movements, setMovements] = useState(initialMovements);
@@ -279,6 +293,9 @@ export function PodiumRanking({
 
       if (data.activity) {
         setActivity(data.activity);
+      }
+      if (data.earnedCeiling !== undefined) {
+        setEarnedCeiling(data.earnedCeiling);
       }
       if (data.teams) {
         setTeams(data.teams);
@@ -373,14 +390,34 @@ export function PodiumRanking({
 
       const activeMove = movementMap.get(team.number);
       const computed = computedMap.get(team.number);
+      const stData =
+        st?.data && typeof st.data === "object"
+          ? (st.data as Record<string, unknown>)
+          : null;
+      const movRes =
+        activeMove?.result && typeof activeMove.result === "object"
+          ? (activeMove.result as Record<string, unknown>)
+          : null;
       const points = isPresentByDefault
         ? isFinished
           ? (activeMove?.points ??
             (participating ? (computed?.points ?? 0) : params.absence_points))
           : (computed?.points ?? 0)
         : participating
-          ? (activeMove?.points ?? computed?.points ?? 0)
+          ? (activeMove?.points ??
+            (stData?.ceilingCapped ? 0 : (computed?.points ?? 0)))
           : 0;
+      const computedPoints =
+        typeof movRes?.computedPoints === "number"
+          ? movRes.computedPoints
+          : typeof stData?.computedPoints === "number"
+            ? stData.computedPoints
+            : (computed?.points ?? points);
+      const ceilingCapped =
+        Boolean(movRes?.ceilingCapped) ||
+        Boolean(stData?.ceilingCapped) ||
+        (earnedCeiling !== null && participating && computedPoints > points);
+      const ceilingReached = ceilingCapped && points === 0;
       const totalHp = totalsByTeam[team.number] ?? points;
 
       return {
@@ -391,6 +428,9 @@ export function PodiumRanking({
         participating,
         place,
         points,
+        computedPoints,
+        ceilingCapped,
+        ceilingReached,
         totalHp,
       };
     });
@@ -402,6 +442,7 @@ export function PodiumRanking({
       completion: validation,
     };
   }, [
+    earnedCeiling,
     isFinished,
     isPresentByDefault,
     movements,
@@ -866,12 +907,15 @@ export function PodiumRanking({
           header: "Points",
           align: "right",
           cell: (row) => (
-            <Badge
-              variant={row.points > 0 ? "open" : "muted"}
-              className="tabular-nums"
-            >
-              {`${row.points > 0 ? "+" : ""}${row.points} ${currencyShort}`}
-            </Badge>
+            <ActivityPointsCell
+              points={row.points}
+              computedPoints={row.computedPoints}
+              currencyShort={currencyShort}
+              ceilingCapped={row.ceilingCapped}
+              ceilingReached={row.ceilingReached}
+              earnedCeiling={earnedCeiling}
+              prefixPlus
+            />
           ),
         },
       ]
@@ -982,16 +1026,23 @@ export function PodiumRanking({
           key: "points",
           header: "Points",
           align: "right",
-          cell: (row) => (
-            <Badge
-              variant={row.participating && row.points > 0 ? "open" : "muted"}
-              className="tabular-nums"
-            >
-              {row.participating
-                ? `+${row.points} ${currencyShort}`
-                : `0 ${currencyShort}`}
-            </Badge>
-          ),
+          cell: (row) =>
+            row.participating ? (
+              <ActivityPointsCell
+                points={row.points}
+                computedPoints={row.computedPoints}
+                currencyShort={currencyShort}
+                ceilingCapped={row.ceilingCapped}
+                ceilingReached={row.ceilingReached}
+                earnedCeiling={earnedCeiling}
+                prefixPlus
+              />
+            ) : (
+              <ActivityPointsCell
+                points={0}
+                currencyShort={currencyShort}
+              />
+            ),
         },
         {
           key: "totalHp",
@@ -1042,7 +1093,18 @@ export function PodiumRanking({
       />
 
       {!isPresentByDefault ? (
-        <Alert variant="info">{UI_TEXT.tech.activities.pitchLiveNote}</Alert>
+        <Alert variant="info">
+          <div className="space-y-1">
+            <p>{UI_TEXT.tech.activities.pitchLiveNote}</p>
+            {formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
+              <p>{formatActivityCeilingNote(earnedCeiling, currencyShort)}</p>
+            ) : null}
+          </div>
+        </Alert>
+      ) : formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
+        <Alert variant="info">
+          {formatActivityCeilingNote(earnedCeiling, currencyShort)}
+        </Alert>
       ) : null}
 
       {!previewOnly && !isFinished && !organizer.trim() ? (

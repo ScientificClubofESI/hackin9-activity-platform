@@ -1,7 +1,8 @@
 import type { CheckinSnapshot } from "@/lib/activities/checkinState";
-import type {
-  CounterTeamRow,
-  CounterSnapshot,
+import {
+  computeCounterScoreWithLegacy,
+  type CounterSnapshot,
+  type CounterTeamRow,
 } from "@/lib/activities/counterState";
 import {
   getEffectiveTeamStatus,
@@ -11,7 +12,6 @@ import {
   type RankingDraftAction,
 } from "@/lib/activities/rankingState";
 import {
-  computeCappedCounter,
   computeCheckinStandings,
   computeRanking,
   type CheckinValidationRecord,
@@ -198,32 +198,71 @@ export function applyOptimisticRankingAction(
   return next;
 }
 
-export function applyOptimisticCounterChange(
+export function applyOptimisticTargetCounterChange(
   snapshot: CounterSnapshot,
   teamNumber: number,
+  targetTeam: number | null,
   nextCount: number,
 ): CounterSnapshot {
-  const clampedCount = Math.max(
-    0,
-    Math.min(snapshot.activity.params.max_units, nextCount),
+  const params = snapshot.activity.params;
+  const clampedCount = Math.max(0, Math.min(params.max_units, nextCount));
+  const teamNamesByNumber = new Map(
+    snapshot.teams.map((t) => [t.number, t.name]),
   );
+
   return {
     ...snapshot,
     rows: snapshot.rows.map((row): CounterTeamRow => {
       if (row.teamNumber !== teamNumber) return row;
-      const computed = computeCappedCounter(
-        snapshot.activity.params,
-        clampedCount,
+
+      const nextTargets: Record<number, number> = { ...row.targets };
+      let nextLegacyCount = row.legacyCount;
+      if (targetTeam === null) {
+        nextLegacyCount = Math.min(row.legacyCount, clampedCount);
+      } else if (clampedCount === 0) {
+        delete nextTargets[targetTeam];
+      } else {
+        nextTargets[targetTeam] = clampedCount;
+      }
+
+      const scored = computeCounterScoreWithLegacy(
+        params,
+        teamNumber,
+        nextTargets,
+        nextLegacyCount,
       );
-      const nextPoints = clampedCount === 0 ? 0 : computed.value;
+      const earnedWithoutThis = Math.max(0, row.earnedActivityHp - row.points);
+      const headroom =
+        snapshot.earnedCeiling !== null
+          ? Math.max(0, snapshot.earnedCeiling - earnedWithoutThis)
+          : scored.points;
+      const nextPoints =
+        snapshot.earnedCeiling !== null
+          ? Math.min(scored.points, headroom)
+          : scored.points;
       const delta = nextPoints - row.points;
+      const ceilingCapped =
+        snapshot.earnedCeiling !== null && nextPoints < scored.points;
+      const ceilingReached = ceilingCapped && nextPoints === 0;
+
       return {
         ...row,
-        count: clampedCount,
+        targets: nextTargets,
+        legacyCount: nextLegacyCount,
+        perTarget: scored.perTarget.map((e) => ({
+          ...e,
+          targetName:
+            teamNamesByNumber.get(e.targetTeam) ?? `Team ${e.targetTeam}`,
+        })),
+        totalDigits: scored.totalDigits,
         points: nextPoints,
-        rawPoints: computed.detail.rawPoints as number,
-        capped: Boolean(computed.detail.capped),
+        computedPoints: scored.points,
+        rawPoints: scored.rawPoints,
+        activityCapped: scored.activityCapped,
+        ceilingCapped,
+        ceilingReached,
         totalHp: row.totalHp + delta,
+        earnedActivityHp: earnedWithoutThis + nextPoints,
       };
     }),
   };

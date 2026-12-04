@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { computeLettersWords } from "../lettersWordsCounter";
-import { computeCappedCounter } from "../cappedCounter";
+import {
+  boundsCappedCounter,
+  computeCappedCounter,
+  computeTargetedCounter,
+} from "../cappedCounter";
 
 describe("computeLettersWords", () => {
   const params = {
@@ -91,5 +95,80 @@ describe("computeCappedCounter (numeric and object input)", () => {
     expect(() => computeCappedCounter(baseParams, -1)).toThrow(/non-negative/);
     expect(() => computeCappedCounter(baseParams, 1.5)).toThrow(/non-negative/);
     expect(() => computeCappedCounter(baseParams, 5)).toThrow(/cannot exceed max_units/);
+  });
+});
+
+describe("computeTargetedCounter & boundsCappedCounter (Secret Card)", () => {
+  const perTargetParams = {
+    points_per_unit: 2,
+    unit_label: "correct digit",
+    max_units: 4,
+    cap_scope: "per_target" as const,
+    cap_points: 8,
+    floor_points: 0,
+  };
+
+  const perTeamParams = {
+    ...perTargetParams,
+    cap_scope: "per_team" as const,
+    cap_points: 8,
+  };
+
+  it("sums multiple targets under per_target scope and ignores own team", () => {
+    const empty = computeTargetedCounter(perTargetParams, {}, 1);
+    expect(empty).toEqual({
+      points: 0,
+      totalDigits: 0,
+      rawPoints: 0,
+      capped: false,
+      perTarget: [],
+    });
+
+    const res = computeTargetedCounter(
+      perTargetParams,
+      { 1: 4, 4: 2, 6: 1, 7: 4 },
+      1,
+    );
+    expect(res.totalDigits).toBe(7);
+    expect(res.rawPoints).toBe(14);
+    expect(res.points).toBe(14);
+    expect(res.capped).toBe(false);
+    expect(res.perTarget).toEqual([
+      { targetTeam: 4, digits: 2, rawPoints: 4, points: 4, capped: false },
+      { targetTeam: 6, digits: 1, rawPoints: 2, points: 2, capped: false },
+      { targetTeam: 7, digits: 4, rawPoints: 8, points: 8, capped: false },
+    ]);
+  });
+
+  it("applies a single cap across all targets when cap_scope is per_team", () => {
+    const res = computeTargetedCounter(
+      perTeamParams,
+      { 4: 3, 6: 3 },
+      1,
+    );
+    expect(res.totalDigits).toBe(6);
+    expect(res.rawPoints).toBe(12);
+    expect(res.points).toBe(8);
+    expect(res.capped).toBe(true);
+  });
+
+  it("rejects counts above max_units or negative counts without clamping", () => {
+    expect(() =>
+      computeTargetedCounter(perTargetParams, { 4: 5 }, 1),
+    ).toThrow(/cannot exceed max_units/);
+    expect(() =>
+      computeTargetedCounter(perTargetParams, { 4: -1 }, 1),
+    ).toThrow(/non-negative integer/);
+  });
+
+  it("computes bounds for per_target using (teamCount - 1) and per_team using cap_points", () => {
+    expect(boundsCappedCounter(perTargetParams, { teamCount: 8 })).toEqual({
+      min_points: 0,
+      max_points: 56,
+    });
+    expect(boundsCappedCounter(perTeamParams, { teamCount: 8 })).toEqual({
+      min_points: 0,
+      max_points: 8,
+    });
   });
 });
