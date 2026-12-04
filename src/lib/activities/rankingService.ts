@@ -16,7 +16,9 @@ import {
   formatOrdinalPlace,
   isTeamParticipating,
   setRankingStatusFast,
+  setTeamPitchStateInTx,
   type ActivityTeamStateRecord,
+  type PitchMutationResult,
   type RankingDraftAction,
 } from "./rankingState";
 
@@ -42,6 +44,104 @@ export async function mutateRankingDraftState(
     });
 
     return { states: result.states };
+  } catch (err) {
+    throw mapPgError(err);
+  }
+}
+
+export async function setTeamPitchState(
+  activityId: string,
+  teamNumber: number,
+  state: { pitched: boolean; place: number | null },
+  organizer: string,
+): Promise<PitchMutationResult> {
+  try {
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const result = await withPgTransaction((tx) =>
+      setTeamPitchStateInTx(tx, activityId, teamNumber, state, verifiedOrganizer),
+    );
+
+    invalidateScoreCaches([teamNumber]);
+    void broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      teamNumber,
+    });
+    void broadcastRealtimeEvent("activity_state_updated", {
+      activityId,
+      teamNumber,
+    });
+
+    return result;
+  } catch (err) {
+    throw mapPgError(err);
+  }
+}
+
+export async function closeRankingActivity(
+  activityId: string,
+  organizer: string,
+): Promise<{ activityId: string; finishedAt: string }> {
+  try {
+    await verifyOrganizerCached(organizer);
+    await withPgQuery(async (db) => {
+      const res = await db.query<{
+        id: string;
+        rule_type: string;
+        params: unknown;
+        status: "open" | "finished";
+      }>(
+        `SELECT id, rule_type, params, status
+         FROM activities
+         WHERE id = $1
+         LIMIT 1`,
+        [activityId],
+      );
+      const activity = res.rows[0];
+      if (!activity) {
+        throw new MovementError("NOT_FOUND", 404, "Activity not found.");
+      }
+      if (activity.rule_type !== "ranking") {
+        throw new MovementError(
+          "VALIDATION",
+          400,
+          `Activity "${activity.id}" does not use the ranking rule.`,
+        );
+      }
+      const parsedParams = rankingParamsSchema.safeParse(activity.params);
+      if (
+        !parsedParams.success ||
+        parsedParams.data.participation_default !== "absent"
+      ) {
+        throw new MovementError(
+          "VALIDATION",
+          400,
+          "Only live pitch ranking activities can be closed without batch finish.",
+        );
+      }
+      if (activity.status === "finished") {
+        throw new MovementError(
+          "ACTIVITY_FINISHED",
+          409,
+          "This activity is already closed.",
+        );
+      }
+    });
+
+    const finished = await finishActivity(activityId);
+    invalidateScoreCaches();
+    void broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      status: "finished",
+    });
+    void broadcastRealtimeEvent("activity_state_updated", {
+      activityId,
+      status: "finished",
+    });
+
+    return {
+      activityId,
+      finishedAt: finished.finished_at,
+    };
   } catch (err) {
     throw mapPgError(err);
   }
@@ -117,6 +217,13 @@ export async function commitRankingActivity(
           "VALIDATION",
           400,
           "Activity ranking parameters are invalid.",
+        );
+      }
+      if (parsedParams.data.participation_default === "absent") {
+        throw new MovementError(
+          "VALIDATION",
+          400,
+          "Live pitch ranking activities update points immediately and cannot use batch finish.",
         );
       }
 

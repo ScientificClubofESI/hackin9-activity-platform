@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
+import { getEffectiveTeamStatus } from "@/lib/activities/rankingState";
 import { getConfig } from "@/lib/config/loader";
+import { rankingParamsSchema } from "@/lib/config/schema";
 import { UI_TEXT } from "@/lib/i18n";
 import { createActivityMovements, MovementError } from "@/lib/movements";
 import {
@@ -11,6 +13,7 @@ import {
 } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -25,36 +28,39 @@ export async function GET(
   const config = getConfig();
   const admin = getSupabaseAdminClient();
 
-  const [activityRes, teamsRes, movementsRes, stateRes] = await Promise.all([
-    admin
-      .from("activities")
-      .select(
-        "id, name, sort_order, rule_type, input_mode, params, min_points, max_points, status, finished_at",
-      )
-      .eq("id", id)
-      .maybeSingle(),
-    admin
-      .from("teams")
-      .select("number, name")
-      .order("number", { ascending: true }),
-    admin
-      .from("point_movements")
-      .select("id, team_number, points, result, entered_by, created_at")
-      .eq("activity_id", id)
-      .eq("kind", "activity")
-      .eq("status", "active")
-      .order("team_number", { ascending: true }),
-    admin
-      .from("activity_team_state")
-      .select("team_number, status, place, data, updated_at")
-      .eq("activity_id", id),
-  ]);
+  const [activityRes, teamsRes, movementsRes, stateRes, totalsRes] =
+    await Promise.all([
+      admin
+        .from("activities")
+        .select(
+          "id, name, sort_order, rule_type, input_mode, params, min_points, max_points, status, finished_at",
+        )
+        .eq("id", id)
+        .maybeSingle(),
+      admin
+        .from("teams")
+        .select("number, name")
+        .order("number", { ascending: true }),
+      admin
+        .from("point_movements")
+        .select("id, team_number, points, result, entered_by, created_at")
+        .eq("activity_id", id)
+        .eq("kind", "activity")
+        .eq("status", "active")
+        .order("team_number", { ascending: true }),
+      admin
+        .from("activity_team_state")
+        .select("team_number, status, place, data, updated_at")
+        .eq("activity_id", id),
+      admin.from("team_totals").select("team_number, total"),
+    ]);
 
   if (
     activityRes.error ||
     teamsRes.error ||
     movementsRes.error ||
-    stateRes.error
+    stateRes.error ||
+    totalsRes.error
   ) {
     return NextResponse.json(
       { error: UI_TEXT.common.unexpectedError },
@@ -66,14 +72,42 @@ export async function GET(
     return NextResponse.json({ error: "Activity not found." }, { status: 404 });
   }
 
+  const rawActivity = activityRes.data;
+  const normalizedActivity =
+    rawActivity.rule_type === "letters_words_counter"
+      ? { ...rawActivity, status: "open" as const, finished_at: null }
+      : rawActivity;
+
+  let normalizedStates = stateRes.data ?? [];
+  if (rawActivity.rule_type === "ranking") {
+    const parsedParams = rankingParamsSchema.safeParse(rawActivity.params);
+    if (
+      parsedParams.success &&
+      parsedParams.data.participation_default === "absent"
+    ) {
+      normalizedStates = normalizedStates.map((st) => {
+        const effective = getEffectiveTeamStatus(
+          st.status as string | null,
+          "absent",
+        );
+        return {
+          ...st,
+          status: effective,
+          place: effective === "pitched" ? st.place : null,
+        };
+      });
+    }
+  }
+
   return NextResponse.json(
     {
       eventName: config.settings.event_name,
       labels: config.settings.labels,
-      activity: activityRes.data,
+      activity: normalizedActivity,
       teams: teamsRes.data ?? [],
       activeMovements: movementsRes.data ?? [],
-      teamStates: stateRes.data ?? [],
+      teamStates: normalizedStates,
+      teamTotals: totalsRes.data ?? [],
     },
     { headers: NO_STORE_HEADERS },
   );
@@ -85,7 +119,7 @@ const wordEntrySchema = z.object({
 });
 
 const lettersWordsBodySchema = z.object({
-  teamNumber: z.number().int().positive(),
+  teamNumber: positiveBigintIdSchema("teamNumber"),
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
   lettersCount: z.number().int().min(0),
   words: z.array(z.union([wordEntrySchema, z.string()])).default([]),
@@ -178,7 +212,7 @@ export async function POST(
       organizer,
     );
 
-    await broadcastRealtimeEvent("activity_state_updated", {
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId: activity.id,
     });
 

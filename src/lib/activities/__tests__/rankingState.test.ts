@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MovementError } from "@/lib/movements/errors";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { NEGATIVE_TOTAL_MESSAGE } from "@/lib/movements/errors";
 import type { TxClient } from "@/lib/movements/cancellations";
 import {
   applyRankingDraftMutation,
@@ -7,8 +8,10 @@ import {
   formatRankingStatusLabel,
   getEffectiveTeamStatus,
   isTeamParticipating,
+  setTeamPitchStateInTx,
   type ActivityTeamStateRecord,
 } from "../rankingState";
+import { formatPitchRankingScale } from "@/lib/rules/format";
 
 interface FakeActivity {
   id: string;
@@ -22,11 +25,34 @@ interface FakeActivity {
   };
 }
 
+interface FakeMovement {
+  id: number;
+  team_number: number;
+  kind: "activity" | "slot_purchase";
+  activity_id: string | null;
+  points: number;
+  status: "active" | "cancelled";
+  result: Record<string, unknown>;
+  rule_snapshot: Record<string, unknown> | null;
+  entered_by: string;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  replaces_id: number | null;
+}
+
 function createFakeTx(initial?: {
   activity?: Partial<FakeActivity>;
   teams?: number[];
   states?: ActivityTeamStateRecord[];
-}): TxClient & { states: ActivityTeamStateRecord[] } {
+  movements?: FakeMovement[];
+  baseTotalByTeam?: Record<number, number>;
+  rejectNegativeOnCancel?: boolean;
+}): TxClient & {
+  activity: FakeActivity;
+  states: ActivityTeamStateRecord[];
+  movements: FakeMovement[];
+  nextId: number;
+} {
   const activity: FakeActivity = {
     id: initial?.activity?.id ?? "shark_tank_pitch",
     rule_type: initial?.activity?.rule_type ?? "ranking",
@@ -40,21 +66,146 @@ function createFakeTx(initial?: {
   };
   const teams = new Set(initial?.teams ?? [1, 2, 3, 4]);
   const states: ActivityTeamStateRecord[] = [...(initial?.states ?? [])];
+  const movements: FakeMovement[] = [...(initial?.movements ?? [])];
+  const baseTotalByTeam = initial?.baseTotalByTeam ?? {};
+  let nextId = movements.reduce((m, row) => Math.max(m, row.id), 0) + 1;
+
+  const computeTeamTotal = (teamNum: number) =>
+    (baseTotalByTeam[teamNum] ?? 0) +
+    movements
+      .filter((m) => m.team_number === teamNum && m.status === "active")
+      .reduce((sum, m) => sum + m.points, 0);
 
   return {
+    activity,
     states,
-    async query<T>(text: string, values: unknown[] = []) {
+    movements,
+    nextId,
+    async query<T>(rawText: string, values: unknown[] = []) {
+      const text = rawText.replace(/\s+/g, " ").trim();
+      if (text.startsWith("WITH act AS")) {
+        return {
+          rows: [
+            {
+              activity: values[0] === activity.id ? activity : null,
+              team_numbers: Array.from(teams),
+              states,
+            },
+          ] as T[],
+          rowCount: 1,
+        };
+      }
       if (text.includes("FROM activities")) {
         return {
           rows: (values[0] === activity.id ? [activity] : []) as T[],
           rowCount: values[0] === activity.id ? 1 : 0,
         };
       }
+      if (text.includes("SELECT number, name FROM teams")) {
+        const teamNum = Number(values[0]);
+        return {
+          rows: (teams.has(teamNum)
+            ? [{ number: teamNum, name: `Team ${teamNum}` }]
+            : []) as T[],
+          rowCount: teams.has(teamNum) ? 1 : 0,
+        };
+      }
       if (text.includes("FROM teams")) {
-        const teamNum = values[0] as number;
+        const teamNum = Number(values[0]);
         return {
           rows: (teams.has(teamNum) ? [{ number: teamNum }] : []) as T[],
           rowCount: teams.has(teamNum) ? 1 : 0,
+        };
+      }
+      if (
+        text.includes("FROM point_movements") &&
+        text.includes("status = 'active'")
+      ) {
+        const actId = String(values[0]);
+        const teamNum = Number(values[1]);
+        const active = movements.filter(
+          (m) =>
+            m.activity_id === actId &&
+            m.team_number === teamNum &&
+            m.kind === "activity" &&
+            m.status === "active",
+        );
+        return { rows: active.slice(0, 1) as T[], rowCount: active.length > 0 ? 1 : 0 };
+      }
+      if (text.startsWith("UPDATE point_movements")) {
+        const movId = Number(values[0]);
+        const cancelledBy = String(values[1]);
+        const row = movements.find((m) => m.id === movId && m.status === "active");
+        if (row) {
+          row.status = "cancelled";
+          row.cancelled_by = cancelledBy;
+          row.cancelled_at = new Date().toISOString();
+          if (initial?.rejectNegativeOnCancel && computeTeamTotal(row.team_number) < 0) {
+            throw Object.assign(
+              new Error(`Total negatif interdit pour l'equipe ${row.team_number}`),
+              { code: "23514", constraint: "trg_pm_non_negative" },
+            );
+          }
+        }
+        return { rows: [] as T[], rowCount: row ? 1 : 0 };
+      }
+      if (text.startsWith("INSERT INTO point_movements")) {
+        const teamNum = Number(values[0]);
+        const points = Number(values[1]);
+        const actId = String(values[2]);
+        const result = JSON.parse(String(values[3])) as Record<string, unknown>;
+        const ruleSnapshot = JSON.parse(String(values[4])) as Record<string, unknown>;
+        const enteredBy = String(values[5]);
+        const replacesId = values.length >= 7 ? Number(values[6]) : null;
+        if (
+          movements.some(
+            (m) =>
+              m.activity_id === actId &&
+              m.team_number === teamNum &&
+              m.kind === "activity" &&
+              m.status === "active",
+          )
+        ) {
+          throw Object.assign(new Error("duplicate key uq_pm_one_per_activity"), {
+            code: "23505",
+            constraint: "uq_pm_one_per_activity",
+          });
+        }
+        const newId = nextId++;
+        movements.push({
+          id: newId,
+          team_number: teamNum,
+          kind: "activity",
+          activity_id: actId,
+          points,
+          status: "active",
+          result,
+          rule_snapshot: ruleSnapshot,
+          entered_by: enteredBy,
+          cancelled_by: null,
+          cancelled_at: null,
+          replaces_id: replacesId,
+        });
+        return { rows: [{ id: newId }] as T[], rowCount: 1 };
+      }
+      if (text.includes("SELECT total FROM team_totals")) {
+        const teamNum = Number(values[0]);
+        return {
+          rows: [{ total: computeTeamTotal(teamNum) }] as T[],
+          rowCount: 1,
+        };
+      }
+      if (text.includes("SELECT team_number, status") && text.includes("AND place = $2")) {
+        const place = values[1] as number;
+        const excludeTeam = values[2] as number;
+        const found = states.find(
+          (s) => s.place === place && s.team_number !== excludeTeam,
+        );
+        return {
+          rows: (found
+            ? [{ team_number: found.team_number, status: found.status }]
+            : []) as T[],
+          rowCount: found ? 1 : 0,
         };
       }
       if (text.includes("SELECT status FROM activity_team_state")) {
@@ -106,17 +257,25 @@ function createFakeTx(initial?: {
         return { rows: [] as T[], rowCount: 1 };
       }
       if (text.startsWith("INSERT INTO activity_team_state")) {
-        const teamNum = values[1] as number;
-        const status = values[2] as string | null;
-        const place = values.length >= 4 ? (values[3] as number | null) : null;
+        const teamNum = Number(values[1]);
+        const isLiteralPitched = text.includes("'pitched'");
+        const status = isLiteralPitched
+          ? "pitched"
+          : (values[2] as string | null);
+        const place = isLiteralPitched
+          ? ((values[2] as number | null) ?? null)
+          : values.length >= 4
+            ? (values[3] as number | null)
+            : null;
         const idx = states.findIndex((s) => s.team_number === teamNum);
         if (idx >= 0) {
           states[idx] = {
             ...states[idx],
             status,
-            place: text.includes("place = EXCLUDED.place") || text.includes("place = NULL")
-              ? place
-              : states[idx].place,
+            place:
+              text.includes("place = EXCLUDED.place") || text.includes("place = NULL")
+                ? place
+                : states[idx].place,
           };
         } else {
           states.push({ team_number: teamNum, status, place, data: {} });
@@ -132,66 +291,236 @@ function createFakeTx(initial?: {
   };
 }
 
-describe("rankingState helpers", () => {
-  it("formats ordinal places and status labels cleanly", () => {
+describe("rankingState helpers & live Shark Tank Pitch", () => {
+  it("formats ordinal places, pitch scale without Absent, and reads legacy absent rows as upcoming", () => {
     expect(formatOrdinalPlace(1)).toBe("1st");
     expect(formatOrdinalPlace(2)).toBe("2nd");
     expect(formatOrdinalPlace(3)).toBe("3rd");
     expect(formatOrdinalPlace(4)).toBe("4th");
 
     expect(getEffectiveTeamStatus(null, "absent")).toBe("upcoming");
+    expect(getEffectiveTeamStatus("absent", "absent")).toBe("upcoming");
     expect(getEffectiveTeamStatus(null, "present")).toBe("present");
     expect(isTeamParticipating("upcoming", "absent")).toBe(false);
+    expect(isTeamParticipating("absent", "absent")).toBe(false);
     expect(isTeamParticipating("pitched", "absent")).toBe(true);
     expect(isTeamParticipating(null, "present")).toBe(true);
     expect(isTeamParticipating("absent", "present")).toBe(false);
     expect(formatRankingStatusLabel("pitched", "absent")).toBe("Pitched");
+    expect(formatRankingStatusLabel("absent", "absent")).toBe("Upcoming");
     expect(formatRankingStatusLabel("absent", "present")).toBe("Absent");
+
+    const scale = formatPitchRankingScale(
+      {
+        podium_points: [15, 13, 10],
+        participation_points: 6,
+        participation_default: "absent",
+        absence_points: 0,
+      },
+      "HP",
+    );
+    expect(scale).toBe(
+      "1st: 15 HP · 2nd: 13 HP · 3rd: 10 HP · Other teams that pitched: 6 HP · Teams that did not pitch: 0 HP",
+    );
+    expect(scale.toLowerCase()).not.toContain("absent");
   });
 
-  it("clears place automatically when unmarking or marking a team absent", async () => {
-    const tx = createFakeTx({
-      states: [{ team_number: 1, status: "pitched", place: 1, data: {} }],
-    });
+  it("handles live Shark Tank Pitch lifecycle (Pitched -> Place -> Change Place -> Undo -> Re-pitch) via replaces_id chains", async () => {
+    const tx = createFakeTx({ baseTotalByTeam: { 1: 10 } });
 
-    const res = await applyRankingDraftMutation(tx, "shark_tank_pitch", {
-      type: "set_status",
+    // 1. Mark pitched -> +6 HP, 1 active movement, team total 16
+    const step1 = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      1,
+      { pitched: true, place: null },
+      "Hamza",
+    );
+    expect(step1.updatedRow).toEqual({
       teamNumber: 1,
-      status: "upcoming",
+      teamName: "Team 1",
+      status: "pitched",
+      place: null,
+      points: 6,
+      totalHp: 16,
+    });
+    expect(tx.movements).toHaveLength(1);
+    expect(tx.movements[0]).toMatchObject({
+      id: 1,
+      points: 6,
+      status: "active",
+      replaces_id: null,
+      result: { status: "pitched", participated: true, place: null, tier: "participation" },
     });
 
-    expect(res.states).toEqual([
-      { team_number: 1, status: "upcoming", place: null, data: {} },
-    ]);
+    // 2. Same state again -> strict no-op (no movement touched)
+    const noop = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      1,
+      { pitched: true, place: null },
+      "Hamza",
+    );
+    expect(noop.updatedRow.totalHp).toBe(16);
+    expect(tx.movements).toHaveLength(1);
+
+    // 3. Assign 1st place -> cancels id=1, inserts id=2 (+15 HP) with replaces_id=1
+    const step2 = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      1,
+      { pitched: true, place: 1 },
+      "Hamza",
+    );
+    expect(step2.updatedRow).toMatchObject({
+      status: "pitched",
+      place: 1,
+      points: 15,
+      totalHp: 25,
+    });
+    expect(tx.movements.filter((m) => m.status === "active")).toHaveLength(1);
+    expect(tx.movements[0]).toMatchObject({ id: 1, status: "cancelled", cancelled_by: "Hamza" });
+    expect(tx.movements[1]).toMatchObject({ id: 2, status: "active", points: 15, replaces_id: 1 });
+
+    // 4. Change place 1st -> 2nd -> cancels id=2, inserts id=3 (+13 HP) with replaces_id=2
+    const step3 = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      1,
+      { pitched: true, place: 2 },
+      "Hamza",
+    );
+    expect(step3.updatedRow).toMatchObject({ place: 2, points: 13, totalHp: 23 });
+    expect(tx.movements.filter((m) => m.status === "active")).toHaveLength(1);
+    expect(tx.movements[2]).toMatchObject({ id: 3, status: "active", points: 13, replaces_id: 2 });
+
+    // 5. Undo -> cancels id=3 WITHOUT inserting a new row and clears place
+    const step4 = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      1,
+      { pitched: false, place: null },
+      "Hamza",
+    );
+    expect(step4.updatedRow).toMatchObject({
+      status: "upcoming",
+      place: null,
+      points: 0,
+      totalHp: 10,
+    });
+    expect(tx.movements).toHaveLength(3);
+    expect(tx.movements.filter((m) => m.status === "active")).toHaveLength(0);
+    expect(tx.states.find((s) => s.team_number === 1)).toMatchObject({
+      status: "upcoming",
+      place: null,
+    });
+
+    // 6. Another team can now claim freed 2nd place
+    const team2Step = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      2,
+      { pitched: true, place: 2 },
+      "Hamza",
+    );
+    expect(team2Step.updatedRow).toMatchObject({ teamNumber: 2, place: 2, points: 13 });
   });
 
-  it("blocks assigning a place to a non-participating team or duplicating places", async () => {
+  it("refuses duplicate places across teams and refuses places for non-pitched teams", async () => {
     const tx = createFakeTx({
       states: [
         { team_number: 1, status: "pitched", place: 1, data: {} },
-        { team_number: 2, status: "upcoming", place: null, data: {} },
+        { team_number: 2, status: "absent", place: 2, data: {} }, // legacy absent treated as upcoming
         { team_number: 3, status: "pitched", place: null, data: {} },
       ],
     });
 
+    // Team 2 is legacy 'absent' -> upcoming -> cannot take place without pitched: true
     await expect(
-      applyRankingDraftMutation(tx, "shark_tank_pitch", {
-        type: "set_team_place",
-        teamNumber: 2,
-        place: 2,
-      }),
-    ).rejects.toThrow(MovementError);
+      setTeamPitchStateInTx(
+        tx,
+        "shark_tank_pitch",
+        2,
+        { pitched: false, place: 2 },
+        "Hamza",
+      ),
+    ).rejects.toThrow(/without being pitched/i);
 
+    // Team 3 cannot steal 1st place held by Team 1 (names holder team)
     await expect(
-      applyRankingDraftMutation(tx, "shark_tank_pitch", {
-        type: "set_team_place",
-        teamNumber: 3,
-        place: 1,
-      }),
-    ).rejects.toThrow(/1st place is already assigned/i);
+      setTeamPitchStateInTx(
+        tx,
+        "shark_tank_pitch",
+        3,
+        { pitched: true, place: 1 },
+        "Hamza",
+      ),
+    ).rejects.toThrow(/1st place is already assigned to 1 · Team 1/);
+
+    // Team 3 CAN take 2nd place because legacy 'absent' Team 2 does not count as holding a place
+    const ok = await setTeamPitchStateInTx(
+      tx,
+      "shark_tank_pitch",
+      3,
+      { pitched: true, place: 2 },
+      "Hamza",
+    );
+    expect(ok.updatedRow).toMatchObject({ teamNumber: 3, place: 2, points: 13 });
   });
 
-  it("supports Random Object Game podium slot assignment with uniqueness across slots", async () => {
+  it("maps deferred negative-total DB error on Undo when team spent points and blocks closed activities", async () => {
+    const tx = createFakeTx({
+      states: [{ team_number: 1, status: "pitched", place: null, data: {} }],
+      movements: [
+        {
+          id: 1,
+          team_number: 1,
+          kind: "activity",
+          activity_id: "shark_tank_pitch",
+          points: 6,
+          status: "active",
+          result: { status: "pitched", participated: true, place: null },
+          rule_snapshot: null,
+          entered_by: "Hamza",
+          cancelled_by: null,
+          cancelled_at: null,
+          replaces_id: null,
+        },
+      ],
+      baseTotalByTeam: { 1: -4 },
+      rejectNegativeOnCancel: true,
+    });
+
+    const { mapPgError } = await import("@/lib/movements/errors");
+    await expect(
+      setTeamPitchStateInTx(
+        tx,
+        "shark_tank_pitch",
+        1,
+        { pitched: false, place: null },
+        "Hamza",
+      ).catch((e) => {
+        throw mapPgError(e);
+      }),
+    ).rejects.toMatchObject({
+      code: "NEGATIVE_TOTAL",
+      status: 409,
+      message: NEGATIVE_TOTAL_MESSAGE,
+    });
+
+    const closedTx = createFakeTx({ activity: { status: "finished" } });
+    await expect(
+      setTeamPitchStateInTx(
+        closedTx,
+        "shark_tank_pitch",
+        1,
+        { pitched: true, place: null },
+        "Hamza",
+      ),
+    ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
+  });
+
+  it("supports Random Object Game draft podium flow unchanged while isolating pitch mode", async () => {
     const tx = createFakeTx({
       activity: {
         id: "random_object_game",
@@ -220,19 +549,157 @@ describe("rankingState helpers", () => {
         teamNumber: 2,
       }),
     ).rejects.toThrow(/already holds 1st place/i);
-  });
 
-  it("refuses mutations once activity is finished", async () => {
-    const tx = createFakeTx({
-      activity: { status: "finished" },
+    const closedRoTx = createFakeTx({
+      activity: {
+        id: "random_object_game",
+        status: "finished",
+        params: {
+          podium_points: [34, 24, 14],
+          participation_points: 4,
+          participation_default: "present",
+          absence_points: 0,
+        },
+      },
     });
-
     await expect(
-      applyRankingDraftMutation(tx, "shark_tank_pitch", {
+      applyRankingDraftMutation(closedRoTx, "random_object_game", {
         type: "set_status",
         teamNumber: 1,
-        status: "pitched",
+        status: "absent",
       }),
     ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
+  });
+});
+
+describe("rankingService pitch routes, concurrency lock, broadcasts & closeRankingActivity", () => {
+  const mockBroadcast = vi.fn();
+  const mockRequireTech = vi.fn();
+
+  beforeEach(() => {
+    vi.resetModules();
+    mockBroadcast.mockReset();
+    mockRequireTech.mockReset();
+  });
+
+  it("enforces activity lock under concurrent setTeamPitchState calls, broadcasts non-blocking, and keeps close-ranking free of movements", async () => {
+    let lockChain = Promise.resolve();
+    const sharedTx = createFakeTx({ teams: [1, 2, 3], baseTotalByTeam: { 1: 0, 2: 0 } });
+    const withLock = async <R>(fn: (tx: TxClient) => Promise<R>): Promise<R> => {
+      const prev = lockChain;
+      let release!: () => void;
+      lockChain = new Promise<void>((res) => {
+        release = res;
+      });
+      await prev;
+      try {
+        return await fn(sharedTx);
+      } finally {
+        release();
+      }
+    };
+
+    const mockFinishActivity = vi.fn(async (id: string) => ({
+      id,
+      status: "finished" as const,
+      finished_at: "2026-12-04T01:00:00Z",
+    }));
+
+    vi.doMock("@/lib/auth/session", () => ({
+      requireTechSession: () => mockRequireTech(),
+    }));
+    vi.doMock("@/lib/supabase/realtime", () => ({
+      broadcastRealtimeEvent: (...args: unknown[]) => mockBroadcast(...args),
+    }));
+    vi.doMock("@/lib/activities/organizersCache", () => ({
+      verifyOrganizerCached: async (name: string) => name.trim(),
+    }));
+    vi.doMock("@/lib/db/pg", () => ({
+      withPgTransaction: withLock,
+      withPgQuery: async (fn: (db: TxClient) => Promise<unknown>) => fn(sharedTx),
+    }));
+    vi.doMock("@/lib/movements", async () => {
+      const actual = await vi.importActual<typeof import("@/lib/movements")>(
+        "@/lib/movements",
+      );
+      return {
+        ...actual,
+        finishActivity: mockFinishActivity,
+      };
+    });
+
+    const { setTeamPitchState, closeRankingActivity, commitRankingActivity } =
+      await import("../rankingService");
+
+    // Concurrent calls claiming 1st place for Team 1 and Team 2: only one succeeds, other is 409!
+    const [r1, r2] = await Promise.allSettled([
+      setTeamPitchState(
+        "shark_tank_pitch",
+        1,
+        { pitched: true, place: 1 },
+        "Hamza",
+      ),
+      setTeamPitchState(
+        "shark_tank_pitch",
+        2,
+        { pitched: true, place: 1 },
+        "Hamza",
+      ),
+    ]);
+    const fulfilled = [r1, r2].filter((r) => r.status === "fulfilled");
+    const rejected = [r1, r2].filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(mockBroadcast).toHaveBeenCalledWith("ranking_updated", {
+      activityId: "shark_tank_pitch",
+      teamNumber: 1,
+    });
+    expect(mockBroadcast).toHaveBeenCalledWith("activity_state_updated", {
+      activityId: "shark_tank_pitch",
+      teamNumber: 1,
+    });
+
+    // commitRankingActivity refuses shark_tank_pitch
+    await expect(
+      commitRankingActivity("shark_tank_pitch", "Hamza"),
+    ).rejects.toMatchObject({ status: 400 });
+
+    // closeRankingActivity only calls finishActivity (no new movements created)
+    const movCountBefore = sharedTx.movements.length;
+    const closed = await closeRankingActivity("shark_tank_pitch", "Hamza");
+    expect(closed.activityId).toBe("shark_tank_pitch");
+    expect(mockFinishActivity).toHaveBeenCalledWith("shark_tank_pitch");
+    expect(sharedTx.movements).toHaveLength(movCountBefore);
+
+    // Check POST /pitch-state auth + bigint id coercion
+    mockRequireTech.mockResolvedValue({
+      ok: true,
+      session: { role: "tech", teamNumber: null },
+    });
+    const { POST } = await import(
+      "@/app/api/tech/activities/[id]/pitch-state/route"
+    );
+    const res = await POST(
+      new Request("http://localhost:3000/api/tech/activities/shark_tank_pitch/pitch-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizer: "Hamza",
+          teamNumber: "3",
+          pitched: true,
+          place: null,
+          seq: 4,
+        }),
+      }),
+      { params: Promise.resolve({ id: "shark_tank_pitch" }) },
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.seq).toBe(4);
+    expect(json.updatedRow).toMatchObject({
+      teamNumber: 3,
+      status: "pitched",
+      points: 6,
+    });
   });
 });

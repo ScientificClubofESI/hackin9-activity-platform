@@ -22,6 +22,7 @@ export interface ActivityHeaderProps {
   recordedCount: number;
   totalTeams: number;
   progressLabel?: string;
+  description?: string;
   action?: ReactNode;
 }
 
@@ -36,6 +37,7 @@ export function ActivityHeader({
   recordedCount,
   totalTeams,
   progressLabel,
+  description,
   action,
 }: ActivityHeaderProps) {
   const scaleText = formatActivityScale(ruleType, params, currencyShort);
@@ -69,7 +71,8 @@ export function ActivityHeader({
               </Badge>
             </div>
             <CardDescription>
-              {`${RULE_TYPE_LABELS[ruleType]} · ${UI_TEXT.tech.activities.scaleTitle}: ${scaleText}`}
+              {description ??
+                `${RULE_TYPE_LABELS[ruleType]} · ${UI_TEXT.tech.activities.scaleTitle}: ${scaleText}`}
             </CardDescription>
           </div>
 

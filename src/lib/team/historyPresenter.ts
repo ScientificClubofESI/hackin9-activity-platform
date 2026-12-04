@@ -128,6 +128,9 @@ export function formatActivityResultText(
       if (typeof result.place === "number") {
         return `${formatOrdinalPlace(result.place)} place`;
       }
+      if (result.status === "pitched") {
+        return "Pitched";
+      }
       if (result.participated !== false) {
         return "Participated";
       }

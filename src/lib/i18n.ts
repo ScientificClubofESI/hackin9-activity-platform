@@ -83,6 +83,10 @@ export const UI_TEXT = {
       comingSoonNote: "Activity scoring screen coming soon.",
       statusOpen: "Open",
       statusFinished: "Finished",
+      findTheWordLiveNote:
+        "Points are added to the team total as soon as you save a team.",
+      pitchLiveNote:
+        "Points are added to the team total as soon as you save a change.",
       readOnlyNotice:
         "This activity is finished and read-only. Use Corrections to adjust existing scores.",
       selectTeamLabel: "Target team",

@@ -20,6 +20,7 @@ import {
   Table,
 } from "@/components/ui";
 import { formatTeamLabel } from "@/lib/formatters";
+import { formatOrdinalPlace } from "@/lib/activities/rankingState";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
 import { groupMovementChains, type MovementChain } from "@/lib/movements/chains";
@@ -52,6 +53,12 @@ interface GroupedLedgerRow extends MovementChain<LedgerMovement> {
 function formatLedgerEntryTitle(row: LedgerMovement): string {
   const base = formatMovementDisplayTitle(row.kind, row.title, row.result);
   if (row.kind === "activity" && row.result) {
+    if (typeof row.result.place === "number") {
+      return `${base} · ${formatOrdinalPlace(row.result.place)} place`;
+    }
+    if (row.result.status === "pitched") {
+      return `${base} · Pitched`;
+    }
     const rawDigits =
       typeof row.result.digits === "number"
         ? row.result.digits

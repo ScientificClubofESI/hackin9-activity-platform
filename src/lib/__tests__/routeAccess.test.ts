@@ -336,6 +336,18 @@ describe("table-driven route access control audit", () => {
         ),
     },
     {
+      routePath: "POST /api/tech/activities/[id]/close-ranking",
+      apiFile: "src/app/api/tech/activities/[id]/close-ranking/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (
+          await import("@/app/api/tech/activities/[id]/close-ranking/route")
+        ).POST(
+          jsonReq("/api/tech/activities/a1/close-ranking", {}),
+          dummyCtx({ id: "a1" }),
+        ),
+    },
+    {
       routePath: "POST /api/tech/activities/[id]/counter-state",
       apiFile: "src/app/api/tech/activities/[id]/counter-state/route.ts",
       tier: "tech",
@@ -344,16 +356,6 @@ describe("table-driven route access control audit", () => {
           await import("@/app/api/tech/activities/[id]/counter-state/route")
         ).POST(
           jsonReq("/api/tech/activities/a1/counter-state", {}),
-          dummyCtx({ id: "a1" }),
-        ),
-    },
-    {
-      routePath: "POST /api/tech/activities/[id]/finish",
-      apiFile: "src/app/api/tech/activities/[id]/finish/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (await import("@/app/api/tech/activities/[id]/finish/route")).POST(
-          jsonReq("/api/tech/activities/a1/finish", {}),
           dummyCtx({ id: "a1" }),
         ),
     },
@@ -378,6 +380,18 @@ describe("table-driven route access control audit", () => {
           await import("@/app/api/tech/activities/[id]/finish-ranking/route")
         ).POST(
           jsonReq("/api/tech/activities/a1/finish-ranking", {}),
+          dummyCtx({ id: "a1" }),
+        ),
+    },
+    {
+      routePath: "POST /api/tech/activities/[id]/pitch-state",
+      apiFile: "src/app/api/tech/activities/[id]/pitch-state/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (
+          await import("@/app/api/tech/activities/[id]/pitch-state/route")
+        ).POST(
+          jsonReq("/api/tech/activities/a1/pitch-state", {}),
           dummyCtx({ id: "a1" }),
         ),
     },

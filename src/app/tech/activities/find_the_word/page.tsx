@@ -15,10 +15,10 @@ export default async function FindTheWordPage() {
   const config = getConfig();
   const admin = getSupabaseAdminClient();
 
-  const [activityRes, teamsRes, movementsRes, stateRes] = await Promise.all([
+  const [activityRes, teamsRes, movementsRes] = await Promise.all([
     admin
       .from("activities")
-      .select("id, name, min_points, max_points, status, params")
+      .select("id, name, min_points, max_points, params")
       .eq("id", "find_the_word")
       .maybeSingle(),
     admin
@@ -32,10 +32,6 @@ export default async function FindTheWordPage() {
       .eq("kind", "activity")
       .eq("status", "active")
       .order("team_number", { ascending: true }),
-    admin
-      .from("activity_team_state")
-      .select("team_number, status")
-      .eq("activity_id", "find_the_word"),
   ]);
 
   if (!activityRes.data) {
@@ -50,12 +46,11 @@ export default async function FindTheWordPage() {
         name: activityRes.data.name,
         min_points: activityRes.data.min_points,
         max_points: activityRes.data.max_points,
-        status: activityRes.data.status as "open" | "finished",
+        status: "open",
         params: activityRes.data.params as LettersWordsCounterParams,
       }}
       teams={teamsRes.data ?? []}
       initialMovements={movementsRes.data ?? []}
-      initialStates={stateRes.data ?? []}
     />
   );
 }

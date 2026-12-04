@@ -1,3 +1,4 @@
+import { formatOrdinalPlace } from "@/lib/activities/rankingState";
 import type {
   CappedCounterParams,
   LettersWordsCounterParams,
@@ -12,6 +13,20 @@ export const RULE_TYPE_LABELS: Record<RuleType, string> = {
   ranking: "Ranking",
   capped_counter: "Capped Counter",
 };
+
+/**
+ * Formats the clean scale summary sentence for live pitch ranking activities
+ * without any "Absent" or "default: absent" wording.
+ */
+export function formatPitchRankingScale(
+  p: RankingParams,
+  currencyShort: string,
+): string {
+  const podiumText = p.podium_points
+    .map((pts, i) => `${formatOrdinalPlace(i + 1)}: ${pts} ${currencyShort}`)
+    .join(" · ");
+  return `${podiumText} · Other teams that pitched: ${p.participation_points} ${currencyShort} · Teams that did not pitch: ${p.absence_points} ${currencyShort}`;
+}
 
 /**
  * Formats a human-readable scale/barème summary strictly from activity params.
@@ -32,6 +47,9 @@ export function formatActivityScale(
     }
     case "ranking": {
       const p = params as RankingParams;
+      if (p.participation_default === "absent") {
+        return formatPitchRankingScale(p, currencyShort);
+      }
       const podiumText = p.podium_points
         .map((pts, i) => `#${i + 1}: ${pts}`)
         .join(" / ");

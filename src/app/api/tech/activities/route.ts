@@ -70,12 +70,17 @@ export async function GET() {
   }
 
   const totalTeams = teamsRes.count ?? 0;
-  const activities = (activitiesRes.data ?? []).map((act) => ({
-    ...act,
-    recordedCount: recordedByActivity.get(act.id)?.size ?? 0,
-    totalTeams,
-    screenReady: IMPLEMENTED_ACTIVITY_IDS.has(act.id),
-  }));
+  const activities = (activitiesRes.data ?? []).map((act) => {
+    const isAlwaysOpen = act.rule_type === "letters_words_counter";
+    return {
+      ...act,
+      status: isAlwaysOpen ? ("open" as const) : act.status,
+      finished_at: isAlwaysOpen ? null : act.finished_at,
+      recordedCount: recordedByActivity.get(act.id)?.size ?? 0,
+      totalTeams,
+      screenReady: IMPLEMENTED_ACTIVITY_IDS.has(act.id),
+    };
+  });
 
   return NextResponse.json({
     eventName: config.settings.event_name,

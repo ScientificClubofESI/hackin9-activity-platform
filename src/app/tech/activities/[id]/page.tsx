@@ -39,29 +39,31 @@ export default async function ActivityDetailPlaceholderPage({
   const admin = getSupabaseAdminClient();
   const currencyShort = config.settings.labels.currency_short;
 
-  const [activityRes, teamsRes, movementsRes, statesRes] = await Promise.all([
-    admin
-      .from("activities")
-      .select(
-        "id, name, sort_order, rule_type, params, min_points, max_points, status",
-      )
-      .eq("id", id)
-      .maybeSingle(),
-    admin
-      .from("teams")
-      .select("number, name")
-      .order("number", { ascending: true }),
-    admin
-      .from("point_movements")
-      .select("team_number, points, entered_by")
-      .eq("activity_id", id)
-      .eq("kind", "activity")
-      .eq("status", "active"),
-    admin
-      .from("activity_team_state")
-      .select("team_number, status, place, data")
-      .eq("activity_id", id),
-  ]);
+  const [activityRes, teamsRes, movementsRes, statesRes, totalsRes] =
+    await Promise.all([
+      admin
+        .from("activities")
+        .select(
+          "id, name, sort_order, rule_type, params, min_points, max_points, status",
+        )
+        .eq("id", id)
+        .maybeSingle(),
+      admin
+        .from("teams")
+        .select("number, name")
+        .order("number", { ascending: true }),
+      admin
+        .from("point_movements")
+        .select("team_number, points, entered_by")
+        .eq("activity_id", id)
+        .eq("kind", "activity")
+        .eq("status", "active"),
+      admin
+        .from("activity_team_state")
+        .select("team_number, status, place, data")
+        .eq("activity_id", id),
+      admin.from("team_totals").select("team_number, total"),
+    ]);
 
   if (!activityRes.data) {
     notFound();
@@ -93,19 +95,33 @@ export default async function ActivityDetailPlaceholderPage({
   if (act.rule_type === "ranking") {
     const parsedParams = rankingParamsSchema.safeParse(act.params);
     if (parsedParams.success) {
-      const initialStates = (statesRes.data ?? []).map((st) => ({
-        team_number: st.team_number as number,
-        status: (st.status as string | null) ?? null,
-        place: (st.place as number | null) ?? null,
-        data:
-          st.data && typeof st.data === "object"
-            ? (st.data as Record<string, unknown>)
-            : {},
-      }));
+      const isPitchMode = parsedParams.data.participation_default === "absent";
+      const initialStates = (statesRes.data ?? []).map((st) => {
+        const rawStatus = (st.status as string | null) ?? null;
+        const normalizedStatus =
+          isPitchMode && rawStatus === "absent" ? "upcoming" : rawStatus;
+        const normalizedPlace =
+          isPitchMode && normalizedStatus !== "pitched"
+            ? null
+            : ((st.place as number | null) ?? null);
+        return {
+          team_number: st.team_number as number,
+          status: normalizedStatus,
+          place: normalizedPlace,
+          data:
+            st.data && typeof st.data === "object"
+              ? (st.data as Record<string, unknown>)
+              : {},
+        };
+      });
       const initialMovements = (movementsRes.data ?? []).map((m) => ({
         team_number: m.team_number as number,
         points: m.points as number,
         entered_by: m.entered_by as string | undefined,
+      }));
+      const initialTotals = (totalsRes.data ?? []).map((t) => ({
+        team_number: Number(t.team_number),
+        total: Number(t.total ?? 0),
       }));
 
       return (
@@ -122,6 +138,7 @@ export default async function ActivityDetailPlaceholderPage({
           teams={teams}
           initialStates={initialStates}
           initialMovements={initialMovements}
+          initialTotals={initialTotals}
           currencyShort={currencyShort}
         />
       );

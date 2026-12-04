@@ -796,7 +796,7 @@ export function DesignShowcase() {
             previewOnly
             activity={{
               id: "preview_shark_tank",
-              name: "Podium Ranking — Participation Default: Absent",
+              name: "Shark Tank Pitch — Live Pitch Mode",
               rule_type: "ranking",
               params: {
                 podium_points: [15, 13, 10],
@@ -818,6 +818,17 @@ export function DesignShowcase() {
               { team_number: 1, status: "pitched", place: 1, data: {} },
               { team_number: 2, status: "pitched", place: 2, data: {} },
               { team_number: 3, status: "pitched", place: null, data: {} },
+            ]}
+            initialMovements={[
+              { team_number: 1, points: 15, entered_by: "Hamza" },
+              { team_number: 2, points: 13, entered_by: "Hamza" },
+              { team_number: 3, points: 6, entered_by: "Hamza" },
+            ]}
+            initialTotals={[
+              { team_number: 1, total: 35 },
+              { team_number: 2, total: 28 },
+              { team_number: 3, total: 16 },
+              { team_number: 4, total: 10 },
             ]}
             currencyShort="HP"
           />
@@ -1015,7 +1026,6 @@ export function DesignShowcase() {
                 created_at: "2026-12-03T10:00:00Z",
               },
             ]}
-            initialStates={[]}
           />
 
           <CounterTable

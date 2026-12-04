@@ -165,7 +165,10 @@ export async function createActivityMovements(
       if (!activity) {
         throw new MovementError("NOT_FOUND", 404, "Activity not found.");
       }
-      if (activity.status === "finished") {
+      if (
+        activity.status === "finished" &&
+        activity.rule_type !== "letters_words_counter"
+      ) {
         throw new MovementError(
           "ACTIVITY_FINISHED",
           409,
@@ -277,6 +280,13 @@ export async function finishActivity(activityId: string): Promise<{
   if (!activityId.trim()) {
     throw new MovementError("VALIDATION", 400, "Activity id is required.");
   }
+  if (activityId.trim() === "find_the_word") {
+    throw new MovementError(
+      "VALIDATION",
+      400,
+      "Find the Word stays open for the whole event and cannot be finished.",
+    );
+  }
 
   try {
     const result = await withPgTransaction(async (client) => {
@@ -289,6 +299,7 @@ export async function finishActivity(activityId: string): Promise<{
          SET status = 'finished',
              finished_at = COALESCE(finished_at, now())
          WHERE id = $1
+           AND rule_type <> 'letters_words_counter'
          RETURNING id, status, finished_at`,
         [activityId],
       );

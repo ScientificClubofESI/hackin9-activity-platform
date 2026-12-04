@@ -89,6 +89,9 @@ describe("global ranking & team history presentation", () => {
     expect(formatActivityResultText("ranking", { participated: true, place: 2 })).toBe(
       "2nd place",
     );
+    expect(
+      formatActivityResultText("ranking", { status: "pitched", participated: true, place: null }),
+    ).toBe("Pitched");
     expect(formatActivityResultText("ranking", { participated: true, place: null })).toBe(
       "Participated",
     );

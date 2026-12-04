@@ -5,22 +5,23 @@ import { mutateRankingDraftState } from "@/lib/activities/rankingService";
 import { UI_TEXT } from "@/lib/i18n";
 import { MovementError } from "@/lib/movements";
 import { runWithPerf } from "@/lib/perf";
+import { positiveBigintIdSchema } from "@/lib/validation/ids";
 
 const draftActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("set_status"),
-    teamNumber: z.number().int().positive(),
-    status: z.enum(["upcoming", "pitched", "present", "absent"]),
+    teamNumber: positiveBigintIdSchema("teamNumber"),
+    status: z.enum(["present", "absent"]),
   }),
   z.object({
     type: z.literal("set_team_place"),
-    teamNumber: z.number().int().positive(),
+    teamNumber: positiveBigintIdSchema("teamNumber"),
     place: z.number().int().positive().nullable(),
   }),
   z.object({
     type: z.literal("set_podium_slot"),
     place: z.number().int().positive(),
-    teamNumber: z.number().int().positive().nullable(),
+    teamNumber: positiveBigintIdSchema("teamNumber").nullable(),
   }),
 ]);
 

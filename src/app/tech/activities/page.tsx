@@ -87,7 +87,13 @@ export default async function TechActivitiesPage() {
             const recordedCount = recordedByActivity.get(act.id)?.size ?? 0;
             const ruleLabel =
               RULE_TYPE_LABELS[act.rule_type as RuleType] ?? act.rule_type;
-            const isFinished = act.status === "finished";
+            const isFinished =
+              act.rule_type !== "letters_words_counter" &&
+              act.status === "finished";
+            const progressText =
+              act.rule_type === "letters_words_counter"
+                ? `${recordedCount}/${totalTeams} teams recorded`
+                : `${recordedCount}/${totalTeams} teams`;
 
             return (
               <div
@@ -112,7 +118,7 @@ export default async function TechActivitiesPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="cyan" className="tabular-nums">
-                      {`${recordedCount}/${totalTeams} teams`}
+                      {progressText}
                     </Badge>
                     <Badge variant="neutral" className="tabular-nums">
                       {`Max ${act.max_points} ${currencyShort}`}

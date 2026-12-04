@@ -7,11 +7,13 @@ import {
   getEffectiveTeamStatus,
   isTeamParticipating,
   type ActivityTeamStateRecord,
+  type PitchTeamRow,
   type RankingDraftAction,
 } from "@/lib/activities/rankingState";
 import {
   computeCappedCounter,
   computeCheckinStandings,
+  computeRanking,
   type CheckinValidationRecord,
   type RankingParams,
 } from "@/lib/rules";
@@ -236,5 +238,114 @@ export function mergeCounterUpdatedRow(
     rows: snapshot.rows.map((row) =>
       row.teamNumber === updatedRow.teamNumber ? updatedRow : row,
     ),
+  };
+}
+
+export interface PitchLiveSnapshot {
+  states: ActivityTeamStateRecord[];
+  movements: Array<{ team_number: number; points: number; entered_by?: string }>;
+  totalsByTeam: Record<number, number>;
+}
+
+/**
+ * Optimistically applies a live Shark Tank Pitch toggle or place selection
+ * for a single team, updating status, place, live movement points, and team total.
+ */
+export function applyOptimisticPitchChange(
+  snapshot: PitchLiveSnapshot,
+  params: RankingParams,
+  teamNumber: number,
+  pitched: boolean,
+  place: number | null,
+): PitchLiveSnapshot {
+  const normalizedPlace = pitched ? place : null;
+  const computed = computeRanking(params, {
+    participated: pitched,
+    place: normalizedPlace,
+  });
+  const nextPoints = pitched ? computed.value : 0;
+
+  const existingMov = snapshot.movements.find(
+    (m) => m.team_number === teamNumber,
+  );
+  const existingState = snapshot.states.find(
+    (s) => s.team_number === teamNumber,
+  );
+  const prevPoints = existingMov
+    ? existingMov.points
+    : isTeamParticipating(existingState?.status, "absent")
+      ? computeRanking(params, {
+          participated: true,
+          place: existingState?.place ?? null,
+        }).value
+      : 0;
+  const delta = nextPoints - prevPoints;
+
+  const nextStates = snapshot.states.filter(
+    (s) => s.team_number !== teamNumber,
+  );
+  nextStates.push({
+    team_number: teamNumber,
+    status: pitched ? "pitched" : "upcoming",
+    place: normalizedPlace,
+    data: existingState?.data ?? {},
+  });
+
+  const nextMovements = snapshot.movements.filter(
+    (m) => m.team_number !== teamNumber,
+  );
+  if (nextPoints > 0) {
+    nextMovements.push({
+      team_number: teamNumber,
+      points: nextPoints,
+      entered_by: existingMov?.entered_by,
+    });
+  }
+
+  const prevTotal = snapshot.totalsByTeam[teamNumber] ?? prevPoints;
+  return {
+    states: nextStates,
+    movements: nextMovements,
+    totalsByTeam: {
+      ...snapshot.totalsByTeam,
+      [teamNumber]: prevTotal + delta,
+    },
+  };
+}
+
+/**
+ * Merges a confirmed server row for a single team returned by POST /pitch-state.
+ */
+export function mergePitchServerRow(
+  snapshot: PitchLiveSnapshot,
+  updatedRow: PitchTeamRow,
+): PitchLiveSnapshot {
+  const nextStates = snapshot.states.filter(
+    (s) => s.team_number !== updatedRow.teamNumber,
+  );
+  nextStates.push({
+    team_number: updatedRow.teamNumber,
+    status: updatedRow.status,
+    place: updatedRow.place,
+    data: {},
+  });
+
+  const nextMovements = snapshot.movements.filter(
+    (m) => m.team_number !== updatedRow.teamNumber,
+  );
+  if (updatedRow.points > 0) {
+    nextMovements.push({
+      team_number: updatedRow.teamNumber,
+      points: updatedRow.points,
+    });
+  }
+
+  return {
+    states: nextStates,
+    movements: nextMovements,
+    totalsByTeam: {
+      ...snapshot.totalsByTeam,
+      [updatedRow.teamNumber]: updatedRow.totalHp,
+    },
   };
 }

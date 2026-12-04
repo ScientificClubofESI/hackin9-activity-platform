@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  CheckCircle2,
   Plus,
   Save,
   Trash2,
@@ -21,7 +20,6 @@ import {
   Badge,
   Button,
   Card,
-  ConfirmDialog,
   Counter,
   Input,
   Switch,
@@ -43,11 +41,6 @@ interface ActiveMovement {
   result: Record<string, unknown>;
   entered_by: string;
   created_at: string;
-}
-
-interface TeamState {
-  team_number: number;
-  status: string | null;
 }
 
 interface DraftWord extends WordEntryInput {
@@ -76,12 +69,11 @@ export interface FindTheWordProps {
     name: string;
     min_points: number;
     max_points: number;
-    status: "open" | "finished";
+    status: "open";
     params: LettersWordsCounterParams;
   };
   teams: Array<{ number: number; name: string }>;
   initialMovements: ActiveMovement[];
-  initialStates: TeamState[];
   previewOnly?: boolean;
 }
 
@@ -124,12 +116,9 @@ export function FindTheWordView({
   const [movements, setMovements] = useState<ActiveMovement[]>(initialMovements);
   const [draftsByTeam, setDraftsByTeam] = useState<Record<number, TeamDraft>>({});
   const [savingTeam, setSavingTeam] = useState<number | null>(null);
-  const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const isFinished = activity.status === "finished";
   const effectiveOrganizer = previewOnly
     ? organizer || "Organizer Preview"
     : organizer;
@@ -154,7 +143,7 @@ export function FindTheWordView({
         activeMovements?: ActiveMovement[];
       };
       if (payload.activity) {
-        setActivity(payload.activity);
+        setActivity({ ...payload.activity, status: "open" });
       }
       if (payload.activeMovements) {
         setMovements(payload.activeMovements);
@@ -247,7 +236,7 @@ export function FindTheWordView({
   }
 
   async function handleSaveTeam(row: FindTheWordRow) {
-    if (isFinished || row.recorded) return;
+    if (row.recorded) return;
 
     const draft = getDraft(row.teamNumber);
     const cleanedWords = draft.words
@@ -325,36 +314,6 @@ export function FindTheWordView({
     }
   }
 
-  async function handleConfirmFinish() {
-    if (previewOnly) {
-      setActivity((prev) => ({ ...prev, status: "finished" }));
-      setFinishConfirmOpen(false);
-      return;
-    }
-
-    setError(null);
-    setFinishing(true);
-    try {
-      markLocalMutation(`activity:${activity.id}`);
-      const res = await apiFetch(`/api/tech/activities/${activity.id}/finish`, {
-        method: "POST",
-      });
-      const payload = (await res.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      if (!res.ok) {
-        setError(payload.error ?? UI_TEXT.common.unexpectedError);
-        return;
-      }
-      await refresh();
-      setFinishConfirmOpen(false);
-    } catch {
-      setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setFinishing(false);
-    }
-  }
-
   const columns: TableColumn<FindTheWordRow>[] = [
     {
       key: "team",
@@ -416,7 +375,7 @@ export function FindTheWordView({
         minPoints={activity.min_points}
         maxPoints={activity.max_points}
         currencyShort={currencyShort}
-        status={activity.status}
+        status="open"
         recordedCount={recordedCount}
         totalTeams={teams.length}
         action={
@@ -432,7 +391,11 @@ export function FindTheWordView({
         }
       />
 
-      {!previewOnly && !isFinished && !organizer.trim() ? (
+      <Alert variant="info">
+        {UI_TEXT.tech.activities.findTheWordLiveNote}
+      </Alert>
+
+      {!previewOnly && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
@@ -441,23 +404,20 @@ export function FindTheWordView({
 
       <Card>
         <TeamActivityTable<FindTheWordRow>
-          readOnly={isFinished}
           rows={rows}
           columns={columns}
           caption={`${activity.name} scoring table`}
           renderExpandedRow={(row) => {
-            if (row.recorded || isFinished) {
+            if (row.recorded) {
               return (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
                       <p className="font-bold text-[var(--color-text-primary)]">
-                        {row.recorded ? "Recorded entry" : "No entry recorded"}
+                        Recorded entry
                       </p>
                       <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                        {row.recorded
-                          ? `${row.detailText ?? `${row.lettersCount ?? 0} letters, ${row.validWordsCount ?? 0} valid words`} · Entered by ${row.enteredBy ?? "—"}`
-                          : "Activity is finished. Teams with no entry received 0 HP and no movement."}
+                        {`${row.detailText ?? `${row.lettersCount ?? 0} letters, ${row.validWordsCount ?? 0} valid words`} · Entered by ${row.enteredBy ?? "—"}`}
                       </p>
                     </div>
                     {row.points !== null ? (
@@ -480,21 +440,19 @@ export function FindTheWordView({
                     </div>
                   ) : null}
 
-                  {row.recorded ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-dark)] pt-2.5">
-                      <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                        Recorded teams can only be modified through Corrections.
-                      </span>
-                      {!previewOnly ? (
-                        <Link
-                          href="/tech/corrections"
-                          className="inline-flex min-h-9 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-                        >
-                          Open Corrections
-                        </Link>
-                      ) : null}
-                    </div>
-                  ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-dark)] pt-2.5">
+                    <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                      Recorded teams can only be modified through Corrections.
+                    </span>
+                    {!previewOnly ? (
+                      <Link
+                        href="/tech/corrections"
+                        className="inline-flex min-h-9 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                      >
+                        Open Corrections
+                      </Link>
+                    ) : null}
+                  </div>
                 </div>
               );
             }
@@ -652,66 +610,6 @@ export function FindTheWordView({
           }}
         />
       </Card>
-
-      {isFinished ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-              <CheckCircle2
-                className="h-4 w-4 text-[var(--color-success)]"
-                aria-hidden="true"
-              />
-              <span>
-                Activity finished. Unrecorded teams received no HP movement.
-              </span>
-            </div>
-            {!previewOnly ? (
-              <Link
-                href="/tech/corrections"
-                className="inline-flex min-h-10 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-              >
-                Open Corrections
-              </Link>
-            ) : null}
-          </div>
-        </Card>
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Finish activity
-              </p>
-              <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                {`${recordedCount}/${teams.length} teams recorded. Teams not recorded keep 0 ${currencyShort} with no movement; no further teams can be saved afterwards.`}
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              disabled={finishing}
-              onClick={() => setFinishConfirmOpen(true)}
-            >
-              Finish activity
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      <ConfirmDialog
-        open={finishConfirmOpen}
-        onClose={() => {
-          if (!finishing) setFinishConfirmOpen(false);
-        }}
-        onConfirm={() => void handleConfirmFinish()}
-        loading={finishing}
-        variant="primary"
-        title={`Finish ${activity.name}?`}
-        message={`${recordedCount} of ${teams.length} team(s) are recorded. Teams not recorded will keep no movement, and no new team can be saved after finishing.`}
-        confirmLabel="Confirm finish"
-      />
     </div>
   );
 }

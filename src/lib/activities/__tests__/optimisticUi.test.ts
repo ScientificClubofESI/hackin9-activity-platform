@@ -5,8 +5,11 @@ import {
   applyOptimisticCheckinCancel,
   applyOptimisticCheckinValidate,
   applyOptimisticCounterChange,
+  applyOptimisticPitchChange,
   applyOptimisticRankingAction,
   mergeCounterUpdatedRow,
+  mergePitchServerRow,
+  type PitchLiveSnapshot,
 } from "@/lib/activities/optimistic";
 import { markLocalMutation, shouldSkipRealtimeEcho } from "@/lib/api/client";
 
@@ -103,18 +106,18 @@ describe("Optimistic UI helpers and race protection", () => {
     expect(rolledBack.standings[0].bonusRank).toBeNull();
   });
 
-  it("handles optimistic podium ranking transitions cleanly", () => {
-    const afterPresent = applyOptimisticRankingAction([], "absent", {
+  it("handles optimistic Random Object Game podium ranking transitions cleanly", () => {
+    const afterPresent = applyOptimisticRankingAction([], "present", {
       type: "set_status",
       teamNumber: 1,
-      status: "pitched",
+      status: "present",
     });
-    const afterPlace1 = applyOptimisticRankingAction(afterPresent, "absent", {
+    const afterPlace1 = applyOptimisticRankingAction(afterPresent, "present", {
       type: "set_team_place",
       teamNumber: 1,
       place: 1,
     });
-    const afterSteal = applyOptimisticRankingAction(afterPlace1, "absent", {
+    const afterSteal = applyOptimisticRankingAction(afterPlace1, "present", {
       type: "set_podium_slot",
       place: 1,
       teamNumber: 2,
@@ -123,12 +126,55 @@ describe("Optimistic UI helpers and race protection", () => {
     expect(afterSteal.find((s) => s.team_number === 1)?.place).toBeNull();
     expect(afterSteal.find((s) => s.team_number === 2)?.place).toBe(1);
 
-    const afterAbsent = applyOptimisticRankingAction(afterSteal, "absent", {
+    const afterAbsent = applyOptimisticRankingAction(afterSteal, "present", {
       type: "set_status",
       teamNumber: 2,
       status: "absent",
     });
     expect(afterAbsent.find((s) => s.team_number === 2)?.place).toBeNull();
+  });
+
+  it("handles optimistic Shark Tank Pitch updates, points deltas, and server merges", () => {
+    const sharkParams = {
+      podium_points: [15, 13, 10],
+      participation_points: 6,
+      participation_default: "absent" as const,
+      absence_points: 0,
+    };
+    const base: PitchLiveSnapshot = {
+      states: [],
+      movements: [],
+      totalsByTeam: { 1: 20 },
+    };
+
+    const pitched = applyOptimisticPitchChange(base, sharkParams, 1, true, null);
+    expect(pitched.states.find((s) => s.team_number === 1)?.status).toBe("pitched");
+    expect(pitched.movements.find((m) => m.team_number === 1)?.points).toBe(6);
+    expect(pitched.totalsByTeam[1]).toBe(26);
+
+    const podium1 = applyOptimisticPitchChange(pitched, sharkParams, 1, true, 1);
+    expect(podium1.states.find((s) => s.team_number === 1)?.place).toBe(1);
+    expect(podium1.movements.find((m) => m.team_number === 1)?.points).toBe(15);
+    expect(podium1.totalsByTeam[1]).toBe(35);
+
+    const merged = mergePitchServerRow(podium1, {
+      teamNumber: 1,
+      teamName: "Alpha",
+      status: "pitched",
+      place: 2,
+      points: 13,
+      totalHp: 33,
+    });
+    expect(merged.states.find((s) => s.team_number === 1)?.place).toBe(2);
+    expect(merged.totalsByTeam[1]).toBe(33);
+
+    const undone = applyOptimisticPitchChange(merged, sharkParams, 1, false, null);
+    expect(undone.states.find((s) => s.team_number === 1)).toMatchObject({
+      status: "upcoming",
+      place: null,
+    });
+    expect(undone.movements).toHaveLength(0);
+    expect(undone.totalsByTeam[1]).toBe(20);
   });
 
   it("applies optimistic counter updates with clamping and single-row server merge", () => {
