@@ -19,6 +19,12 @@ export {
 } from "./ceiling";
 export { getConfiguredEarnedCeiling } from "./ceilingConfig";
 export {
+  syncTeamActivityMovementInTx,
+  type ActiveTeamActivityMovement,
+  type SyncTeamActivityMovementInput,
+  type SyncTeamActivityMovementResult,
+} from "./liveSync";
+export {
   cancelMovement,
   correctMovement,
   createActivityMovements,

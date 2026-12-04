@@ -326,7 +326,7 @@ describe("PodiumRanking UI modes", () => {
     expect(placeCol).toBeDefined();
   });
 
-  it("keeps Random Object Game (participation_default: present) unchanged with Finish activity", () => {
+  it("renders Random Object Game (participation_default: present) with live scoring, Team total, and lock-only Close activity", () => {
     const html = renderToStaticMarkup(
       React.createElement(PodiumRanking, {
         activity: {
@@ -348,14 +348,28 @@ describe("PodiumRanking UI modes", () => {
           { number: 2, name: "Team Beta" },
           { number: 3, name: "Team Gamma" },
         ],
-        initialStates: [],
+        initialStates: [
+          { team_number: 1, status: "present", place: 1, data: {} },
+        ],
+        initialMovements: [
+          { team_number: 1, points: 34, entered_by: "Hamza" },
+          { team_number: 2, points: 4, entered_by: "Hamza" },
+          { team_number: 3, points: 4, entered_by: "Hamza" },
+        ],
+        initialTotals: [
+          { team_number: 1, total: 34 },
+          { team_number: 2, total: 4 },
+          { team_number: 3, total: 4 },
+        ],
         currencyShort: "HP",
       }),
     );
 
+    expect(html).toContain(UI_TEXT.tech.activities.rankingLiveNote);
     expect(html).toContain("Podium");
     expect(html).toContain("3/3 teams present");
-    expect(html).toContain("Finish activity");
-    expect(html).not.toContain("Close activity");
+    expect(html).toContain(">Team total<");
+    expect(html).toContain("Close activity");
+    expect(html).not.toContain("Finish activity");
   });
 });

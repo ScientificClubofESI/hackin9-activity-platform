@@ -121,6 +121,10 @@ export interface CheckinTeamStanding {
   participationPoints: number;
   bonusPoints: number;
   points: number;
+  computedPoints?: number;
+  ceilingCapped?: boolean;
+  ceilingReached?: boolean;
+  totalHp?: number;
   members: CheckinMemberState[];
 }
 

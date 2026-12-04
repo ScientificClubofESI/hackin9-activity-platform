@@ -857,8 +857,22 @@ export function DesignShowcase() {
             ]}
             initialStates={[
               { team_number: 1, status: "present", place: 1, data: {} },
+              { team_number: 2, status: "present", place: null, data: {} },
+              { team_number: 3, status: "present", place: null, data: {} },
               { team_number: 4, status: "absent", place: null, data: {} },
             ]}
+            initialMovements={[
+              { team_number: 1, points: 34, entered_by: "Hamza" },
+              { team_number: 2, points: 4, entered_by: "Hamza" },
+              { team_number: 3, points: 4, entered_by: "Hamza" },
+            ]}
+            initialTotals={[
+              { team_number: 1, total: 54 },
+              { team_number: 2, total: 14 },
+              { team_number: 3, total: 14 },
+              { team_number: 4, total: 10 },
+            ]}
+            earnedCeiling={100}
             currencyShort="HP"
           />
 
@@ -881,6 +895,7 @@ export function DesignShowcase() {
                 status: "open",
                 finished_at: null,
               },
+              earnedCeiling: 100,
               bonusAwardedCount: 1,
               bonusLimit: 3,
               zeroMemberTeamNumbers: [],
@@ -898,6 +913,10 @@ export function DesignShowcase() {
                   participationPoints: 5,
                   bonusPoints: 10,
                   points: 15,
+                  computedPoints: 15,
+                  ceilingCapped: false,
+                  ceilingReached: false,
+                  totalHp: 15,
                   members: [
                     {
                       id: 1,

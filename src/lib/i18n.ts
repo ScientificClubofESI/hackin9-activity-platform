@@ -87,6 +87,10 @@ export const UI_TEXT = {
         "Points are added to the team total as soon as you save a team.",
       pitchLiveNote:
         "Points are added to the team total as soon as you save a change.",
+      rankingLiveNote:
+        "Points are added to the team total as soon as you change attendance or podium places.",
+      checkinLiveNote:
+        "Points are added to the team total as soon as a member is validated or cancelled.",
       readOnlyNotice:
         "This activity is finished and read-only. Use Corrections to adjust existing scores.",
       selectTeamLabel: "Target team",

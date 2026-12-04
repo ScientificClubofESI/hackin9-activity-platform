@@ -11,10 +11,10 @@ export interface RuleSnapshot {
  */
 export function buildRuleSnapshot(
   ruleType: RuleType,
-  params: Record<string, unknown>,
+  params: object,
 ): RuleSnapshot {
   return {
     rule_type: ruleType,
-    params: structuredClone(params),
+    params: structuredClone(params) as Record<string, unknown>,
   };
 }

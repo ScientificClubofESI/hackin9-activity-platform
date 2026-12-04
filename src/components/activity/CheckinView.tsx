@@ -3,7 +3,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Clock,
@@ -17,6 +16,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   Input,
   type TableColumn,
@@ -44,11 +44,10 @@ import {
 } from "@/lib/rules";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { ActivityHeader } from "./ActivityHeader";
-import { formatActivityCeilingNote } from "./ActivityPointsCell";
 import {
-  ConfirmationScreen,
-  type ConfirmationEntry,
-} from "./ConfirmationScreen";
+  ActivityPointsCell,
+  formatActivityCeilingNote,
+} from "./ActivityPointsCell";
 import { TeamActivityTable, type TeamActivityRowBase } from "./TeamActivityTable";
 
 export interface CheckinViewProps {
@@ -65,6 +64,10 @@ interface CheckinTableRow extends TeamActivityRowBase {
   completionTime: string | null;
   bonusRank: number | null;
   points: number;
+  computedPoints: number;
+  ceilingCapped: boolean;
+  ceilingReached: boolean;
+  totalHp: number;
   members: CheckinTeamStanding["members"];
 }
 
@@ -218,9 +221,8 @@ export function CheckinView({
     () => new Set(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [submittingFinish, setSubmittingFinish] = useState(false);
-  const [finishError, setFinishError] = useState<string | null>(null);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [closingActivity, setClosingActivity] = useState(false);
 
   const lastServerSnapshotRef = useRef<CheckinSnapshot>(initialSnapshot);
   const mutationSeqRef = useRef(0);
@@ -494,9 +496,9 @@ export function CheckinView({
     ],
   );
 
-  const handleConfirmFinish = useCallback(async () => {
+  const handleConfirmClose = useCallback(async () => {
     if (previewOnly) {
-      setFinishError(null);
+      setError(null);
       setSnapshot((prev) => ({
         ...prev,
         activity: {
@@ -505,17 +507,18 @@ export function CheckinView({
           finished_at: new Date().toISOString(),
         },
       }));
-      setConfirming(false);
+      setConfirmCloseOpen(false);
       return;
     }
 
     if (!organizer.trim()) {
-      setFinishError(UI_TEXT.tech.organizerRequired);
+      setError(UI_TEXT.tech.organizerRequired);
+      setConfirmCloseOpen(false);
       return;
     }
 
-    setFinishError(null);
-    setSubmittingFinish(true);
+    setError(null);
+    setClosingActivity(true);
     try {
       const scope = `activity:${snapshot.activity.id}`;
       markLocalMutation(scope);
@@ -527,17 +530,17 @@ export function CheckinView({
           body: JSON.stringify({ organizer }),
         },
       );
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setFinishError(data.error ?? UI_TEXT.common.unexpectedError);
+        setError(data.error ?? UI_TEXT.common.unexpectedError);
         return;
       }
       await refresh();
-      setConfirming(false);
+      setConfirmCloseOpen(false);
     } catch {
-      setFinishError(UI_TEXT.common.unexpectedError);
+      setError(UI_TEXT.common.unexpectedError);
     } finally {
-      setSubmittingFinish(false);
+      setClosingActivity(false);
     }
   }, [organizer, previewOnly, refresh, snapshot.activity.id]);
 
@@ -564,6 +567,10 @@ export function CheckinView({
           completionTime: s.completionTime,
           bonusRank: s.bonusRank,
           points: s.points,
+          computedPoints: s.computedPoints ?? s.points,
+          ceilingCapped: Boolean(s.ceilingCapped),
+          ceilingReached: Boolean(s.ceilingReached),
+          totalHp: s.totalHp ?? s.points,
           members: s.members,
         });
 
@@ -586,57 +593,12 @@ export function CheckinView({
   }
 
   const progressBanner = isFinished
-    ? `Check-in finished, ${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`
+    ? `Check-in closed, ${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`
     : `Check-in open, ${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`;
 
   const participatingTeamsCount = snapshot.standings.filter(
     (s) => s.validatedCount >= snapshot.activity.params.min_validated_members,
   ).length;
-
-  const confirmationEntries: ConfirmationEntry[] = snapshot.standings.map((s) => ({
-    teamNumber: s.teamNumber,
-    teamName: s.teamName,
-    statusLabel: formatCheckinStatusLabel(s.status),
-    placeLabel: s.bonusRank !== null ? formatOrdinalPlace(s.bonusRank) : "—",
-    resultSummary: `${s.validatedCount}/${s.totalMembers} members`,
-    points: s.points,
-  }));
-
-  if (confirming) {
-    return (
-      <div className="space-y-5">
-        <ActivityHeader
-          name={snapshot.activity.name}
-          ruleType={snapshot.activity.rule_type}
-          params={snapshot.activity.params}
-          minPoints={snapshot.activity.min_points}
-          maxPoints={snapshot.activity.max_points}
-          currencyShort={currencyShort}
-          status={snapshot.activity.status}
-          recordedCount={participatingTeamsCount}
-          totalTeams={snapshot.standings.length}
-          progressLabel={progressBanner}
-        />
-
-        <ConfirmationScreen
-          title={`Finish ${snapshot.activity.name}`}
-          description="Confirm final team check-in statuses, bonus places, and HP. Post-finish changes go through Corrections."
-          entries={confirmationEntries}
-          currencyShort={currencyShort}
-          organizerName={effectiveOrganizer}
-          submitting={submittingFinish}
-          error={finishError}
-          onConfirm={() => void handleConfirmFinish()}
-          onBack={() => {
-            if (!submittingFinish) {
-              setFinishError(null);
-              setConfirming(false);
-            }
-          }}
-        />
-      </div>
-    );
-  }
 
   const columns: TableColumn<CheckinTableRow>[] = [
     {
@@ -699,6 +661,32 @@ export function CheckinView({
           <span className="text-[var(--color-text-muted)]">—</span>
         ),
     },
+    {
+      key: "points",
+      header: "Points",
+      align: "right",
+      cell: (row) => (
+        <ActivityPointsCell
+          points={row.points}
+          computedPoints={row.computedPoints}
+          currencyShort={currencyShort}
+          ceilingCapped={row.ceilingCapped}
+          ceilingReached={row.ceilingReached}
+          earnedCeiling={snapshot.earnedCeiling}
+          prefixPlus
+        />
+      ),
+    },
+    {
+      key: "totalHp",
+      header: "Team total",
+      align: "right",
+      cell: (row) => (
+        <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+          {`${row.totalHp} ${currencyShort}`}
+        </span>
+      ),
+    },
   ];
 
   const zeroMemberLabels = snapshot.zeroMemberTeamNumbers.map((num) => {
@@ -734,11 +722,14 @@ export function CheckinView({
         }
       />
 
-      {formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort) ? (
-        <Alert variant="info">
-          {formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort)}
-        </Alert>
-      ) : null}
+      <Alert variant="info">
+        <div className="space-y-1">
+          <p>{UI_TEXT.tech.activities.checkinLiveNote}</p>
+          {formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort) ? (
+            <p>{formatActivityCeilingNote(snapshot.earnedCeiling, currencyShort)}</p>
+          ) : null}
+        </div>
+      </Alert>
 
       {!previewOnly && !isFinished && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
@@ -746,12 +737,7 @@ export function CheckinView({
 
       {zeroMemberLabels.length > 0 ? (
         <Alert variant="warning">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {`Team(s) with zero configured members cannot become complete: ${zeroMemberLabels.join(", ")}.`}
-            </span>
-          </div>
+          {`Team(s) with zero configured members cannot become complete: ${zeroMemberLabels.join(", ")}.`}
         </Alert>
       ) : null}
 
@@ -876,32 +862,47 @@ export function CheckinView({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Finish check-in and award HP
+                Optional end-of-event lock
               </p>
               <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                {`${participatingTeamsCount} team(s) with at least ${snapshot.activity.params.min_validated_members} validated member(s) will receive HP movements. Teams with 0 validated members receive ${snapshot.activity.params.absence_points} ${currencyShort} and no movement.`}
+                Closing freezes member validation here while keeping all recorded HP active. Adjustments after closing go through Corrections.
               </p>
             </div>
 
             <Button
               type="button"
-              variant="primary"
-              size="lg"
+              variant="secondary"
+              size="md"
               disabled={
                 pendingMemberIds.size > 0 ||
                 pendingValidationIds.size > 0 ||
                 (!previewOnly && !organizer.trim())
               }
               onClick={() => {
-                setFinishError(null);
-                setConfirming(true);
+                setError(null);
+                setConfirmCloseOpen(true);
               }}
             >
-              Finish check-in
+              Close activity
             </Button>
           </div>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        onClose={() => {
+          if (!closingActivity) {
+            setConfirmCloseOpen(false);
+          }
+        }}
+        onConfirm={() => void handleConfirmClose()}
+        variant="primary"
+        loading={closingActivity}
+        title="Close activity?"
+        message="Points are already saved to each team's live total. Closing freezes member validation so future changes must go through Corrections."
+        confirmLabel="Close activity"
+      />
     </div>
   );
 }

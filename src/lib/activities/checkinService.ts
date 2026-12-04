@@ -1,8 +1,7 @@
 import "server-only";
-import { withPgQuery } from "@/lib/db/pg";
+import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
-  createActivityMovements,
   finishActivity,
   getConfiguredEarnedCeiling,
   MovementError,
@@ -10,9 +9,9 @@ import {
 } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
-  cancelCheckinValidationFast,
+  cancelCheckinValidationLiveInTx,
   loadCheckinSnapshotFast,
-  validateCheckinMemberFast,
+  validateCheckinMemberLiveInTx,
   type CheckinMutationSnapshot,
   type CheckinSnapshot,
 } from "./checkinState";
@@ -40,18 +39,24 @@ export async function validateCheckinMember(
 ): Promise<CheckinMutationSnapshot> {
   try {
     const verifiedOrganizer = await verifyOrganizerCached(organizer);
-    const snapshot = await withPgQuery((db) =>
-      validateCheckinMemberFast(
-        db,
+    const snapshot = await withPgTransaction((tx) =>
+      validateCheckinMemberLiveInTx(
+        tx,
         activityId,
         teamNumber,
         memberId,
         verifiedOrganizer,
+        { ceilingOverride: getConfiguredEarnedCeiling() },
       ),
     );
 
+    invalidateScoreCaches();
     void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
+    });
+    void broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      teamNumber,
     });
 
     return snapshot;
@@ -66,12 +71,22 @@ export async function cancelCheckinValidation(
   organizer: string,
 ): Promise<CheckinMutationSnapshot> {
   try {
-    await verifyOrganizerCached(organizer);
-    const snapshot = await withPgQuery((db) =>
-      cancelCheckinValidationFast(db, activityId, validationId),
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    const snapshot = await withPgTransaction((tx) =>
+      cancelCheckinValidationLiveInTx(
+        tx,
+        activityId,
+        validationId,
+        verifiedOrganizer,
+        { ceilingOverride: getConfiguredEarnedCeiling() },
+      ),
     );
 
+    invalidateScoreCaches();
     void broadcastRealtimeEvent("activity_state_updated", {
+      activityId,
+    });
+    void broadcastRealtimeEvent("ranking_updated", {
       activityId,
     });
 
@@ -81,6 +96,11 @@ export async function cancelCheckinValidation(
   }
 }
 
+/**
+ * Closes a check-in activity to freeze further member validation/cancellation.
+ * Points are already synchronized live per validation/cancellation, so closing
+ * MUST NOT create, modify, or recalculate point_movements.
+ */
 export async function commitCheckinActivity(
   activityId: string,
   organizer: string,
@@ -90,7 +110,7 @@ export async function commitCheckinActivity(
   recordedCount: number;
 }> {
   try {
-    const verifiedOrganizer = await verifyOrganizerCached(organizer);
+    await verifyOrganizerCached(organizer);
     const snapshot = await withPgQuery((db) =>
       loadCheckinSnapshotFast(db, activityId, {
         ceilingOverride: getConfiguredEarnedCeiling(),
@@ -105,41 +125,16 @@ export async function commitCheckinActivity(
       );
     }
 
-    const entries = snapshot.standings
-      .filter(
-        (team) =>
-          team.validatedCount >=
-          snapshot.activity.params.min_validated_members,
-      )
-      .map((team) => ({
-        teamNumber: team.teamNumber,
-        points: team.points,
-        result: {
-          validatedCount: team.validatedCount,
-          totalMembers: team.totalMembers,
-          status: team.status,
-          completionTime: team.completionTime,
-          bonusRank: team.bonusRank,
-          participationPoints: team.participationPoints,
-          bonusPoints: team.bonusPoints,
-        },
-      }));
-
-    let recordedCount = 0;
-    if (entries.length > 0) {
-      const movementResult = await createActivityMovements(
-        activityId,
-        entries,
-        verifiedOrganizer,
-      );
-      recordedCount = movementResult.recorded.filter(
-        (r) => r.movementId !== null,
-      ).length;
-    }
-
     const finished = await finishActivity(activityId);
+    const recordedCount = snapshot.standings.filter(
+      (team) => team.validatedCount >= snapshot.activity.params.min_validated_members,
+    ).length;
 
     invalidateScoreCaches();
+    void broadcastRealtimeEvent("activity_state_updated", {
+      activityId,
+      status: "finished",
+    });
     void broadcastRealtimeEvent("ranking_updated", {
       activityId,
       status: "finished",

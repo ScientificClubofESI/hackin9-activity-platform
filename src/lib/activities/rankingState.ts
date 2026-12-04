@@ -1,10 +1,14 @@
 import { formatTeamLabel } from "@/lib/formatters";
 import type { TxClient } from "@/lib/movements/cancellations";
-import { applyEarnedCeilingInTx } from "@/lib/movements/ceiling";
 import { MovementError } from "@/lib/movements/errors";
+import { syncTeamActivityMovementInTx } from "@/lib/movements/liveSync";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import { rankingParamsSchema } from "@/lib/config/schema";
-import { computeRanking, type RankingParams } from "@/lib/rules";
+import {
+  computeRanking,
+  computeRankingBatch,
+  type RankingParams,
+} from "@/lib/rules";
 import { toSafeInt } from "@/lib/validation/ids";
 
 export type ParticipationDefault = RankingParams["participation_default"];
@@ -712,138 +716,54 @@ export async function setTeamPitchStateInTx(
     place: targetPlace,
   });
   const computedPoints = input.pitched ? computed.value : 0;
-  const baseResultPayload = {
-    status: "pitched",
-    participated: true,
-    place: targetPlace,
-    tier: targetPlace !== null ? "podium" : "participation",
-  };
-  const decision = input.pitched
-    ? await applyEarnedCeilingInTx(tx, {
-        teamNumber: canonicalTeamNumber,
-        computedPoints,
-        result: baseResultPayload,
-        excludeMovementId: activeMov ? toSafeInt(activeMov.id) : null,
-        ceilingOverride: options?.ceilingOverride,
-      })
-    : {
-        ceiling: null,
-        earnedExcludingCurrent: 0,
-        headroom: null,
-        computedPoints: 0,
-        storedPoints: 0,
-        ceilingCapped: false,
-        ceilingReached: false,
-        result: {},
-      };
-  const targetPoints = decision.storedPoints;
-
-  const isSameState = input.pitched
-    ? currentStatus === "pitched" &&
-      currentPlace === targetPlace &&
-      currentPoints === targetPoints &&
-      (targetPoints === 0 || Boolean(activeMov))
-    : currentStatus === "upcoming" &&
-      currentStateRow?.status !== "absent" &&
-      currentPlace === null &&
-      !activeMov;
-
-  if (!isSameState) {
-    if (!input.pitched || targetPoints === 0) {
-      if (activeMov) {
-        await tx.query(
-          `UPDATE point_movements
-           SET status = 'cancelled',
-               cancelled_by = $2,
-               cancelled_at = now()
-           WHERE id = $1 AND status = 'active'`,
-          [toSafeInt(activeMov.id), organizerName],
-        );
+  const baseResultPayload = input.pitched
+    ? {
+        status: "pitched",
+        participated: true,
+        place: targetPlace,
+        tier: targetPlace !== null ? "podium" : "participation",
       }
-      const atsData =
-        input.pitched && decision.ceilingCapped ? decision.result : {};
-      await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
-         VALUES ($1, $2, $3, $4, $5::jsonb)
-         ON CONFLICT (activity_id, team_number) DO UPDATE
-           SET status = EXCLUDED.status,
-               place = EXCLUDED.place,
-               data = EXCLUDED.data`,
-        [
-          activity.id,
-          canonicalTeamNumber,
-          targetStatus,
-          input.pitched ? targetPlace : null,
-          JSON.stringify(atsData),
-        ],
-      );
-    } else {
-      const ruleSnapshot = buildRuleSnapshot("ranking", params);
+    : {};
 
-      if (
-        activeMov &&
-        (currentPoints !== targetPoints || currentPlace !== targetPlace)
-      ) {
-        const oldId = toSafeInt(activeMov.id);
-        await tx.query(
-          `UPDATE point_movements
-           SET status = 'cancelled',
-               cancelled_by = $2,
-               cancelled_at = now()
-           WHERE id = $1 AND status = 'active'`,
-          [oldId, organizerName],
-        );
-        await tx.query<{ id: number | string }>(
-          `INSERT INTO point_movements (
-             team_number, kind, points, activity_id, result, rule_snapshot,
-             entered_by, replaces_id
-           )
-           VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6, $7)
-           RETURNING id`,
-          [
-            canonicalTeamNumber,
-            targetPoints,
-            activity.id,
-            JSON.stringify(decision.result),
-            JSON.stringify(ruleSnapshot),
-            organizerName,
-            oldId,
-          ],
-        );
-      } else if (!activeMov) {
-        await tx.query<{ id: number | string }>(
-          `INSERT INTO point_movements (
-             team_number, kind, points, activity_id, result, rule_snapshot, entered_by
-           )
-           VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6)
-           RETURNING id`,
-          [
-            canonicalTeamNumber,
-            targetPoints,
-            activity.id,
-            JSON.stringify(decision.result),
-            JSON.stringify(ruleSnapshot),
-            organizerName,
-          ],
-        );
-      }
+  const ruleSnapshot = buildRuleSnapshot("ranking", params);
+  const { decision, storedPoints: targetPoints } =
+    await syncTeamActivityMovementInTx(tx, {
+      activityId: activity.id,
+      teamNumber: canonicalTeamNumber,
+      computedPoints,
+      result: baseResultPayload,
+      ruleSnapshot,
+      organizerName,
+      ceilingOverride: options?.ceilingOverride,
+      activeMovement: activeMov,
+      replaceIfResultDiffers: (existing, next) =>
+        (existing.place ?? null) !== (next.place ?? null),
+    });
 
-      const atsData = decision.ceilingCapped ? decision.result : {};
-      await tx.query(
-        `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
-         VALUES ($1, $2, 'pitched', $3, $4::jsonb)
-         ON CONFLICT (activity_id, team_number) DO UPDATE
-           SET status = EXCLUDED.status,
-               place = EXCLUDED.place,
-               data = EXCLUDED.data`,
-        [
-          activity.id,
-          canonicalTeamNumber,
-          targetPlace,
-          JSON.stringify(atsData),
-        ],
-      );
-    }
+  const stateUnchanged =
+    currentStatus === targetStatus &&
+    currentPlace === targetPlace &&
+    currentStateRow?.status === targetStatus &&
+    !decision.ceilingCapped;
+
+  if (!stateUnchanged || decision.ceilingCapped || currentPoints !== targetPoints) {
+    const atsData =
+      input.pitched && decision.ceilingCapped ? decision.result : {};
+    await tx.query(
+      `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (activity_id, team_number) DO UPDATE
+         SET status = EXCLUDED.status,
+             place = EXCLUDED.place,
+             data = EXCLUDED.data`,
+      [
+        activity.id,
+        canonicalTeamNumber,
+        targetStatus,
+        input.pitched ? targetPlace : null,
+        JSON.stringify(atsData),
+      ],
+    );
   }
 
   // 5. Read live team total from team_totals
@@ -869,5 +789,152 @@ export async function setTeamPitchStateInTx(
       totalHp,
     },
     activityStatus: activity.status,
+  };
+}
+
+export interface LiveRankingMutationResult {
+  states: ActivityTeamStateRecord[];
+  activeMovements: Array<{
+    team_number: number;
+    points: number;
+    result: Record<string, unknown>;
+    entered_by: string;
+  }>;
+  teamTotals: Array<{ team_number: number; total: number }>;
+  earnedCeiling: number | null;
+}
+
+/**
+ * Applies a ranking change for `participation_default === "present"` activities
+ * (e.g. Random Object Game) AND synchronizes live `point_movements`, earned
+ * ceiling caps, `replaces_id` chains, and `activity_team_state` in ONE transaction.
+ */
+export async function mutateRankingLiveInTx(
+  tx: TxClient,
+  activityId: string,
+  action: RankingDraftAction,
+  organizerName: string,
+  options?: { ceilingOverride?: number | null },
+): Promise<LiveRankingMutationResult> {
+  const { params, states } = await applyRankingDraftMutation(
+    tx,
+    activityId,
+    action,
+  );
+
+  const teamsRes = await tx.query<{ number: number | string }>(
+    `SELECT number FROM teams ORDER BY number ASC FOR UPDATE`,
+  );
+  const teamNumbers = teamsRes.rows.map((r) => toSafeInt(r.number));
+
+  const activeMovRes = await tx.query<{
+    id: number | string;
+    team_number: number | string;
+    points: number | string;
+    result: unknown;
+  }>(
+    `SELECT id, team_number, points, result
+     FROM point_movements
+     WHERE activity_id = $1 AND kind = 'activity' AND status = 'active'
+     FOR UPDATE`,
+    [activityId],
+  );
+  const activeMovByTeam = new Map(
+    activeMovRes.rows.map((m) => [toSafeInt(m.team_number), m]),
+  );
+
+  const stateByTeam = new Map(
+    states.map((s) => [toSafeInt(s.team_number), s]),
+  );
+  const batchInputs = teamNumbers.map((num) => {
+    const st = stateByTeam.get(num);
+    const participating = isTeamParticipating(
+      st?.status,
+      params.participation_default,
+    );
+    return {
+      teamNumber: num,
+      participating,
+      place: participating ? (st?.place ?? null) : null,
+    };
+  });
+
+  const batch = computeRankingBatch(params, batchInputs);
+  const ruleSnapshot = buildRuleSnapshot("ranking", params);
+  const ceilingOverride = options?.ceilingOverride ?? null;
+
+  for (const entry of batch) {
+    const existingMov = activeMovByTeam.get(entry.teamNumber) ?? null;
+    const { decision } = await syncTeamActivityMovementInTx(tx, {
+      activityId,
+      teamNumber: entry.teamNumber,
+      computedPoints: entry.participating ? entry.points : 0,
+      result: entry.detail,
+      ruleSnapshot,
+      organizerName,
+      ceilingOverride,
+      activeMovement: existingMov,
+      replaceIfResultDiffers: (existing, next) =>
+        (existing.place ?? null) !== (next.place ?? null) ||
+        existing.tier !== next.tier ||
+        Boolean(existing.participated) !== Boolean(next.participated) ||
+        Boolean(existing.ceilingCapped) !== Boolean(next.ceilingCapped),
+    });
+
+    const canonicalStatus = entry.participating ? "present" : "absent";
+    const atsData =
+      entry.participating && decision.ceilingCapped ? decision.result : {};
+    await tx.query(
+      `INSERT INTO activity_team_state (activity_id, team_number, status, place, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (activity_id, team_number) DO UPDATE
+         SET status = EXCLUDED.status,
+             place = EXCLUDED.place,
+             data = EXCLUDED.data`,
+      [
+        activityId,
+        entry.teamNumber,
+        canonicalStatus,
+        entry.participating ? entry.place : null,
+        JSON.stringify(atsData),
+      ],
+    );
+  }
+
+  const [freshStates, freshMovRes, totalsRes] = await Promise.all([
+    fetchActivityTeamStates(tx, activityId),
+    tx.query<{
+      team_number: number | string;
+      points: number | string;
+      result: unknown;
+      entered_by: string;
+    }>(
+      `SELECT team_number, points, result, entered_by
+       FROM point_movements
+       WHERE activity_id = $1 AND kind = 'activity' AND status = 'active'
+       ORDER BY team_number ASC`,
+      [activityId],
+    ),
+    tx.query<{ team_number: number | string; total: number | string }>(
+      `SELECT team_number, total FROM team_totals`,
+    ),
+  ]);
+
+  return {
+    states: freshStates,
+    activeMovements: freshMovRes.rows.map((m) => ({
+      team_number: toSafeInt(m.team_number),
+      points: toSafeInt(m.points),
+      result:
+        m.result && typeof m.result === "object" && !Array.isArray(m.result)
+          ? (m.result as Record<string, unknown>)
+          : {},
+      entered_by: m.entered_by,
+    })),
+    teamTotals: totalsRes.rows.map((t) => ({
+      team_number: toSafeInt(t.team_number),
+      total: toSafeInt(t.total),
+    })),
+    earnedCeiling: ceilingOverride,
   };
 }

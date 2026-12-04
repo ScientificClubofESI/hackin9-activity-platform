@@ -1,6 +1,6 @@
 import { cappedCounterParamsSchema } from "@/lib/config/schema";
 import type { TxClient } from "@/lib/movements/cancellations";
-import { applyEarnedCeilingInTx } from "@/lib/movements/ceiling";
+import { syncTeamActivityMovementInTx } from "@/lib/movements/liveSync";
 import { MovementError } from "@/lib/movements/errors";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import {
@@ -473,74 +473,16 @@ export async function setTeamTargetDigitsInTx(
     computedPoints: scored.points,
   };
 
-  const decision = await applyEarnedCeilingInTx(tx, {
+  const { decision, storedPoints } = await syncTeamActivityMovementInTx(tx, {
+    activityId,
     teamNumber: canonicalTeamNumber,
     computedPoints: scored.points,
     result: baseResult,
-    excludeMovementId: activeMov ? toSafeInt(activeMov.id) : null,
+    ruleSnapshot: buildRuleSnapshot("capped_counter", params),
+    organizerName,
     ceilingOverride: options?.ceilingOverride,
+    activeMovement: activeMov,
   });
-
-  const storedPoints = decision.storedPoints;
-  const currentStoredPoints = activeMov ? toSafeInt(activeMov.points) : 0;
-
-  if (storedPoints === 0) {
-    if (activeMov) {
-      await tx.query(
-        `UPDATE point_movements
-         SET status = 'cancelled',
-             cancelled_by = $2,
-             cancelled_at = now()
-         WHERE id = $1 AND status = 'active'`,
-        [toSafeInt(activeMov.id), organizerName],
-      );
-    }
-  } else if (!activeMov) {
-    const ruleSnapshot = buildRuleSnapshot("capped_counter", params);
-    await tx.query<{ id: number | string }>(
-      `INSERT INTO point_movements (
-         team_number, kind, points, activity_id, result, rule_snapshot, entered_by
-       )
-       VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6)
-       RETURNING id`,
-      [
-        canonicalTeamNumber,
-        storedPoints,
-        activityId,
-        JSON.stringify(decision.result),
-        JSON.stringify(ruleSnapshot),
-        organizerName,
-      ],
-    );
-  } else if (storedPoints !== currentStoredPoints) {
-    const oldId = toSafeInt(activeMov.id);
-    const ruleSnapshot = buildRuleSnapshot("capped_counter", params);
-    await tx.query(
-      `UPDATE point_movements
-       SET status = 'cancelled',
-           cancelled_by = $2,
-           cancelled_at = now()
-       WHERE id = $1 AND status = 'active'`,
-      [oldId, organizerName],
-    );
-    await tx.query<{ id: number | string }>(
-      `INSERT INTO point_movements (
-         team_number, kind, points, activity_id, result, rule_snapshot,
-         entered_by, replaces_id
-       )
-       VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6, $7)
-       RETURNING id`,
-      [
-        canonicalTeamNumber,
-        storedPoints,
-        activityId,
-        JSON.stringify(decision.result),
-        JSON.stringify(ruleSnapshot),
-        organizerName,
-        oldId,
-      ],
-    );
-  }
   // Note: when storedPoints === currentStoredPoints (> 0) and activeMov exists,
   // we intentionally leave point_movements untouched while still syncing activity_team_state below.
 

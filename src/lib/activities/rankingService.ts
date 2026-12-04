@@ -2,23 +2,20 @@ import "server-only";
 import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import {
-  createActivityMovements,
   finishActivity,
   getConfiguredEarnedCeiling,
   MovementError,
   mapPgError,
 } from "@/lib/movements";
 import { rankingParamsSchema } from "@/lib/config/schema";
-import { computeRankingBatch, validateRankingCompletion } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { verifyOrganizerCached } from "./organizersCache";
 import {
-  applyRankingDraftMutation,
-  formatOrdinalPlace,
   isTeamParticipating,
-  setRankingStatusFast,
+  mutateRankingLiveInTx,
   setTeamPitchStateInTx,
   type ActivityTeamStateRecord,
+  type LiveRankingMutationResult,
   type PitchMutationResult,
   type RankingDraftAction,
 } from "./rankingState";
@@ -27,24 +24,29 @@ export async function mutateRankingDraftState(
   activityId: string,
   organizer: string,
   action: RankingDraftAction,
-): Promise<{ states: ActivityTeamStateRecord[] }> {
+): Promise<LiveRankingMutationResult> {
   try {
-    await verifyOrganizerCached(organizer);
+    const verifiedOrganizer = await verifyOrganizerCached(organizer);
 
-    const result =
-      action.type === "set_status"
-        ? await withPgQuery((db) =>
-            setRankingStatusFast(db, activityId, action.teamNumber, action.status),
-          )
-        : await withPgTransaction((client) =>
-            applyRankingDraftMutation(client, activityId, action),
-          );
+    const result = await withPgTransaction((client) =>
+      mutateRankingLiveInTx(
+        client,
+        activityId,
+        action,
+        verifiedOrganizer,
+        { ceilingOverride: getConfiguredEarnedCeiling() },
+      ),
+    );
 
+    invalidateScoreCaches();
+    void broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+    });
     void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
     });
 
-    return { states: result.states };
+    return result;
   } catch (err) {
     throw mapPgError(err);
   }
@@ -238,57 +240,24 @@ export async function commitRankingActivity(
       };
     });
 
-    const stateByTeam = new Map(
-      snapshot.states.map((s) => [Number(s.team_number), s]),
-    );
-
-    const teamInputs = snapshot.teamNumbers.map((teamNumber) => {
-      const state = stateByTeam.get(teamNumber);
-      const participating = isTeamParticipating(
+    const recordedCount = snapshot.teamNumbers.filter((teamNumber) => {
+      const state = snapshot.states.find((s) => Number(s.team_number) === teamNumber);
+      return isTeamParticipating(
         state?.status,
         snapshot.params.participation_default,
       );
-      return {
-        teamNumber,
-        participating,
-        place: participating ? (state?.place ?? null) : null,
-      };
-    });
+    }).length;
 
-    const completion = validateRankingCompletion(snapshot.params, teamInputs);
-    if (!completion.ready) {
-      const missingText = completion.missingPlaces
-        .map((p) => formatOrdinalPlace(p))
-        .join(", ");
-      throw new MovementError(
-        "VALIDATION",
-        409,
-        `Assign all podium places before finishing (missing: ${missingText}).`,
-      );
-    }
-
-    const batch = computeRankingBatch(snapshot.params, teamInputs);
-    let recordedCount = 0;
-
-    if (batch.length > 0) {
-      const movementResult = await createActivityMovements(
-        activityId,
-        batch.map((entry) => ({
-          teamNumber: entry.teamNumber,
-          points: entry.points,
-          result: entry.detail,
-        })),
-        snapshot.organizer,
-      );
-      recordedCount = movementResult.recorded.filter(
-        (r) => r.movementId !== null,
-      ).length;
-    }
-
+    // Points are already recorded live per state/podium change; closing only
+    // freezes further edits and NEVER creates or modifies point_movements.
     const finished = await finishActivity(activityId);
 
     invalidateScoreCaches();
     void broadcastRealtimeEvent("ranking_updated", {
+      activityId,
+      status: "finished",
+    });
+    void broadcastRealtimeEvent("activity_state_updated", {
       activityId,
       status: "finished",
     });

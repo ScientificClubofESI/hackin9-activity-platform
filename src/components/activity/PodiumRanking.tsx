@@ -31,7 +31,6 @@ import {
 } from "@/lib/activities/optimistic";
 import {
   formatOrdinalPlace,
-  formatPlaceLabel,
   formatRankingStatusLabel,
   getEffectiveTeamStatus,
   isTeamParticipating,
@@ -50,7 +49,6 @@ import { UI_TEXT } from "@/lib/i18n";
 import {
   computeRanking,
   computeRankingBatch,
-  validateRankingCompletion,
   type RankingParams,
   type RuleType,
 } from "@/lib/rules";
@@ -61,10 +59,6 @@ import {
   ActivityPointsCell,
   formatActivityCeilingNote,
 } from "./ActivityPointsCell";
-import {
-  ConfirmationScreen,
-  type ConfirmationEntry,
-} from "./ConfirmationScreen";
 import { TeamActivityTable, type TeamActivityRowBase } from "./TeamActivityTable";
 
 export interface RankingActivityTeam {
@@ -247,13 +241,21 @@ export function PodiumRanking({
     () => new Set(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [submittingFinish, setSubmittingFinish] = useState(false);
-  const [finishError, setFinishError] = useState<string | null>(null);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [closingActivity, setClosingActivity] = useState(false);
 
   const lastServerStatesRef = useRef<ActivityTeamStateRecord[]>(initialStates);
+  const lastServerMovementsRef =
+    useRef<RankingActivityMovement[]>(initialMovements);
+  const lastServerTotalsRef = useRef<Record<number, number>>(
+    buildInitialTotalsMap(
+      initialActivity,
+      initialTeams,
+      initialStates,
+      initialMovements,
+      initialTotals,
+    ),
+  );
   const mutationSeqRef = useRef(0);
   const inFlightCountRef = useRef(0);
   const pitchSeqByTeamRef = useRef<Map<number, number>>(new Map());
@@ -273,7 +275,6 @@ export function PodiumRanking({
     ),
   );
 
-  const effectiveOrganizer = previewOnly ? organizer || "Organizer Preview" : organizer;
   const isFinished = activity.status === "finished";
   const params = activity.params;
   const isPresentByDefault = params.participation_default === "present";
@@ -306,8 +307,11 @@ export function PodiumRanking({
           setStates(data.teamStates);
         }
       }
-      if (data.activeMovements && inFlightCountRef.current === 0) {
-        setMovements(data.activeMovements);
+      if (data.activeMovements) {
+        lastServerMovementsRef.current = data.activeMovements;
+        if (inFlightCountRef.current === 0) {
+          setMovements(data.activeMovements);
+        }
       }
       if (data.teamTotals && inFlightCountRef.current === 0) {
         const nextTotals = buildInitialTotalsMap(
@@ -317,6 +321,7 @@ export function PodiumRanking({
           nextMovements,
           data.teamTotals,
         );
+        lastServerTotalsRef.current = nextTotals;
         setTotalsByTeam(nextTotals);
         lastServerPitchRowByTeamRef.current = buildServerPitchRowMap(
           nextActivity,
@@ -347,7 +352,7 @@ export function PodiumRanking({
     },
   });
 
-  const { rows, participatingCount, placeHolderMap, completion } = useMemo(() => {
+  const { rows, participatingCount, placeHolderMap } = useMemo(() => {
     const stateMap = new Map(states.map((s) => [s.team_number, s]));
     const movementMap = new Map(movements.map((m) => [m.team_number, m]));
 
@@ -366,7 +371,7 @@ export function PodiumRanking({
 
     const computedBatch = computeRankingBatch(params, batchInputs);
     const computedMap = new Map(computedBatch.map((b) => [b.teamNumber, b]));
-    const validation = validateRankingCompletion(params, batchInputs);
+    const hasStartedLivePresent = states.length > 0 || movements.length > 0;
 
     const holderByPlace = new Map<number, number>();
     const tableRows: RankingTableRow[] = teams.map((team) => {
@@ -399,10 +404,13 @@ export function PodiumRanking({
           ? (activeMove.result as Record<string, unknown>)
           : null;
       const points = isPresentByDefault
-        ? isFinished
-          ? (activeMove?.points ??
-            (participating ? (computed?.points ?? 0) : params.absence_points))
-          : (computed?.points ?? 0)
+        ? activeMove !== undefined
+          ? activeMove.points
+          : stData?.ceilingCapped
+            ? 0
+            : (previewOnly || hasStartedLivePresent) && !isFinished && participating
+              ? (computed?.points ?? 0)
+              : 0
         : participating
           ? (activeMove?.points ??
             (stData?.ceilingCapped ? 0 : (computed?.points ?? 0)))
@@ -439,7 +447,6 @@ export function PodiumRanking({
       rows: tableRows,
       participatingCount: tableRows.filter((r) => r.participating).length,
       placeHolderMap: holderByPlace,
-      completion: validation,
     };
   }, [
     earnedCeiling,
@@ -447,6 +454,7 @@ export function PodiumRanking({
     isPresentByDefault,
     movements,
     params,
+    previewOnly,
     states,
     teams,
     totalsByTeam,
@@ -623,7 +631,7 @@ export function PodiumRanking({
     ],
   );
 
-  const handleClosePitchActivity = useCallback(async () => {
+  const handleCloseActivity = useCallback(async () => {
     if (previewOnly) {
       setError(null);
       setActivity((prev) => ({ ...prev, status: "finished" }));
@@ -641,14 +649,14 @@ export function PodiumRanking({
     setClosingActivity(true);
     try {
       markLocalMutation(`activity:${activity.id}`);
-      const res = await apiFetch(
-        `/api/tech/activities/${activity.id}/close-ranking`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizer }),
-        },
-      );
+      const endpoint = isPresentByDefault
+        ? `/api/tech/activities/${activity.id}/finish-ranking`
+        : `/api/tech/activities/${activity.id}/close-ranking`;
+      const res = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizer }),
+      });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setError(data.error ?? UI_TEXT.common.unexpectedError);
@@ -661,7 +669,7 @@ export function PodiumRanking({
     } finally {
       setClosingActivity(false);
     }
-  }, [activity.id, organizer, previewOnly, refresh]);
+  }, [activity.id, isPresentByDefault, organizer, previewOnly, refresh]);
 
   const sendDraftAction = useCallback(
     async (action: RankingDraftAction) => {
@@ -715,14 +723,19 @@ export function PodiumRanking({
             body: JSON.stringify({ organizer, action }),
           },
         );
-        const data = (await res.json()) as {
+        const data = (await res.json().catch(() => ({}))) as {
           states?: ActivityTeamStateRecord[];
+          activeMovements?: RankingActivityMovement[];
+          teamTotals?: RankingTeamTotal[];
+          earnedCeiling?: number | null;
           error?: string;
         };
         if (!res.ok) {
           setError(data.error ?? UI_TEXT.common.unexpectedError);
           if (seq === mutationSeqRef.current) {
             setStates(lastServerStatesRef.current);
+            setMovements(lastServerMovementsRef.current);
+            setTotalsByTeam(lastServerTotalsRef.current);
           } else {
             void refresh();
           }
@@ -730,8 +743,28 @@ export function PodiumRanking({
         }
         if (data.states) {
           lastServerStatesRef.current = data.states;
-          if (seq === mutationSeqRef.current) {
-            setStates(data.states);
+        }
+        if (data.activeMovements) {
+          lastServerMovementsRef.current = data.activeMovements;
+        }
+        const nextTotals = data.teamTotals
+          ? buildInitialTotalsMap(
+              activity,
+              teams,
+              data.states ?? states,
+              data.activeMovements ?? movements,
+              data.teamTotals,
+            )
+          : null;
+        if (nextTotals) {
+          lastServerTotalsRef.current = nextTotals;
+        }
+        if (seq === mutationSeqRef.current) {
+          if (data.states) setStates(data.states);
+          if (data.activeMovements) setMovements(data.activeMovements);
+          if (nextTotals) setTotalsByTeam(nextTotals);
+          if (data.earnedCeiling !== undefined) {
+            setEarnedCeiling(data.earnedCeiling);
           }
           markLocalMutation(scope);
         }
@@ -739,6 +772,8 @@ export function PodiumRanking({
         setError(UI_TEXT.common.unexpectedError);
         if (seq === mutationSeqRef.current) {
           setStates(lastServerStatesRef.current);
+          setMovements(lastServerMovementsRef.current);
+          setTotalsByTeam(lastServerTotalsRef.current);
         } else {
           void refresh();
         }
@@ -751,106 +786,22 @@ export function PodiumRanking({
         });
       }
     },
-    [activity.id, isFinished, organizer, params.participation_default, previewOnly, refresh],
+    [
+      activity,
+      isFinished,
+      movements,
+      organizer,
+      params.participation_default,
+      previewOnly,
+      refresh,
+      states,
+      teams,
+    ],
   );
-
-  const handleConfirmFinish = useCallback(async () => {
-    if (previewOnly) {
-      setFinishError(null);
-      setMovements(
-        rows
-          .filter((r) => r.points !== 0)
-          .map((r) => ({
-            team_number: r.teamNumber,
-            points: r.points,
-            entered_by: effectiveOrganizer,
-          })),
-      );
-      setActivity((prev) => ({ ...prev, status: "finished" }));
-      setConfirming(false);
-      return;
-    }
-
-    if (!organizer.trim()) {
-      setFinishError(UI_TEXT.tech.organizerRequired);
-      return;
-    }
-
-    setFinishError(null);
-    setSubmittingFinish(true);
-    try {
-      markLocalMutation(`activity:${activity.id}`);
-      const res = await apiFetch(
-        `/api/tech/activities/${activity.id}/finish-ranking`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizer }),
-        },
-      );
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setFinishError(data.error ?? UI_TEXT.common.unexpectedError);
-        return;
-      }
-      await refresh();
-      setConfirming(false);
-    } catch {
-      setFinishError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setSubmittingFinish(false);
-    }
-  }, [activity.id, effectiveOrganizer, organizer, previewOnly, refresh, rows]);
 
   const progressLabel = isPresentByDefault
     ? `${participatingCount}/${teams.length} teams present`
     : `${participatingCount}/${teams.length} teams pitched`;
-
-  const confirmationEntries: ConfirmationEntry[] = rows.map((row) => ({
-    teamNumber: row.teamNumber,
-    teamName: row.teamName,
-    statusLabel: row.statusLabel,
-    placeLabel: formatPlaceLabel(row.place, "—"),
-    resultSummary: row.place
-      ? `${row.statusLabel} (${formatOrdinalPlace(row.place)})`
-      : row.statusLabel,
-    points: row.points,
-  }));
-
-  if (confirming) {
-    return (
-      <div className="space-y-5">
-        <ActivityHeader
-          name={activity.name}
-          ruleType={activity.rule_type}
-          params={activity.params}
-          minPoints={activity.min_points}
-          maxPoints={activity.max_points}
-          currencyShort={currencyShort}
-          status={activity.status}
-          recordedCount={participatingCount}
-          totalTeams={teams.length}
-          progressLabel={progressLabel}
-        />
-        <ConfirmationScreen
-          title={`Confirm ${activity.name}`}
-          description="Review final statuses, podium places, and HP before finishing this activity."
-          entries={confirmationEntries}
-          currencyShort={currencyShort}
-          organizerName={effectiveOrganizer}
-          submitting={submittingFinish}
-          error={finishError}
-          onConfirm={() => void handleConfirmFinish()}
-          onBack={() => {
-            if (!submittingFinish) {
-              setFinishError(null);
-              setConfirming(false);
-            }
-          }}
-        />
-      </div>
-    );
-  }
 
   const columns: TableColumn<RankingTableRow>[] = isPresentByDefault
     ? [
@@ -916,6 +867,16 @@ export function PodiumRanking({
               earnedCeiling={earnedCeiling}
               prefixPlus
             />
+          ),
+        },
+        {
+          key: "totalHp",
+          header: "Team total",
+          align: "right",
+          cell: (row) => (
+            <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+              {`${row.totalHp} ${currencyShort}`}
+            </span>
           ),
         },
       ]
@@ -1057,9 +1018,6 @@ export function PodiumRanking({
       ];
 
   const participatingRows = rows.filter((r) => r.participating);
-  const missingPlacesText = completion.missingPlaces
-    .map((p) => formatOrdinalPlace(p))
-    .join(", ");
 
   return (
     <div className="space-y-5">
@@ -1092,20 +1050,18 @@ export function PodiumRanking({
         }
       />
 
-      {!isPresentByDefault ? (
-        <Alert variant="info">
-          <div className="space-y-1">
-            <p>{UI_TEXT.tech.activities.pitchLiveNote}</p>
-            {formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
-              <p>{formatActivityCeilingNote(earnedCeiling, currencyShort)}</p>
-            ) : null}
-          </div>
-        </Alert>
-      ) : formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
-        <Alert variant="info">
-          {formatActivityCeilingNote(earnedCeiling, currencyShort)}
-        </Alert>
-      ) : null}
+      <Alert variant="info">
+        <div className="space-y-1">
+          <p>
+            {isPresentByDefault
+              ? UI_TEXT.tech.activities.rankingLiveNote
+              : UI_TEXT.tech.activities.pitchLiveNote}
+          </p>
+          {formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
+            <p>{formatActivityCeilingNote(earnedCeiling, currencyShort)}</p>
+          ) : null}
+        </div>
+      </Alert>
 
       {!previewOnly && !isFinished && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
@@ -1179,43 +1135,7 @@ export function PodiumRanking({
         />
       </Card>
 
-      {isPresentByDefault ? (
-        !isFinished ? (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                  Finish and publish scores
-                </p>
-                <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                  {completion.ready
-                    ? completion.requiredPlaces > 0
-                      ? `All ${completion.requiredPlaces} podium places assigned. Other participating teams receive +${params.participation_points} ${currencyShort}.`
-                      : `No participating teams recorded. Finishing records ${params.absence_points} ${currencyShort} for all teams.`
-                    : `Assign ${missingPlacesText} before finishing (${completion.requiredPlaces - completion.missingPlaces.length}/${completion.requiredPlaces} podium places filled).`}
-                </p>
-              </div>
-
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                disabled={
-                  pendingActionKeys.size > 0 ||
-                  !completion.ready ||
-                  (!previewOnly && !organizer.trim())
-                }
-                onClick={() => {
-                  setFinishError(null);
-                  setConfirming(true);
-                }}
-              >
-                Finish activity
-              </Button>
-            </div>
-          </Card>
-        ) : null
-      ) : isFinished ? (
+      {isFinished ? (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
@@ -1245,7 +1165,7 @@ export function PodiumRanking({
                 Optional end-of-event lock
               </p>
               <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                Closing freezes pitch and podium editing while keeping all recorded HP active. Adjustments after closing go through Corrections.
+                Closing freezes editing here while keeping all recorded HP active. Adjustments after closing go through Corrections.
               </p>
             </div>
 
@@ -1265,22 +1185,20 @@ export function PodiumRanking({
         </Card>
       )}
 
-      {!isPresentByDefault ? (
-        <ConfirmDialog
-          open={confirmCloseOpen}
-          onClose={() => {
-            if (!closingActivity) {
-              setConfirmCloseOpen(false);
-            }
-          }}
-          onConfirm={() => void handleClosePitchActivity()}
-          variant="primary"
-          loading={closingActivity}
-          title="Close activity?"
-          message="Points are already saved to each team's live total. Closing freezes pitch and podium editing so future changes must go through Corrections."
-          confirmLabel="Close activity"
-        />
-      ) : null}
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        onClose={() => {
+          if (!closingActivity) {
+            setConfirmCloseOpen(false);
+          }
+        }}
+        onConfirm={() => void handleCloseActivity()}
+        variant="primary"
+        loading={closingActivity}
+        title="Close activity?"
+        message="Points are already saved to each team's live total. Closing freezes editing so future changes must go through Corrections."
+        confirmLabel="Close activity"
+      />
     </div>
   );
 }

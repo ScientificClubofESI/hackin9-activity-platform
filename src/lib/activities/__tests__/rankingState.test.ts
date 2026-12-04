@@ -8,6 +8,7 @@ import {
   formatRankingStatusLabel,
   getEffectiveTeamStatus,
   isTeamParticipating,
+  mutateRankingLiveInTx,
   setTeamPitchStateInTx,
   type ActivityTeamStateRecord,
 } from "../rankingState";
@@ -110,6 +111,12 @@ function createFakeTx(initial?: {
           rowCount: teams.has(teamNum) ? 1 : 0,
         };
       }
+      if (text.includes("SELECT number FROM teams ORDER BY number ASC")) {
+        const sorted = Array.from(teams)
+          .sort((a, b) => a - b)
+          .map((n) => ({ number: n }));
+        return { rows: sorted as T[], rowCount: sorted.length };
+      }
       if (text.includes("FROM teams")) {
         const teamNum = Number(values[0]);
         return {
@@ -131,6 +138,20 @@ function createFakeTx(initial?: {
           )
           .reduce((sum, m) => sum + m.points, 0);
         return { rows: [{ earned }] as T[], rowCount: 1 };
+      }
+      if (
+        text.includes("FROM point_movements") &&
+        text.includes("status = 'active'") &&
+        !text.includes("team_number = $2")
+      ) {
+        const actId = String(values[0]);
+        const active = movements.filter(
+          (m) =>
+            m.activity_id === actId &&
+            m.kind === "activity" &&
+            m.status === "active",
+        );
+        return { rows: active as T[], rowCount: active.length };
       }
       if (
         text.includes("FROM point_movements") &&
@@ -202,6 +223,12 @@ function createFakeTx(initial?: {
           replaces_id: replacesId,
         });
         return { rows: [{ id: newId }] as T[], rowCount: 1 };
+      }
+      if (text.includes("SELECT team_number, total FROM team_totals")) {
+        const rows = Array.from(teams)
+          .sort((a, b) => a - b)
+          .map((t) => ({ team_number: t, total: computeTeamTotal(t) }));
+        return { rows: rows as T[], rowCount: rows.length };
       }
       if (text.includes("SELECT total FROM team_totals")) {
         const teamNum = Number(values[0]);
@@ -588,6 +615,99 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       }),
     ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
   });
+
+  it("writes live movements on every Random Object Game action, avoids duplicates, and respects earned ceiling", async () => {
+    const tx = createFakeTx({
+      activity: {
+        id: "random_object_game",
+        params: {
+          podium_points: [34, 24, 14],
+          participation_points: 4,
+          participation_default: "present",
+          absence_points: 0,
+        },
+      },
+      teams: [1, 2, 3],
+      movements: [
+        {
+          id: 90,
+          team_number: 3,
+          kind: "activity",
+          activity_id: "other_activity",
+          points: 98,
+          status: "active",
+          result: {},
+          rule_snapshot: {},
+          entered_by: "Hamza",
+          cancelled_by: null,
+          cancelled_at: null,
+          replaces_id: null,
+        },
+      ],
+    });
+
+    // 1. Set 1st place -> Team 1 gets +34, Team 2 gets +4, Team 3 is capped at 2 HP (ceiling 100) while open
+    const first = await mutateRankingLiveInTx(
+      tx,
+      "random_object_game",
+      { type: "set_podium_slot", place: 1, teamNumber: 1 },
+      "Hamza",
+      { ceilingOverride: 100 },
+    );
+    expect(first.teamTotals).toEqual([
+      { team_number: 1, total: 34 },
+      { team_number: 2, total: 4 },
+      { team_number: 3, total: 100 },
+    ]);
+    expect(first.activeMovements).toHaveLength(3);
+
+    // 2. Saving the identical podium slot again does NOT duplicate movements
+    const countBeforeRepeat = tx.movements.length;
+    await mutateRankingLiveInTx(
+      tx,
+      "random_object_game",
+      { type: "set_podium_slot", place: 1, teamNumber: 1 },
+      "Hamza",
+      { ceilingOverride: 100 },
+    );
+    expect(tx.movements).toHaveLength(countBeforeRepeat);
+
+    // 3. Swapping 1st place from Team 1 to Team 2 updates both via replaces_id without churning Team 3
+    const swapped = await mutateRankingLiveInTx(
+      tx,
+      "random_object_game",
+      { type: "set_podium_slot", place: 1, teamNumber: 2 },
+      "Hamza",
+      { ceilingOverride: 100 },
+    );
+    expect(swapped.teamTotals).toEqual([
+      { team_number: 1, total: 4 },
+      { team_number: 2, total: 34 },
+      { team_number: 3, total: 100 },
+    ]);
+    const t3Movs = tx.movements.filter(
+      (m) => m.activity_id === "random_object_game" && m.team_number === 3,
+    );
+    expect(t3Movs).toHaveLength(1);
+
+    // 4. Marking Team 1 absent cancels its movement immediately without inserting a 0-point row
+    const absent = await mutateRankingLiveInTx(
+      tx,
+      "random_object_game",
+      { type: "set_status", teamNumber: 1, status: "absent" },
+      "Hamza",
+      { ceilingOverride: 100 },
+    );
+    expect(absent.teamTotals.find((t) => t.team_number === 1)?.total).toBe(0);
+    expect(
+      tx.movements.some(
+        (m) =>
+          m.activity_id === "random_object_game" &&
+          m.team_number === 1 &&
+          m.status === "active",
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("rankingService pitch routes, concurrency lock, broadcasts & closeRankingActivity", () => {
@@ -682,7 +802,36 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       commitRankingActivity("shark_tank_pitch", "Hamza"),
     ).rejects.toMatchObject({ status: 400 });
 
+    // Close activity on Random Object Game only finishes activity without inserting movements
+    const roMovCountBefore = sharedTx.movements.length;
+    Object.assign(sharedTx.activity, {
+      id: "random_object_game",
+      rule_type: "ranking",
+      status: "open",
+      params: {
+        podium_points: [34, 24, 14],
+        participation_points: 4,
+        participation_default: "present",
+        absence_points: 0,
+      },
+    });
+    const roClosed = await commitRankingActivity("random_object_game", "Hamza");
+    expect(roClosed.activityId).toBe("random_object_game");
+    expect(mockFinishActivity).toHaveBeenCalledWith("random_object_game");
+    expect(sharedTx.movements).toHaveLength(roMovCountBefore);
+
     // closeRankingActivity only calls finishActivity (no new movements created)
+    Object.assign(sharedTx.activity, {
+      id: "shark_tank_pitch",
+      rule_type: "ranking",
+      status: "open",
+      params: {
+        podium_points: [15, 13, 10],
+        participation_points: 6,
+        participation_default: "absent",
+        absence_points: 0,
+      },
+    });
     const movCountBefore = sharedTx.movements.length;
     const closed = await closeRankingActivity("shark_tank_pitch", "Hamza");
     expect(closed.activityId).toBe("shark_tank_pitch");
