@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckCircle2, Clock } from "lucide-react";
+import { Radio } from "lucide-react";
 import {
   Badge,
   Card,
@@ -18,7 +18,8 @@ export interface ActivityHeaderProps {
   minPoints: number;
   maxPoints: number;
   currencyShort: string;
-  status: "open" | "finished";
+  /** @deprecated Activities are always open; kept optional only for legacy callers. */
+  status?: "open" | "finished";
   recordedCount: number;
   totalTeams: number;
   progressLabel?: string;
@@ -33,7 +34,6 @@ export function ActivityHeader({
   minPoints,
   maxPoints,
   currencyShort,
-  status,
   recordedCount,
   totalTeams,
   progressLabel,
@@ -41,7 +41,6 @@ export function ActivityHeader({
   action,
 }: ActivityHeaderProps) {
   const scaleText = formatActivityScale(ruleType, params, currencyShort);
-  const isFinished = status === "finished";
 
   return (
     <Card>
@@ -50,21 +49,12 @@ export function ActivityHeader({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>{name}</CardTitle>
-              <Badge variant={isFinished ? "closed" : "open"}>
-                {isFinished ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{UI_TEXT.tech.activities.statusFinished}</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{UI_TEXT.tech.activities.statusOpen}</span>
-                  </>
-                )}
+              <Badge variant="neutral">
+                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{UI_TEXT.tech.activities.liveBadge}</span>
               </Badge>
               <Badge variant="cyan" className="tabular-nums">
-                {progressLabel ?? `${recordedCount}/${totalTeams} teams recorded`}
+                {progressLabel ?? `${recordedCount}/${totalTeams} teams scored`}
               </Badge>
               <Badge variant="muted" className="tabular-nums">
                 {`${minPoints}–${maxPoints} ${currencyShort}`}

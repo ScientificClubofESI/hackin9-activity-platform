@@ -73,10 +73,11 @@ export async function GET(
   }
 
   const rawActivity = activityRes.data;
-  const normalizedActivity =
-    rawActivity.rule_type === "letters_words_counter"
-      ? { ...rawActivity, status: "open" as const, finished_at: null }
-      : rawActivity;
+  const normalizedActivity = {
+    ...rawActivity,
+    status: "open" as const,
+    finished_at: null,
+  };
 
   let normalizedStates = stateRes.data ?? [];
   if (rawActivity.rule_type === "ranking") {

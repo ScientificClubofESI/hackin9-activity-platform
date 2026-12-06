@@ -625,9 +625,10 @@ describe("targeted Secret Card Deduction counter state", () => {
     ).rejects.toThrow(NEGATIVE_TOTAL_MESSAGE);
   });
 
-  it("blocks edits once finished and closes activity without inserting point_movements", async () => {
+  it("ignores DB activity status = 'finished' and allows live digit updates cleanly", async () => {
     vi.resetModules();
     const env = createFakeCounterEnv({
+      status: "finished",
       initialMovements: [{ id: 1, team_number: 1, points: 4, result: { digitsByTarget: { "4": 2 } } }],
     });
     const broadcastMock = vi.fn().mockResolvedValue(undefined);
@@ -655,21 +656,29 @@ describe("targeted Secret Card Deduction counter state", () => {
       broadcastRealtimeEvent: (...args: unknown[]) => broadcastMock(...args),
     }));
 
-    const { closeCounterActivity, setTeamTargetDigits } = await import(
-      "../counterService"
-    );
+    const { setTeamTargetDigits } = await import("../counterService");
 
-    const closed = await closeCounterActivity("secret_card_deduction", "Hamza");
-    expect(closed.activityId).toBe("secret_card_deduction");
-    expect(closed.recordedCount).toBe(1);
-    expect(env.db.activity.status).toBe("finished");
+    const updated = await setTeamTargetDigits(
+      "secret_card_deduction",
+      1,
+      4,
+      3,
+      "Hamza",
+    );
+    expect(updated.activityStatus).toBe("open");
+    expect(updated.updatedRow.points).toBe(6);
+    expect(updated.updatedRow.targets).toEqual({ 4: 3 });
     expect(
       env.queries.some((q) => q.sql.includes("INSERT INTO point_movements")),
-    ).toBe(false);
-
-    await expect(
-      setTeamTargetDigits("secret_card_deduction", 1, 4, 3, "Hamza"),
-    ).rejects.toThrow("closed and read-only");
+    ).toBe(true);
+    expect(broadcastMock).toHaveBeenCalledWith("activity_state_updated", {
+      activityId: "secret_card_deduction",
+      teamNumber: 1,
+    });
+    expect(broadcastMock).toHaveBeenCalledWith("ranking_updated", {
+      activityId: "secret_card_deduction",
+      teamNumber: 1,
+    });
 
     vi.resetModules();
   });

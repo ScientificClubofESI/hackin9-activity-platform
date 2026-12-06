@@ -190,10 +190,12 @@ describe("PodiumRanking UI modes", () => {
     expect(html).toContain("Pitched");
     expect(html).toContain("Undo");
     expect(html).toContain("Upcoming");
-    expect(html).toContain("Close activity");
+    expect(html).toContain(">Live<");
 
+    expect(html).not.toContain("Close activity");
     expect(html).not.toContain("Absent");
     expect(html).not.toContain("Finish activity");
+    expect(html).not.toContain("Reopen");
     expect(html).not.toContain("default: absent");
 
     const tree = renderHooks(PodiumRanking, SHARK_PROPS);
@@ -369,9 +371,38 @@ describe("PodiumRanking UI modes", () => {
     expect(html).toContain(UI_TEXT.tech.activities.rankingLiveNote);
     expect(html).toContain("0–15 HP");
     expect(html).toContain("Podium");
+    expect(html).toContain("Mark all as played");
     expect(html).toContain("3/3 teams present");
     expect(html).toContain(">Team total<");
-    expect(html).toContain("Close activity");
+    expect(html).toContain(">Live<");
+    expect(html).not.toContain("Close activity");
     expect(html).not.toContain("Finish activity");
+    expect(html).not.toContain("Reopen");
+
+    // Before any movement is saved in Random Object Game, Points matches DB (0 HP)
+    const freshHtml = renderToStaticMarkup(
+      React.createElement(PodiumRanking, {
+        activity: {
+          id: "random_object_game",
+          name: "Random Object Game",
+          rule_type: "ranking",
+          params: {
+            podium_points: [15, 13, 10],
+            participation_points: 6,
+            participation_default: "present",
+            absence_points: 0,
+          },
+          min_points: 0,
+          max_points: 15,
+          status: "open",
+        },
+        teams: [{ number: 1, name: "Team Alpha" }],
+        initialStates: [],
+        initialMovements: [],
+        initialTotals: [{ team_number: 1, total: 0 }],
+        currencyShort: "HP",
+      }),
+    );
+    expect(freshHtml).not.toContain("+6 HP");
   });
 });

@@ -12,11 +12,9 @@ import {
   type CorrectResult,
   type TxClient,
 } from "./cancellations";
-import {
-  applyEarnedCeilingInTx,
-  type EarnedCeilingDecision,
-} from "./ceiling";
+import { type EarnedCeilingDecision } from "./ceiling";
 import { getConfiguredEarnedCeiling } from "./ceilingConfig";
+import { syncTeamActivityMovementInTx } from "./liveSync";
 import {
   DUPLICATE_ACTIVITY_MESSAGE,
   MovementError,
@@ -175,21 +173,11 @@ export async function createActivityMovements(
       if (!activity) {
         throw new MovementError("NOT_FOUND", 404, "Activity not found.");
       }
-      if (
-        activity.status === "finished" &&
-        activity.rule_type !== "letters_words_counter"
-      ) {
-        throw new MovementError(
-          "ACTIVITY_FINISHED",
-          409,
-          "This activity is finished. New entries are blocked; use Corrections to modify existing scores.",
-        );
-      }
       if (activity.rule_type === "capped_counter") {
         throw new MovementError(
           "VALIDATION",
           400,
-          "Live capped counter activities update movements immediately and do not batch-create on finish.",
+          "Live capped counter activities update movements via counter-state.",
         );
       }
 
@@ -223,38 +211,20 @@ export async function createActivityMovements(
           );
         }
 
-        const decision: EarnedCeilingDecision = await applyEarnedCeilingInTx(
-          client,
-          {
-            teamNumber: entry.teamNumber,
-            computedPoints: entry.points,
-            result: entry.result,
-            ceilingOverride:
+        const synced = await syncTeamActivityMovementInTx(client, {
+          activityId: activity.id,
+          teamNumber: entry.teamNumber,
+          computedPoints: entry.points,
+          result: entry.result,
+          ruleSnapshot: snapshot,
+          organizerName,
+          ceilingOverride:
             options?.ceilingOverride !== undefined
               ? options.ceilingOverride
               : getConfiguredEarnedCeiling(),
-          },
-        );
-
-        let movementId: number | null = null;
-        if (decision.storedPoints !== 0) {
-          const inserted = await client.query<{ id: number }>(
-            `INSERT INTO point_movements (
-               team_number, kind, points, activity_id, result, rule_snapshot, entered_by
-             )
-             VALUES ($1, 'activity', $2, $3, $4::jsonb, $5::jsonb, $6)
-             RETURNING id`,
-            [
-              entry.teamNumber,
-              decision.storedPoints,
-              activity.id,
-              JSON.stringify(decision.result),
-              JSON.stringify(snapshot),
-              organizerName,
-            ],
-          );
-          movementId = inserted.rows[0] ? toSafeInt(inserted.rows[0].id) : null;
-        }
+          activeMovement: null,
+        });
+        const decision: EarnedCeilingDecision = synced.decision;
 
         const atsData = decision.ceilingCapped
           ? {
@@ -284,7 +254,7 @@ export async function createActivityMovements(
           computedPoints: decision.computedPoints,
           capped: decision.ceilingCapped,
           ceilingReached: decision.ceilingReached,
-          movementId,
+          movementId: synced.movementId,
         });
       }
 
@@ -297,57 +267,6 @@ export async function createActivityMovements(
     });
 
     return { activityId: parsed.data.activityId, recorded };
-  } catch (err) {
-    throw mapPgError(err);
-  }
-}
-
-/**
- * Marks an activity as finished, preventing future createActivityMovements calls
- * while still allowing corrections on existing movements.
- */
-export async function finishActivity(activityId: string): Promise<{
-  id: string;
-  status: "finished";
-  finished_at: string;
-}> {
-  if (!activityId.trim()) {
-    throw new MovementError("VALIDATION", 400, "Activity id is required.");
-  }
-  if (activityId.trim() === "find_the_word") {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      "Find the Word stays open for the whole event and cannot be finished.",
-    );
-  }
-
-  try {
-    const result = await withPgTransaction(async (client) => {
-      const updated = await client.query<{
-        id: string;
-        status: "finished";
-        finished_at: string;
-      }>(
-        `UPDATE activities
-         SET status = 'finished',
-             finished_at = COALESCE(finished_at, now())
-         WHERE id = $1
-           AND rule_type <> 'letters_words_counter'
-         RETURNING id, status, finished_at`,
-        [activityId],
-      );
-
-      if (!updated.rows[0]) {
-        throw new MovementError("NOT_FOUND", 404, "Activity not found.");
-      }
-
-      return updated.rows[0];
-    });
-
-    invalidateScoreCaches();
-    broadcastRealtimeEvent("ranking_updated", { activityId });
-    return result;
   } catch (err) {
     throw mapPgError(err);
   }

@@ -2,13 +2,10 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   Alert,
-  Badge,
-  Button,
   Card,
-  ConfirmDialog,
   Counter,
   Select,
   type SelectOption,
@@ -78,8 +75,6 @@ export function CounterTable({
       ),
   );
   const [error, setError] = useState<string | null>(null);
-  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
-  const [closingActivity, setClosingActivity] = useState(false);
 
   const seqByTargetKeyRef = useRef<Map<string, number>>(new Map());
   const inFlightByTeamRef = useRef<Map<number, number>>(new Map());
@@ -88,7 +83,6 @@ export function CounterTable({
     new Map(initialSnapshot.rows.map((r) => [r.teamNumber, r])),
   );
 
-  const isFinished = snapshot.activity.status === "finished";
   const params = snapshot.activity.params;
   const ceilingNote = formatActivityCeilingNote(
     snapshot.earnedCeiling,
@@ -152,7 +146,7 @@ export function CounterTable({
 
   const handleTargetCountChange = useCallback(
     async (teamNumber: number, targetKey: string, nextCount: number) => {
-      if (isFinished || !targetKey) return;
+      if (!targetKey) return;
 
       const targetTeam =
         targetKey === UNASSIGNED_TARGET_KEY ? null : Number(targetKey);
@@ -286,7 +280,6 @@ export function CounterTable({
       }
     },
     [
-      isFinished,
       organizer,
       params.max_units,
       previewOnly,
@@ -295,54 +288,6 @@ export function CounterTable({
       snapshot.rows,
     ],
   );
-
-  const handleCloseActivity = useCallback(async () => {
-    if (previewOnly) {
-      setError(null);
-      setSnapshot((prev) => ({
-        ...prev,
-        activity: {
-          ...prev.activity,
-          status: "finished",
-          finished_at: new Date().toISOString(),
-        },
-      }));
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    if (!organizer.trim()) {
-      setError(UI_TEXT.tech.organizerRequired);
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    setError(null);
-    setClosingActivity(true);
-    try {
-      const scope = `activity:${snapshot.activity.id}`;
-      markLocalMutation(scope);
-      const res = await apiFetch(
-        `/api/tech/activities/${snapshot.activity.id}/finish-counter`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizer }),
-        },
-      );
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? UI_TEXT.common.unexpectedError);
-        return;
-      }
-      await refresh();
-      setConfirmCloseOpen(false);
-    } catch {
-      setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setClosingActivity(false);
-    }
-  }, [organizer, previewOnly, refresh, snapshot.activity.id]);
 
   const rows: CounterDisplayRow[] = snapshot.rows;
   const teamsWithDigits = rows.filter((r) => r.totalDigits >= 1).length;
@@ -389,18 +334,6 @@ export function CounterTable({
   }
 
   function renderTargetSelect(row: CounterDisplayRow) {
-    if (isFinished) {
-      return (
-        <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-          {row.perTarget.length > 0
-            ? `${row.perTarget.length} ${row.perTarget.length === 1 ? "target" : "targets"}`
-            : row.legacyCount > 0
-              ? "Not specified"
-              : "—"}
-        </span>
-      );
-    }
-
     const { effectiveKey } = getSelectedTargetState(row);
     const options = otherTeamsByRow.get(row.teamNumber) ?? [];
 
@@ -421,14 +354,6 @@ export function CounterTable({
   }
 
   function renderDigitsCounter(row: CounterDisplayRow) {
-    if (isFinished) {
-      return (
-        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
-          {`${row.totalDigits} ${row.totalDigits === 1 ? "digit" : "digits"}`}
-        </span>
-      );
-    }
-
     const { effectiveKey, currentValue, maxForTarget } =
       getSelectedTargetState(row);
 
@@ -468,11 +393,7 @@ export function CounterTable({
             const isSelected = effectiveKey === targetKey;
             const digitWord = entry.digits === 1 ? "digit" : "digits";
             const label = `→ ${formatTeamLabel(entry.targetTeam, entry.targetName)}: ${entry.digits} ${digitWord}`;
-            return isFinished ? (
-              <Badge key={targetKey} variant="neutral" className="tabular-nums">
-                {label}
-              </Badge>
-            ) : (
+            return (
               <button
                 key={targetKey}
                 type="button"
@@ -490,26 +411,20 @@ export function CounterTable({
           })}
 
           {row.legacyCount > 0 ? (
-            isFinished ? (
-              <Badge variant="warning" className="tabular-nums">
-                {`Not specified: ${row.legacyCount} ${row.legacyCount === 1 ? "digit" : "digits"}`}
-              </Badge>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  handleSelectTarget(row.teamNumber, UNASSIGNED_TARGET_KEY)
-                }
-                aria-pressed={effectiveKey === UNASSIGNED_TARGET_KEY}
-                className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
-                  effectiveKey === UNASSIGNED_TARGET_KEY
-                    ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
-                    : "border-[var(--color-warning)]/45 bg-[var(--color-warning-tint)] text-[var(--color-warning)] hover:brightness-110"
-                }`}
-              >
-                {`Not specified: ${row.legacyCount} ${row.legacyCount === 1 ? "digit" : "digits"}`}
-              </button>
-            )
+            <button
+              type="button"
+              onClick={() =>
+                handleSelectTarget(row.teamNumber, UNASSIGNED_TARGET_KEY)
+              }
+              aria-pressed={effectiveKey === UNASSIGNED_TARGET_KEY}
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
+                effectiveKey === UNASSIGNED_TARGET_KEY
+                  ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
+                  : "border-[var(--color-warning)]/45 bg-[var(--color-warning-tint)] text-[var(--color-warning)] hover:brightness-110"
+              }`}
+            >
+              {`Not specified: ${row.legacyCount} ${row.legacyCount === 1 ? "digit" : "digits"}`}
+            </button>
           ) : null}
         </div>
 
@@ -577,7 +492,6 @@ export function CounterTable({
         minPoints={snapshot.activity.min_points}
         maxPoints={snapshot.activity.max_points}
         currencyShort={currencyShort}
-        status={snapshot.activity.status}
         recordedCount={teamsWithDigits}
         totalTeams={rows.length}
         progressLabel={progressLabel}
@@ -597,12 +511,12 @@ export function CounterTable({
 
       <Alert variant="info">
         <div className="space-y-1">
-          <p>Points are added to the team total as soon as you change the digits.</p>
+          <p>{UI_TEXT.tech.activities.liveInfoNote}</p>
           {ceilingNote ? <p>{ceilingNote}</p> : null}
         </div>
       </Alert>
 
-      {!previewOnly && !isFinished && !organizer.trim() ? (
+      {!previewOnly && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
@@ -611,7 +525,6 @@ export function CounterTable({
       <Card>
         <div className="hidden md:block">
           <TeamActivityTable<CounterDisplayRow>
-            readOnly={isFinished}
             rows={rows}
             columns={columns}
             expandedKeys={expandedKeys}
@@ -660,72 +573,6 @@ export function CounterTable({
           ))}
         </div>
       </Card>
-
-      {isFinished ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-              <CheckCircle2
-                className="h-4 w-4 text-[var(--color-success)]"
-                aria-hidden="true"
-              />
-              <span>
-                This activity is closed. To modify recorded HP, use Corrections.
-              </span>
-            </div>
-            {!previewOnly ? (
-              <Link
-                href="/tech/corrections"
-                className="inline-flex min-h-10 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-              >
-                Open Corrections
-              </Link>
-            ) : null}
-          </div>
-        </Card>
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Optional end-of-event lock
-              </p>
-              <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                Closing freezes digit editing here while keeping all recorded HP
-                active. Adjustments after closing go through Corrections.
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              disabled={!previewOnly && !organizer.trim()}
-              onClick={() => {
-                setError(null);
-                setConfirmCloseOpen(true);
-              }}
-            >
-              Close activity
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      <ConfirmDialog
-        open={confirmCloseOpen}
-        onClose={() => {
-          if (!closingActivity) {
-            setConfirmCloseOpen(false);
-          }
-        }}
-        onConfirm={() => void handleCloseActivity()}
-        variant="primary"
-        loading={closingActivity}
-        title="Close activity?"
-        message="Points are already saved to each team's live total. Closing freezes digit editing so future changes must go through Corrections."
-        confirmLabel="Close activity"
-      />
     </div>
   );
 }

@@ -29,6 +29,5 @@ export {
   correctMovement,
   createActivityMovements,
   createManualMovement,
-  finishActivity,
 } from "./service";
 export { buildRuleSnapshot, type RuleSnapshot } from "./snapshot";

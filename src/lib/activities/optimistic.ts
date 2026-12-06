@@ -182,6 +182,13 @@ export function applyOptimisticRankingAction(
     return next;
   }
 
+  if (action.type === "mark_all_present") {
+    for (const item of next) {
+      item.status = "present";
+    }
+    return next;
+  }
+
   for (const item of next) {
     if (item.place === action.place && item.team_number !== action.teamNumber) {
       item.place = null;

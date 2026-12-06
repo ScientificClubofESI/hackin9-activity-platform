@@ -382,13 +382,6 @@ export async function setTeamTargetDigitsInTx(
       `Activity "${activity.id}" does not use the capped_counter rule.`,
     );
   }
-  if (activity.status === "finished") {
-    throw new MovementError(
-      "ACTIVITY_FINISHED",
-      409,
-      "This activity is closed and read-only. Use Corrections to adjust scores.",
-    );
-  }
 
   const parsedParams = cappedCounterParamsSchema.safeParse(activity.params);
   if (!parsedParams.success) {
@@ -549,7 +542,7 @@ export async function setTeamTargetDigitsInTx(
 
   return {
     updatedRow,
-    activityStatus: activity.status,
+    activityStatus: "open",
     earnedCeiling: decision.ceiling,
   };
 }
@@ -727,8 +720,8 @@ export async function loadCounterSnapshotFast(
       params,
       min_points: toSafeInt(activity.min_points),
       max_points: toSafeInt(activity.max_points),
-      status: activity.status,
-      finished_at: activity.finished_at,
+      status: "open",
+      finished_at: null,
     },
     teams,
     earnedCeiling,

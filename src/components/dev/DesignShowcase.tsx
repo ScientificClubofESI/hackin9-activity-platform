@@ -729,13 +729,11 @@ export function DesignShowcase() {
             minPoints={0}
             maxPoints={20}
             currencyShort="HP"
-            status="open"
             recordedCount={4}
             totalTeams={8}
           />
 
           <TeamActivityTable
-            readOnly
             rows={[
               { teamNumber: 1, teamName: "Team Alpha", status: "scored", points: 18 },
               { teamNumber: 2, teamName: "Team Bravo", status: "absent", points: 0 },

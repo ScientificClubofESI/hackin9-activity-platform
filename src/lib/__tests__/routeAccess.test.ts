@@ -340,18 +340,6 @@ describe("table-driven route access control audit", () => {
         ),
     },
     {
-      routePath: "POST /api/tech/activities/[id]/checkin/finish",
-      apiFile: "src/app/api/tech/activities/[id]/checkin/finish/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (
-          await import("@/app/api/tech/activities/[id]/checkin/finish/route")
-        ).POST(
-          jsonReq("/api/tech/activities/a1/checkin/finish", {}),
-          dummyCtx({ id: "a1" }),
-        ),
-    },
-    {
       routePath: "POST /api/tech/activities/[id]/checkin/validate",
       apiFile: "src/app/api/tech/activities/[id]/checkin/validate/route.ts",
       tier: "tech",
@@ -374,18 +362,6 @@ describe("table-driven route access control audit", () => {
         ),
     },
     {
-      routePath: "POST /api/tech/activities/[id]/close-ranking",
-      apiFile: "src/app/api/tech/activities/[id]/close-ranking/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (
-          await import("@/app/api/tech/activities/[id]/close-ranking/route")
-        ).POST(
-          jsonReq("/api/tech/activities/a1/close-ranking", {}),
-          dummyCtx({ id: "a1" }),
-        ),
-    },
-    {
       routePath: "POST /api/tech/activities/[id]/counter-state",
       apiFile: "src/app/api/tech/activities/[id]/counter-state/route.ts",
       tier: "tech",
@@ -394,30 +370,6 @@ describe("table-driven route access control audit", () => {
           await import("@/app/api/tech/activities/[id]/counter-state/route")
         ).POST(
           jsonReq("/api/tech/activities/a1/counter-state", {}),
-          dummyCtx({ id: "a1" }),
-        ),
-    },
-    {
-      routePath: "POST /api/tech/activities/[id]/finish-counter",
-      apiFile: "src/app/api/tech/activities/[id]/finish-counter/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (
-          await import("@/app/api/tech/activities/[id]/finish-counter/route")
-        ).POST(
-          jsonReq("/api/tech/activities/a1/finish-counter", {}),
-          dummyCtx({ id: "a1" }),
-        ),
-    },
-    {
-      routePath: "POST /api/tech/activities/[id]/finish-ranking",
-      apiFile: "src/app/api/tech/activities/[id]/finish-ranking/route.ts",
-      tier: "tech",
-      invoke: async () =>
-        (
-          await import("@/app/api/tech/activities/[id]/finish-ranking/route")
-        ).POST(
-          jsonReq("/api/tech/activities/a1/finish-ranking", {}),
           dummyCtx({ id: "a1" }),
         ),
     },

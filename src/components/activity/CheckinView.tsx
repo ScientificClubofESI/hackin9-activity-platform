@@ -4,7 +4,6 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  CheckCircle2,
   Clock,
   RotateCcw,
   Search,
@@ -16,7 +15,6 @@ import {
   Badge,
   Button,
   Card,
-  ConfirmDialog,
   EmptyState,
   Input,
   type TableColumn,
@@ -116,7 +114,6 @@ interface CheckinMemberCardProps {
   teamNumber: number;
   member: CheckinTeamStanding["members"][number];
   matchesSearch: boolean;
-  isFinished: boolean;
   isPending: boolean;
   organizerReady: boolean;
   onValidate: (teamNumber: number, memberId: number) => void;
@@ -127,7 +124,6 @@ const CheckinMemberCard = memo(function CheckinMemberCard({
   teamNumber,
   member,
   matchesSearch,
-  isFinished,
   isPending,
   organizerReady,
   onValidate,
@@ -160,18 +156,7 @@ const CheckinMemberCard = memo(function CheckinMemberCard({
         )}
       </div>
 
-      {isFinished ? (
-        <Badge variant={member.validated ? "open" : "muted"}>
-          {member.validated ? (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{formatAlgiersTime(member.validatedAt)}</span>
-            </>
-          ) : (
-            <span>Absent</span>
-          )}
-        </Badge>
-      ) : member.validated && member.validationId !== null ? (
+      {member.validated && member.validationId !== null ? (
         <Button
           type="button"
           variant="secondary"
@@ -221,14 +206,11 @@ export function CheckinView({
     () => new Set(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
-  const [closingActivity, setClosingActivity] = useState(false);
 
   const lastServerSnapshotRef = useRef<CheckinSnapshot>(initialSnapshot);
   const mutationSeqRef = useRef(0);
   const inFlightCountRef = useRef(0);
 
-  const isFinished = snapshot.activity.status === "finished";
   const effectiveOrganizer = previewOnly
     ? organizer || "Organizer Preview"
     : organizer;
@@ -290,8 +272,6 @@ export function CheckinView({
 
   const handleValidateMember = useCallback(
     async (teamNumber: number, memberId: number) => {
-      if (isFinished) return;
-
       if (previewOnly) {
         setError(null);
         if (
@@ -394,7 +374,6 @@ export function CheckinView({
     [
       applyPreviewValidations,
       effectiveOrganizer,
-      isFinished,
       organizer,
       previewOnly,
       previewValidations,
@@ -405,8 +384,6 @@ export function CheckinView({
 
   const handleCancelValidation = useCallback(
     async (validationId: number) => {
-      if (isFinished) return;
-
       if (previewOnly) {
         setError(null);
         applyPreviewValidations(
@@ -487,7 +464,6 @@ export function CheckinView({
     },
     [
       applyPreviewValidations,
-      isFinished,
       organizer,
       previewOnly,
       previewValidations,
@@ -495,54 +471,6 @@ export function CheckinView({
       snapshot.activity.id,
     ],
   );
-
-  const handleConfirmClose = useCallback(async () => {
-    if (previewOnly) {
-      setError(null);
-      setSnapshot((prev) => ({
-        ...prev,
-        activity: {
-          ...prev.activity,
-          status: "finished",
-          finished_at: new Date().toISOString(),
-        },
-      }));
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    if (!organizer.trim()) {
-      setError(UI_TEXT.tech.organizerRequired);
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    setError(null);
-    setClosingActivity(true);
-    try {
-      const scope = `activity:${snapshot.activity.id}`;
-      markLocalMutation(scope);
-      const res = await apiFetch(
-        `/api/tech/activities/${snapshot.activity.id}/checkin/finish`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizer }),
-        },
-      );
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? UI_TEXT.common.unexpectedError);
-        return;
-      }
-      await refresh();
-      setConfirmCloseOpen(false);
-    } catch {
-      setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setClosingActivity(false);
-    }
-  }, [organizer, previewOnly, refresh, snapshot.activity.id]);
 
   const { filteredRows, expandedKeys } = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -592,9 +520,7 @@ export function CheckinView({
     });
   }
 
-  const progressBanner = isFinished
-    ? `Check-in closed, ${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`
-    : `Check-in open, ${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`;
+  const progressBanner = `${snapshot.bonusAwardedCount}/${snapshot.bonusLimit} bonus places awarded`;
 
   const participatingTeamsCount = snapshot.standings.filter(
     (s) => s.validatedCount >= snapshot.activity.params.min_validated_members,
@@ -705,7 +631,6 @@ export function CheckinView({
         minPoints={snapshot.activity.min_points}
         maxPoints={snapshot.activity.max_points}
         currencyShort={currencyShort}
-        status={snapshot.activity.status}
         recordedCount={participatingTeamsCount}
         totalTeams={snapshot.standings.length}
         progressLabel={progressBanner}
@@ -731,7 +656,7 @@ export function CheckinView({
         </div>
       </Alert>
 
-      {!previewOnly && !isFinished && !organizer.trim() ? (
+      {!previewOnly && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
@@ -785,7 +710,6 @@ export function CheckinView({
           />
         ) : (
           <TeamActivityTable<CheckinTableRow>
-            readOnly={isFinished}
             rows={filteredRows}
             columns={columns}
             expandedKeys={expandedKeys}
@@ -822,7 +746,6 @@ export function CheckinView({
                           teamNumber={row.teamNumber}
                           member={member}
                           matchesSearch={matchesSearch}
-                          isFinished={isFinished}
                           isPending={isPending}
                           organizerReady={previewOnly || Boolean(organizer.trim())}
                           onValidate={(tNum, mId) =>
@@ -839,70 +762,6 @@ export function CheckinView({
           />
         )}
       </Card>
-
-      {isFinished ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-              This check-in is closed. To modify recorded HP after closing, use
-              Corrections.
-            </p>
-            {!previewOnly ? (
-              <Link
-                href="/tech/corrections"
-                className="inline-flex min-h-10 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-              >
-                Open Corrections
-              </Link>
-            ) : null}
-          </div>
-        </Card>
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Optional end-of-event lock
-              </p>
-              <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                Closing freezes member validation here while keeping all recorded HP active. Adjustments after closing go through Corrections.
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              disabled={
-                pendingMemberIds.size > 0 ||
-                pendingValidationIds.size > 0 ||
-                (!previewOnly && !organizer.trim())
-              }
-              onClick={() => {
-                setError(null);
-                setConfirmCloseOpen(true);
-              }}
-            >
-              Close activity
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      <ConfirmDialog
-        open={confirmCloseOpen}
-        onClose={() => {
-          if (!closingActivity) {
-            setConfirmCloseOpen(false);
-          }
-        }}
-        onConfirm={() => void handleConfirmClose()}
-        variant="primary"
-        loading={closingActivity}
-        title="Close activity?"
-        message="Points are already saved to each team's live total. Closing freezes member validation so future changes must go through Corrections."
-        confirmLabel="Close activity"
-      />
     </div>
   );
 }

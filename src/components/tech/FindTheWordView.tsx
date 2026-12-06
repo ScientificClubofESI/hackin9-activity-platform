@@ -137,8 +137,7 @@ export function FindTheWordView({
   const refresh = useCallback(async () => {
     if (previewOnly) return;
     try {
-      markLocalMutation(`activity:${activity.id}`);
-      const res = await apiFetch(`/api/tech/activities/${activity.id}`, {
+      const res = await fetch(`/api/tech/activities/${activity.id}`, {
         cache: "no-store",
       });
       if (!res.ok) return;

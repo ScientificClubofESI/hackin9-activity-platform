@@ -81,18 +81,16 @@ export const UI_TEXT = {
       comingSoonBadge: "Coming soon",
       openActivity: "Open activity",
       comingSoonNote: "Activity scoring screen coming soon.",
-      statusOpen: "Open",
-      statusFinished: "Finished",
+      liveBadge: "Live",
+      liveInfoNote: "Points are added to the team total as soon as you save a change.",
       findTheWordLiveNote:
-        "Points are added to the team total as soon as you save a team.",
+        "Points are added to the team total as soon as you save a change.",
       pitchLiveNote:
         "Points are added to the team total as soon as you save a change.",
       rankingLiveNote:
-        "Points are added to the team total as soon as you change attendance or podium places.",
+        "Points are added to the team total as soon as you save a change.",
       checkinLiveNote:
-        "Points are added to the team total as soon as a member is validated or cancelled.",
-      readOnlyNotice:
-        "This activity is finished and read-only. Use Corrections to adjust existing scores.",
+        "Points are added to the team total as soon as you save a change.",
       selectTeamLabel: "Target team",
       selectTeamPlaceholder: "Select a team...",
       lettersLabel: "Validated letters count",

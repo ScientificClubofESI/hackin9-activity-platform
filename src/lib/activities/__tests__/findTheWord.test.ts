@@ -79,10 +79,11 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
       }),
     );
 
-    expect(html).toContain("Open");
-    expect(html).toContain("1/2 teams recorded");
+    expect(html).toContain(">Live<");
+    expect(html).toContain("1/2 teams scored");
     expect(html).toContain(UI_TEXT.tech.activities.findTheWordLiveNote);
     expect(html).not.toContain("Finish activity");
+    expect(html).not.toContain("Close activity");
     expect(html).not.toContain("Confirm finish");
 
     // Recorded row expanded content includes Corrections link while staying live/open
@@ -165,39 +166,16 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
     vi.doUnmock("react");
   });
 
-  it("has deleted the obsolete /api/tech/activities/[id]/finish route while keeping other activity finish routes", () => {
-    expect(
-      existsSync(
-        path.resolve(
-          process.cwd(),
-          "src/app/api/tech/activities/[id]/finish/route.ts",
-        ),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(
-        path.resolve(
-          process.cwd(),
-          "src/app/api/tech/activities/[id]/finish-ranking/route.ts",
-        ),
-      ),
-    ).toBe(true);
-    expect(
-      existsSync(
-        path.resolve(
-          process.cwd(),
-          "src/app/api/tech/activities/[id]/checkin/finish/route.ts",
-        ),
-      ),
-    ).toBe(true);
-    expect(
-      existsSync(
-        path.resolve(
-          process.cwd(),
-          "src/app/api/tech/activities/[id]/finish-counter/route.ts",
-        ),
-      ),
-    ).toBe(true);
+  it("has deleted all activity finish and close route files", () => {
+    for (const relPath of [
+      "src/app/api/tech/activities/[id]/finish/route.ts",
+      "src/app/api/tech/activities/[id]/finish-ranking/route.ts",
+      "src/app/api/tech/activities/[id]/close-ranking/route.ts",
+      "src/app/api/tech/activities/[id]/checkin/finish/route.ts",
+      "src/app/api/tech/activities/[id]/finish-counter/route.ts",
+    ]) {
+      expect(existsSync(path.resolve(process.cwd(), relPath))).toBe(false);
+    }
   });
 
   it("saves Find the Word via POST with floor/cap/valid words, broadcasts events, blocks duplicate saves, and ignores activity status", async () => {
@@ -316,7 +294,6 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
     }));
 
     const { POST } = await import("@/app/api/tech/activities/[id]/route");
-    const { finishActivity } = await import("@/lib/movements");
 
     // 1. Valid save while status is 'open' (2 letters + 1 valid word + 1 invalid word -> raw 5, floor 5)
     const res1 = await POST(
@@ -389,10 +366,5 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
     expect(res2.status).toBe(201);
     const body2 = await res2.json();
     expect(body2.points).toBe(20); // capped at 20
-
-    // 4. App never allows finishActivity to finish find_the_word
-    await expect(finishActivity("find_the_word")).rejects.toMatchObject({
-      status: 400,
-    });
   });
 });

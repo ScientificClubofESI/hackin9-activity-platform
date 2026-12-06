@@ -49,7 +49,7 @@ export default async function TechActivitiesPage() {
     admin
       .from("activity_team_state")
       .select("activity_id, team_number")
-      .in("status", ["scored", "absent"]),
+      .in("status", ["scored", "pitched", "present", "absent"]),
   ]);
 
   const recordedByActivity = new Map<string, Set<number>>();
@@ -87,13 +87,7 @@ export default async function TechActivitiesPage() {
             const recordedCount = recordedByActivity.get(act.id)?.size ?? 0;
             const ruleLabel =
               RULE_TYPE_LABELS[act.rule_type as RuleType] ?? act.rule_type;
-            const isFinished =
-              act.rule_type !== "letters_words_counter" &&
-              act.status === "finished";
-            const progressText =
-              act.rule_type === "letters_words_counter"
-                ? `${recordedCount}/${totalTeams} teams recorded`
-                : `${recordedCount}/${totalTeams} teams`;
+            const progressText = `${recordedCount}/${totalTeams} teams scored`;
 
             return (
               <div
@@ -101,16 +95,9 @@ export default async function TechActivitiesPage() {
                 className="flex flex-col justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4"
               >
                 <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
-                      {`${act.sort_order}. ${act.name}`}
-                    </h3>
-                    <Badge variant={isFinished ? "closed" : "open"}>
-                      {isFinished
-                        ? UI_TEXT.tech.activities.statusFinished
-                        : UI_TEXT.tech.activities.statusOpen}
-                    </Badge>
-                  </div>
+                  <h3 className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+                    {`${act.sort_order}. ${act.name}`}
+                  </h3>
 
                   <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
                     {ruleLabel}

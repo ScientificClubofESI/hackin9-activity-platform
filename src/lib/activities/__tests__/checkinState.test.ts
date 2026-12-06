@@ -177,7 +177,7 @@ describe("checkinState transactions", () => {
     }
   });
 
-  it("cancels validations while open and rejects mutations when finished", async () => {
+  it("cancels validations and ignores DB finished status cleanly", async () => {
     const tx = createFakeCheckinTx();
     const v1 = await validateCheckinMemberInTx(tx, "on_time_checkin", 2, 21, "Hamza");
     await cancelCheckinValidationInTx(tx, "on_time_checkin", v1.id);
@@ -191,9 +191,19 @@ describe("checkinState transactions", () => {
     ).rejects.toMatchObject({ code: "ALREADY_CANCELLED", status: 409 });
 
     const finishedTx = createFakeCheckinTx({ status: "finished" });
-    await expect(
-      validateCheckinMemberInTx(finishedTx, "on_time_checkin", 1, 11, "Hamza"),
-    ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
+    const vOnFinished = await validateCheckinMemberInTx(
+      finishedTx,
+      "on_time_checkin",
+      1,
+      11,
+      "Hamza",
+    );
+    expect(vOnFinished.team_number).toBe(1);
+    const snapOnFinished = await loadCheckinSnapshot(
+      finishedTx,
+      "on_time_checkin",
+    );
+    expect(snapOnFinished.activity.status).toBe("open");
   });
 
   it("flags teams configured with zero members", async () => {
@@ -514,10 +524,11 @@ describe("live Check-in scoring, ceiling enforcement, and lock-only closure", ()
     ).toBe(false);
   });
 
-  it("enforces global earned ceiling on Check-in and keeps commitCheckinActivity lock-only with zero movement inserts", async () => {
+  it("enforces global earned ceiling on Check-in, maps negative-total rollback on cancel, and ignores DB status = 'finished'", async () => {
     const cappedEnv = createLiveCheckinEnv({
       baseActivityEarnedByTeam: { 1: 96 },
     });
+    cappedEnv.activity.status = "finished" as unknown as "open";
 
     const cappedRes = await validateCheckinMemberLiveInTx(
       cappedEnv.tx,
@@ -527,6 +538,7 @@ describe("live Check-in scoring, ceiling enforcement, and lock-only closure", ()
       "Hamza",
       { ceilingOverride: 100 },
     );
+    expect(cappedRes.activity.status).toBe("open");
     expect(cappedRes.standings[0]).toMatchObject({
       teamNumber: 1,
       points: 4,
@@ -535,96 +547,31 @@ describe("live Check-in scoring, ceiling enforcement, and lock-only closure", ()
       totalHp: 100,
     });
 
-    // commitCheckinActivity only closes activity and never creates or duplicates movements
-    vi.resetModules();
-    vi.doMock("server-only", () => ({}));
-    const mockCreateMovements = vi.fn();
-    const mockFinishActivity = vi.fn(async (id: string) => ({
-      id,
-      status: "finished" as const,
-      finished_at: "2026-12-03T09:00:00Z",
-    }));
-    const mockBroadcast = vi.fn().mockResolvedValue(undefined);
-
-    vi.doMock("@/lib/db/pg", () => ({
-      withPgQuery: async <T>(fn: (db: TxClient) => Promise<T>) =>
-        fn({
-          async query<R>() {
-            return {
-              rows: [
-                {
-                  activity: {
-                    id: "on_time_checkin",
-                    name: "On-Time Check-in",
-                    rule_type: "member_validation",
-                    params: {
-                      participation_points: 5,
-                      min_validated_members: 1,
-                      completion_bonus: { top_n: 3, points: 10 },
-                      absence_points: 0,
-                    },
-                    min_points: 0,
-                    max_points: 15,
-                    status: "open",
-                    finished_at: null,
-                  },
-                  teams: [{ number: 1, name: "Team Alpha" }],
-                  members: [{ id: 11, team_number: 1, name: "Ali" }],
-                  validations: [
-                    {
-                      id: 1,
-                      team_number: 1,
-                      member_id: 11,
-                      validated_at: "2026-12-03T08:00:00Z",
-                      validated_by: "Hamza",
-                      cancelled: false,
-                    },
-                  ],
-                  movements: [{ team_number: 1, points: 15 }],
-                  states: [],
-                  totals: [{ team_number: 1, total: 15 }],
-                } as unknown as R,
-              ],
-              rowCount: 1,
-            };
-          },
-        }),
-      withPgTransaction: vi.fn(),
-    }));
-    vi.doMock("@/lib/activities/organizersCache", () => ({
-      verifyOrganizerCached: async (name: string) => name.trim(),
-    }));
-    vi.doMock("@/lib/cache/serverCache", () => ({
-      ShortTtlCache: class {
-        get() {
-          return undefined;
+    const negativeCancelTx: TxClient = {
+      async query(raw, values) {
+        if (raw.replace(/\s+/g, " ").trim().startsWith("UPDATE point_movements SET status = 'cancelled'")) {
+          const err = new Error("NEGATIVE_TOTAL: team balance cannot go below 0") as Error & { code: string };
+          err.code = "23514";
+          throw err;
         }
-        set() {}
+        return cappedEnv.tx.query(raw, values);
       },
-      invalidateScoreCaches: vi.fn(),
-    }));
-    vi.doMock("@/lib/movements", async () => {
-      const actual = await vi.importActual<typeof import("@/lib/movements")>(
-        "@/lib/movements",
-      );
-      return {
-        ...actual,
-        createActivityMovements: mockCreateMovements,
-        finishActivity: mockFinishActivity,
-        getConfiguredEarnedCeiling: () => 100,
-      };
-    });
-    vi.doMock("@/lib/supabase/realtime", () => ({
-      broadcastRealtimeEvent: (...args: unknown[]) => mockBroadcast(...args),
-    }));
-
-    const { commitCheckinActivity } = await import("../checkinService");
-    const closed = await commitCheckinActivity("on_time_checkin", "Hamza");
-    expect(closed.activityId).toBe("on_time_checkin");
-    expect(mockFinishActivity).toHaveBeenCalledWith("on_time_checkin");
-    expect(mockCreateMovements).not.toHaveBeenCalled();
+    };
+    await expect(
+      cancelCheckinValidationLiveInTx(
+        negativeCancelTx,
+        "on_time_checkin",
+        1,
+        "Hamza",
+        { ceilingOverride: 100 },
+      ).catch((e) => {
+        throw mapPgError(e);
+      }),
+    ).rejects.toMatchObject({ code: "NEGATIVE_TOTAL", status: 409 });
 
     // UI assertions for CheckinView
+    vi.resetModules();
+    vi.doMock("server-only", () => ({}));
     vi.doMock("next/link", () => ({
       default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) =>
         React.createElement("a", { href, ...props }, children),
@@ -643,12 +590,14 @@ describe("live Check-in scoring, ceiling enforcement, and lock-only closure", ()
         initialSnapshot: cappedRes,
       }),
     );
+    expect(html).toContain(">Live<");
     expect(html).toContain(
-      "Points are added to the team total as soon as a member is validated or cancelled.",
+      "Points are added to the team total as soon as you save a change.",
     );
     expect(html).toContain(">Points<");
     expect(html).toContain(">Team total<");
-    expect(html).toContain("Close activity");
+    expect(html).not.toContain("Close activity");
+    expect(html).not.toContain("Finish activity");
     expect(html).not.toContain("Finish check-in");
 
     vi.resetModules();

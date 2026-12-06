@@ -16,7 +16,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  ConfirmDialog,
   Select,
   Switch,
   type SelectOption,
@@ -241,8 +240,6 @@ export function PodiumRanking({
     () => new Set(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
-  const [closingActivity, setClosingActivity] = useState(false);
 
   const lastServerStatesRef = useRef<ActivityTeamStateRecord[]>(initialStates);
   const lastServerMovementsRef =
@@ -275,7 +272,6 @@ export function PodiumRanking({
     ),
   );
 
-  const isFinished = activity.status === "finished";
   const params = activity.params;
   const isPresentByDefault = params.participation_default === "present";
 
@@ -371,7 +367,6 @@ export function PodiumRanking({
 
     const computedBatch = computeRankingBatch(params, batchInputs);
     const computedMap = new Map(computedBatch.map((b) => [b.teamNumber, b]));
-    const hasStartedLivePresent = states.length > 0 || movements.length > 0;
 
     const holderByPlace = new Map<number, number>();
     const tableRows: RankingTableRow[] = teams.map((team) => {
@@ -403,18 +398,12 @@ export function PodiumRanking({
         activeMove?.result && typeof activeMove.result === "object"
           ? (activeMove.result as Record<string, unknown>)
           : null;
-      const points = isPresentByDefault
-        ? activeMove !== undefined
+      const points =
+        activeMove !== undefined
           ? activeMove.points
-          : stData?.ceilingCapped
-            ? 0
-            : (previewOnly || hasStartedLivePresent) && !isFinished && participating
-              ? (computed?.points ?? 0)
-              : 0
-        : participating
-          ? (activeMove?.points ??
-            (stData?.ceilingCapped ? 0 : (computed?.points ?? 0)))
-          : 0;
+          : previewOnly && participating
+            ? (computed?.points ?? 0)
+            : 0;
       const computedPoints =
         typeof movRes?.computedPoints === "number"
           ? movRes.computedPoints
@@ -450,8 +439,6 @@ export function PodiumRanking({
     };
   }, [
     earnedCeiling,
-    isFinished,
-    isPresentByDefault,
     movements,
     params,
     previewOnly,
@@ -468,7 +455,7 @@ export function PodiumRanking({
 
   const handlePitchChange = useCallback(
     async (teamNumber: number, pitched: boolean, place: number | null) => {
-      if (isFinished || isPresentByDefault) return;
+      if (isPresentByDefault) return;
 
       const currentSnapshot: PitchLiveSnapshot = {
         states,
@@ -619,7 +606,6 @@ export function PodiumRanking({
     [
       activity.id,
       applyPitchSnapshot,
-      isFinished,
       isPresentByDefault,
       movements,
       organizer,
@@ -631,50 +617,8 @@ export function PodiumRanking({
     ],
   );
 
-  const handleCloseActivity = useCallback(async () => {
-    if (previewOnly) {
-      setError(null);
-      setActivity((prev) => ({ ...prev, status: "finished" }));
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    if (!organizer.trim()) {
-      setError(UI_TEXT.tech.organizerRequired);
-      setConfirmCloseOpen(false);
-      return;
-    }
-
-    setError(null);
-    setClosingActivity(true);
-    try {
-      markLocalMutation(`activity:${activity.id}`);
-      const endpoint = isPresentByDefault
-        ? `/api/tech/activities/${activity.id}/finish-ranking`
-        : `/api/tech/activities/${activity.id}/close-ranking`;
-      const res = await apiFetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizer }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? UI_TEXT.common.unexpectedError);
-        return;
-      }
-      await refresh();
-      setConfirmCloseOpen(false);
-    } catch {
-      setError(UI_TEXT.common.unexpectedError);
-    } finally {
-      setClosingActivity(false);
-    }
-  }, [activity.id, isPresentByDefault, organizer, previewOnly, refresh]);
-
   const sendDraftAction = useCallback(
     async (action: RankingDraftAction) => {
-      if (isFinished) return;
-
       if (previewOnly) {
         setError(null);
         setStates((prev) =>
@@ -697,7 +641,9 @@ export function PodiumRanking({
           ? `${action.teamNumber}:${action.status}`
           : action.type === "set_team_place"
             ? `place:${action.teamNumber}`
-            : `slot:${action.place}`;
+            : action.type === "mark_all_present"
+              ? "mark_all_present"
+              : `slot:${action.place}`;
       const seq = ++mutationSeqRef.current;
       inFlightCountRef.current += 1;
 
@@ -788,7 +734,6 @@ export function PodiumRanking({
     },
     [
       activity,
-      isFinished,
       movements,
       organizer,
       params.participation_default,
@@ -817,31 +762,27 @@ export function PodiumRanking({
         {
           key: "present",
           header: "Present",
-          cell: (row) =>
-            isFinished ? (
-              <Badge variant={row.participating ? "open" : "closed"}>
-                {row.statusLabel}
-              </Badge>
-            ) : (
-              <div className="min-w-[160px] max-w-[200px]">
-                <Switch
-                  label={row.participating ? "Present" : "Absent"}
-                  checked={row.participating}
-                  disabled={
-                    pendingActionKeys.has(`${row.teamNumber}:present`) ||
-                    pendingActionKeys.has(`${row.teamNumber}:absent`) ||
-                    (!previewOnly && !organizer.trim())
-                  }
-                  onChange={(checked) =>
-                    void sendDraftAction({
-                      type: "set_status",
-                      teamNumber: row.teamNumber,
-                      status: checked ? "present" : "absent",
-                    })
-                  }
-                />
-              </div>
-            ),
+          cell: (row) => (
+            <div className="min-w-[160px] max-w-[200px]">
+              <Switch
+                label={row.participating ? "Present" : "Absent"}
+                checked={row.participating}
+                disabled={
+                  pendingActionKeys.has(`${row.teamNumber}:present`) ||
+                  pendingActionKeys.has(`${row.teamNumber}:absent`) ||
+                  pendingActionKeys.has("mark_all_present") ||
+                  (!previewOnly && !organizer.trim())
+                }
+                onChange={(checked) =>
+                  void sendDraftAction({
+                    type: "set_status",
+                    teamNumber: row.teamNumber,
+                    status: checked ? "present" : "absent",
+                  })
+                }
+              />
+            </div>
+          ),
         },
         {
           key: "place",
@@ -899,56 +840,44 @@ export function PodiumRanking({
             </Badge>
           ),
         },
-        ...(!isFinished
-          ? [
-              {
-                key: "action",
-                header: "Action",
-                cell: (row: RankingTableRow) => {
-                  const disabled = !previewOnly && !organizer.trim();
-                  return row.participating ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      disabled={disabled}
-                      onClick={() =>
-                        void handlePitchChange(row.teamNumber, false, null)
-                      }
-                    >
-                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                      <span>Undo</span>
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      disabled={disabled}
-                      onClick={() =>
-                        void handlePitchChange(row.teamNumber, true, null)
-                      }
-                    >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>Pitched</span>
-                    </Button>
-                  );
-                },
-              },
-            ]
-          : []),
+        {
+          key: "action",
+          header: "Action",
+          cell: (row: RankingTableRow) => {
+            const disabled = !previewOnly && !organizer.trim();
+            return row.participating ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={disabled}
+                onClick={() =>
+                  void handlePitchChange(row.teamNumber, false, null)
+                }
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Undo</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={disabled}
+                onClick={() =>
+                  void handlePitchChange(row.teamNumber, true, null)
+                }
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>Pitched</span>
+              </Button>
+            );
+          },
+        },
         {
           key: "place",
           header: "Place",
           cell: (row) => {
-            if (isFinished) {
-              return row.place !== null ? (
-                <Badge variant="cyan">{formatOrdinalPlace(row.place)}</Badge>
-              ) : (
-                <span className="text-[var(--color-text-muted)]">—</span>
-              );
-            }
-
             const options: SelectOption[] = [
               { value: "", label: "None" },
               ...params.podium_points.map((pts, index) => {
@@ -1028,7 +957,6 @@ export function PodiumRanking({
         minPoints={activity.min_points}
         maxPoints={activity.max_points}
         currencyShort={currencyShort}
-        status={activity.status}
         recordedCount={participatingCount}
         totalTeams={teams.length}
         progressLabel={progressLabel}
@@ -1052,18 +980,14 @@ export function PodiumRanking({
 
       <Alert variant="info">
         <div className="space-y-1">
-          <p>
-            {isPresentByDefault
-              ? UI_TEXT.tech.activities.rankingLiveNote
-              : UI_TEXT.tech.activities.pitchLiveNote}
-          </p>
+          <p>{UI_TEXT.tech.activities.liveInfoNote}</p>
           {formatActivityCeilingNote(earnedCeiling, currencyShort) ? (
             <p>{formatActivityCeilingNote(earnedCeiling, currencyShort)}</p>
           ) : null}
         </div>
       </Alert>
 
-      {!previewOnly && !isFinished && !organizer.trim() ? (
+      {!previewOnly && !organizer.trim() ? (
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
@@ -1072,12 +996,27 @@ export function PodiumRanking({
       {isPresentByDefault ? (
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <Trophy
-                className="h-5 w-5 text-[var(--color-brand-cyan)]"
-                aria-hidden="true"
-              />
-              <CardTitle>Podium</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Trophy
+                  className="h-5 w-5 text-[var(--color-brand-cyan)]"
+                  aria-hidden="true"
+                />
+                <CardTitle>Podium</CardTitle>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={pendingActionKeys.has("mark_all_present")}
+                disabled={
+                  pendingActionKeys.has("mark_all_present") ||
+                  (!previewOnly && !organizer.trim())
+                }
+                onClick={() => void sendDraftAction({ type: "mark_all_present" })}
+              >
+                Mark all as played
+              </Button>
             </div>
             <CardDescription>
               Select winning teams among present participants. Teams already on
@@ -1106,8 +1045,8 @@ export function PodiumRanking({
                   options={slotOptions}
                   value={currentHolder !== undefined ? String(currentHolder) : ""}
                   disabled={
-                    isFinished ||
                     pendingActionKeys.has(`slot:${slotPlace}`) ||
+                    pendingActionKeys.has("mark_all_present") ||
                     participatingRows.length === 0 ||
                     (!previewOnly && !organizer.trim())
                   }
@@ -1128,77 +1067,11 @@ export function PodiumRanking({
 
       <Card>
         <TeamActivityTable
-          readOnly={isFinished}
           rows={rows}
           columns={columns}
           caption={`${activity.name} team participation and scores`}
         />
       </Card>
-
-      {isFinished ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-              <CheckCircle2
-                className="h-4 w-4 text-[var(--color-success)]"
-                aria-hidden="true"
-              />
-              <span>
-                This activity is closed. To modify recorded HP, use Corrections.
-              </span>
-            </div>
-            {!previewOnly ? (
-              <Link
-                href="/tech/corrections"
-                className="inline-flex min-h-10 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-              >
-                Open Corrections
-              </Link>
-            ) : null}
-          </div>
-        </Card>
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                Optional end-of-event lock
-              </p>
-              <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                Closing freezes editing here while keeping all recorded HP active. Adjustments after closing go through Corrections.
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              disabled={!previewOnly && !organizer.trim()}
-              onClick={() => {
-                setError(null);
-                setConfirmCloseOpen(true);
-              }}
-            >
-              Close activity
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      <ConfirmDialog
-        open={confirmCloseOpen}
-        onClose={() => {
-          if (!closingActivity) {
-            setConfirmCloseOpen(false);
-          }
-        }}
-        onConfirm={() => void handleCloseActivity()}
-        variant="primary"
-        loading={closingActivity}
-        title="Close activity?"
-        message="Points are already saved to each team's live total. Closing freezes editing so future changes must go through Corrections."
-        confirmLabel="Close activity"
-      />
     </div>
   );
 }

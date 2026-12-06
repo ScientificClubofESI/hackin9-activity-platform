@@ -23,6 +23,9 @@ const draftActionSchema = z.discriminatedUnion("type", [
     place: z.number().int().positive(),
     teamNumber: positiveBigintIdSchema("teamNumber").nullable(),
   }),
+  z.object({
+    type: z.literal("mark_all_present"),
+  }),
 ]);
 
 const bodySchema = z.object({

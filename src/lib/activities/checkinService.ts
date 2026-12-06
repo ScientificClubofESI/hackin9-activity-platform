@@ -1,12 +1,7 @@
 import "server-only";
 import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { invalidateScoreCaches } from "@/lib/cache/serverCache";
-import {
-  finishActivity,
-  getConfiguredEarnedCeiling,
-  MovementError,
-  mapPgError,
-} from "@/lib/movements";
+import { getConfiguredEarnedCeiling, mapPgError } from "@/lib/movements";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import {
   cancelCheckinValidationLiveInTx,
@@ -91,60 +86,6 @@ export async function cancelCheckinValidation(
     });
 
     return snapshot;
-  } catch (err) {
-    throw mapPgError(err);
-  }
-}
-
-/**
- * Closes a check-in activity to freeze further member validation/cancellation.
- * Points are already synchronized live per validation/cancellation, so closing
- * MUST NOT create, modify, or recalculate point_movements.
- */
-export async function commitCheckinActivity(
-  activityId: string,
-  organizer: string,
-): Promise<{
-  activityId: string;
-  finishedAt: string;
-  recordedCount: number;
-}> {
-  try {
-    await verifyOrganizerCached(organizer);
-    const snapshot = await withPgQuery((db) =>
-      loadCheckinSnapshotFast(db, activityId, {
-        ceilingOverride: getConfiguredEarnedCeiling(),
-      }),
-    );
-
-    if (snapshot.activity.status === "finished") {
-      throw new MovementError(
-        "ACTIVITY_FINISHED",
-        409,
-        "This check-in activity is already finished.",
-      );
-    }
-
-    const finished = await finishActivity(activityId);
-    const recordedCount = snapshot.standings.filter(
-      (team) => team.validatedCount >= snapshot.activity.params.min_validated_members,
-    ).length;
-
-    invalidateScoreCaches();
-    void broadcastRealtimeEvent("activity_state_updated", {
-      activityId,
-      status: "finished",
-    });
-    void broadcastRealtimeEvent("ranking_updated", {
-      activityId,
-      status: "finished",
-    });
-
-    return {
-      activityId,
-      finishedAt: finished.finished_at,
-      recordedCount,
-    };
   } catch (err) {
     throw mapPgError(err);
   }

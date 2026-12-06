@@ -554,15 +554,15 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
     });
 
     const closedTx = createFakeTx({ activity: { status: "finished" } });
-    await expect(
-      setTeamPitchStateInTx(
-        closedTx,
-        "shark_tank_pitch",
-        1,
-        { pitched: true, place: null },
-        "Hamza",
-      ),
-    ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
+    const pitchOnFinished = await setTeamPitchStateInTx(
+      closedTx,
+      "shark_tank_pitch",
+      1,
+      { pitched: true, place: null },
+      "Hamza",
+    );
+    expect(pitchOnFinished.activityStatus).toBe("open");
+    expect(pitchOnFinished.updatedRow.points).toBe(4);
   });
 
   it("supports Random Object Game draft podium flow unchanged while isolating pitch mode", async () => {
@@ -607,13 +607,18 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
         },
       },
     });
-    await expect(
-      applyRankingDraftMutation(closedRoTx, "random_object_game", {
+    const draftOnFinished = await applyRankingDraftMutation(
+      closedRoTx,
+      "random_object_game",
+      {
         type: "set_status",
         teamNumber: 1,
         status: "absent",
-      }),
-    ).rejects.toMatchObject({ code: "ACTIVITY_FINISHED", status: 409 });
+      },
+    );
+    expect(
+      draftOnFinished.states.find((s) => s.team_number === 1)?.status,
+    ).toBe("absent");
   });
 
   it("writes live movements on every Random Object Game action, avoids duplicates, and respects earned ceiling", async () => {
@@ -710,7 +715,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
   });
 });
 
-describe("rankingService pitch routes, concurrency lock, broadcasts & closeRankingActivity", () => {
+describe("rankingService pitch routes, concurrency lock, broadcasts & mark_all_present", () => {
   const mockBroadcast = vi.fn();
   const mockRequireTech = vi.fn();
 
@@ -720,7 +725,7 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
     mockRequireTech.mockReset();
   });
 
-  it("enforces activity lock under concurrent setTeamPitchState calls, broadcasts non-blocking, and keeps close-ranking free of movements", async () => {
+  it("enforces activity lock under concurrent setTeamPitchState calls, broadcasts non-blocking, and scores mark_all_present live", async () => {
     let lockChain = Promise.resolve();
     const sharedTx = createFakeTx({ teams: [1, 2, 3], baseTotalByTeam: { 1: 0, 2: 0 } });
     const withLock = async <R>(fn: (tx: TxClient) => Promise<R>): Promise<R> => {
@@ -737,12 +742,6 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       }
     };
 
-    const mockFinishActivity = vi.fn(async (id: string) => ({
-      id,
-      status: "finished" as const,
-      finished_at: "2026-12-04T01:00:00Z",
-    }));
-
     vi.doMock("@/lib/auth/session", () => ({
       requireTechSession: () => mockRequireTech(),
     }));
@@ -756,18 +755,10 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       withPgTransaction: withLock,
       withPgQuery: async (fn: (db: TxClient) => Promise<unknown>) => fn(sharedTx),
     }));
-    vi.doMock("@/lib/movements", async () => {
-      const actual = await vi.importActual<typeof import("@/lib/movements")>(
-        "@/lib/movements",
-      );
-      return {
-        ...actual,
-        finishActivity: mockFinishActivity,
-      };
-    });
 
-    const { setTeamPitchState, closeRankingActivity, commitRankingActivity } =
-      await import("../rankingService");
+    const { setTeamPitchState, mutateRankingDraftState } = await import(
+      "../rankingService"
+    );
 
     // Concurrent calls claiming 1st place for Team 1 and Team 2: only one succeeds, other is 409!
     const [r1, r2] = await Promise.allSettled([
@@ -797,17 +788,12 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       teamNumber: 1,
     });
 
-    // commitRankingActivity refuses shark_tank_pitch
-    await expect(
-      commitRankingActivity("shark_tank_pitch", "Hamza"),
-    ).rejects.toMatchObject({ status: 400 });
-
-    // Close activity on Random Object Game only finishes activity without inserting movements
-    const roMovCountBefore = sharedTx.movements.length;
+    // Mark all as played on Random Object Game creates live movements (+6 HP each) and broadcasts
+    sharedTx.states.length = 0;
     Object.assign(sharedTx.activity, {
       id: "random_object_game",
       rule_type: "ranking",
-      status: "open",
+      status: "finished",
       params: {
         podium_points: [15, 13, 10],
         participation_points: 6,
@@ -815,12 +801,24 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
         absence_points: 0,
       },
     });
-    const roClosed = await commitRankingActivity("random_object_game", "Hamza");
-    expect(roClosed.activityId).toBe("random_object_game");
-    expect(mockFinishActivity).toHaveBeenCalledWith("random_object_game");
-    expect(sharedTx.movements).toHaveLength(roMovCountBefore);
+    const markedAll = await mutateRankingDraftState(
+      "random_object_game",
+      "Hamza",
+      { type: "mark_all_present" },
+    );
+    expect(
+      markedAll.activeMovements.filter(
+        (m) => m.points === 6,
+      ),
+    ).toHaveLength(3);
+    expect(mockBroadcast).toHaveBeenCalledWith("ranking_updated", {
+      activityId: "random_object_game",
+    });
+    expect(mockBroadcast).toHaveBeenCalledWith("activity_state_updated", {
+      activityId: "random_object_game",
+    });
 
-    // closeRankingActivity only calls finishActivity (no new movements created)
+    // Switch sharedTx back to shark_tank_pitch for POST /pitch-state test
     Object.assign(sharedTx.activity, {
       id: "shark_tank_pitch",
       rule_type: "ranking",
@@ -832,11 +830,6 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
         absence_points: 0,
       },
     });
-    const movCountBefore = sharedTx.movements.length;
-    const closed = await closeRankingActivity("shark_tank_pitch", "Hamza");
-    expect(closed.activityId).toBe("shark_tank_pitch");
-    expect(mockFinishActivity).toHaveBeenCalledWith("shark_tank_pitch");
-    expect(sharedTx.movements).toHaveLength(movCountBefore);
 
     // Check POST /pitch-state auth + bigint id coercion
     mockRequireTech.mockResolvedValue({

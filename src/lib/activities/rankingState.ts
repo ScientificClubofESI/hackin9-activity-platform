@@ -46,6 +46,9 @@ export type RankingDraftAction =
       type: "set_podium_slot";
       place: number;
       teamNumber: number | null;
+    }
+  | {
+      type: "mark_all_present";
     };
 
 export interface ActivityTeamStateRecord {
@@ -177,8 +180,8 @@ async function fetchActivityTeamStates(
 }
 
 /**
- * Applies a persisted draft state update for an open ranking activity.
- * Refuses mutations on finished activities, enforces unique podium places,
+ * Applies a persisted draft state update for a ranking activity.
+ * Ignores DB status so scoring is never frozen, enforces unique podium places,
  * and ensures non-participating teams never hold a place.
  */
 export async function applyRankingDraftMutation(
@@ -208,13 +211,6 @@ export async function applyRankingDraftMutation(
       "VALIDATION",
       400,
       `Activity "${activity.id}" does not use the ranking rule.`,
-    );
-  }
-  if (activity.status === "finished") {
-    throw new MovementError(
-      "ACTIVITY_FINISHED",
-      409,
-      "This activity is finished and read-only. Draft changes are blocked; use Corrections to adjust scores.",
     );
   }
 
@@ -269,6 +265,19 @@ export async function applyRankingDraftMutation(
            SET status = EXCLUDED.status,
                place = NULL`,
         [activity.id, action.teamNumber, action.status],
+      );
+    }
+  } else if (action.type === "mark_all_present") {
+    const allTeamsRes = await tx.query<{ number: number | string }>(
+      `SELECT number FROM teams ORDER BY number ASC FOR UPDATE`,
+    );
+    for (const row of allTeamsRes.rows) {
+      await tx.query(
+        `INSERT INTO activity_team_state (activity_id, team_number, status, place)
+         VALUES ($1, $2, 'present', NULL)
+         ON CONFLICT (activity_id, team_number) DO UPDATE
+           SET status = 'present'`,
+        [activity.id, toSafeInt(row.number)],
       );
     }
   } else if (action.type === "set_team_place") {
@@ -403,125 +412,6 @@ export async function applyRankingDraftMutation(
   return { params, states };
 }
 
-/**
- * Fast single-query CTE path for ranking status toggles (`set_status`).
- */
-export async function setRankingStatusFast(
-  db: TxClient,
-  activityId: string,
-  teamNumber: number,
-  status: EffectiveTeamStatus,
-): Promise<{ params: RankingParams; states: ActivityTeamStateRecord[] }> {
-  const res = await db.query<{
-    activity: {
-      id: string;
-      rule_type: string;
-      params: unknown;
-      status: "open" | "finished";
-    } | null;
-    team: { number: number } | null;
-    states: ActivityTeamStateRecord[];
-  }>(
-    `WITH act AS (
-       SELECT id, rule_type, params, status
-       FROM activities
-       WHERE id = $1
-       LIMIT 1
-     ),
-     tm AS (
-       SELECT number FROM teams WHERE number = $2 LIMIT 1
-     ),
-     ups AS (
-       INSERT INTO activity_team_state (activity_id, team_number, status, place)
-       SELECT a.id, t.number, $3, NULL
-       FROM act a
-       CROSS JOIN tm t
-       WHERE a.rule_type = 'ranking'
-         AND a.status = 'open'
-         AND (
-           ($4::boolean = true AND $3 IN ('pitched', 'upcoming', 'absent'))
-           OR ($4::boolean = false AND $3 IN ('present', 'absent'))
-         )
-       ON CONFLICT (activity_id, team_number) DO UPDATE
-         SET status = EXCLUDED.status,
-             place = CASE WHEN $5::boolean THEN activity_team_state.place ELSE NULL END
-       RETURNING team_number, status, place, data
-     ),
-     other_states AS (
-       SELECT team_number, status, place, data
-       FROM activity_team_state
-       WHERE activity_id = $1 AND team_number <> $2
-     ),
-     merged AS (
-       SELECT team_number, status, place, data FROM other_states
-       UNION ALL
-       SELECT team_number, status, place, data FROM ups
-     )
-     SELECT
-       (SELECT row_to_json(act) FROM act) AS activity,
-       (SELECT row_to_json(tm) FROM tm) AS team,
-       COALESCE((SELECT json_agg(m ORDER BY m.team_number ASC) FROM merged m), '[]'::json) AS states`,
-    [
-      activityId,
-      teamNumber,
-      status,
-      // Pre-validate allowed modes cleanly in SQL using params check below; pass mode hints
-      status === "pitched" || status === "upcoming" || status === "absent",
-      status === "pitched" || status === "present",
-    ],
-  );
-
-  const row = res.rows[0];
-  const activity = row?.activity ?? null;
-  if (!activity) {
-    throw new MovementError("NOT_FOUND", 404, "Activity not found.");
-  }
-  if (activity.rule_type !== "ranking") {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      `Activity "${activity.id}" does not use the ranking rule.`,
-    );
-  }
-  if (activity.status === "finished") {
-    throw new MovementError(
-      "ACTIVITY_FINISHED",
-      409,
-      "This activity is finished and read-only. Draft changes are blocked; use Corrections to adjust scores.",
-    );
-  }
-  const parsedParams = rankingParamsSchema.safeParse(activity.params);
-  if (!parsedParams.success) {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      "Activity ranking parameters are invalid.",
-    );
-  }
-  if (parsedParams.data.participation_default === "absent") {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      "Live pitch ranking activities do not use draft mutations.",
-    );
-  }
-  if (!row?.team) {
-    throw new MovementError("NOT_FOUND", 404, `Team ${teamNumber} not found.`);
-  }
-  if (!isAllowedStatusForMode(status, parsedParams.data.participation_default)) {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      `Status "${status}" is not valid for this ranking activity.`,
-    );
-  }
-
-  return {
-    params: parsedParams.data,
-    states: row?.states ?? [],
-  };
-}
-
 interface ActiveRankingMovementRow {
   id: number | string;
   team_number: number | string;
@@ -572,13 +462,6 @@ export async function setTeamPitchStateInTx(
       "VALIDATION",
       400,
       `Activity "${activity.id}" does not use the ranking rule.`,
-    );
-  }
-  if (activity.status === "finished") {
-    throw new MovementError(
-      "ACTIVITY_FINISHED",
-      409,
-      "This activity is closed and read-only. Use Corrections to adjust scores.",
     );
   }
 
@@ -788,7 +671,7 @@ export async function setTeamPitchStateInTx(
       ceilingReached: decision.ceilingReached,
       totalHp,
     },
-    activityStatus: activity.status,
+    activityStatus: "open",
   };
 }
 

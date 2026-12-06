@@ -137,7 +137,7 @@ export default async function ActivityDetailPlaceholderPage({
             params: parsedParams.data,
             min_points: act.min_points,
             max_points: act.max_points,
-            status: act.status as "open" | "finished",
+            status: "open",
           }}
           teams={teams}
           initialStates={initialStates}
@@ -183,7 +183,6 @@ export default async function ActivityDetailPlaceholderPage({
         minPoints={act.min_points}
         maxPoints={act.max_points}
         currencyShort={currencyShort}
-        status={act.status as "open" | "finished"}
         recordedCount={recordedSet.size}
         totalTeams={teams.length}
         action={
@@ -207,7 +206,6 @@ export default async function ActivityDetailPlaceholderPage({
 
       <Card>
         <TeamActivityTable
-          readOnly={act.status === "finished"}
           rows={rows}
           columns={[
             {
