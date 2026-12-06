@@ -73,6 +73,7 @@ export {
   boundsLettersWordsCounter,
   computeLettersWords,
   computeLettersWordsCounter,
+  normalizeLettersWordsParams,
   type ComputeLettersWordsInput,
   type ComputeLettersWordsResult,
   type WordEntryInput,

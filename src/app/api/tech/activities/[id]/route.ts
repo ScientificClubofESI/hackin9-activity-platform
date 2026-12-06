@@ -14,7 +14,7 @@ import { UI_TEXT } from "@/lib/i18n";
 import { createActivityMovements, MovementError } from "@/lib/movements";
 import {
   computeLettersWords,
-  type LettersWordsCounterParams,
+  normalizeLettersWordsParams,
 } from "@/lib/rules";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
@@ -188,7 +188,7 @@ export async function POST(
     )
     .filter((entry) => entry.text.length > 0);
 
-  const ruleParams = activity.params as LettersWordsCounterParams;
+  const ruleParams = normalizeLettersWordsParams(activity.params);
   const computed = computeLettersWords(ruleParams, {
     letters: lettersCount,
     words: normalizedWords,

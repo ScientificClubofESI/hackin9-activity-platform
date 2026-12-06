@@ -31,6 +31,7 @@ import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import {
   computeLettersWords,
+  normalizeLettersWordsParams,
   type LettersWordsCounterParams,
   type WordEntryInput,
 } from "@/lib/rules";
@@ -79,6 +80,7 @@ export interface FindTheWordProps {
   };
   teams: Array<{ number: number; name: string }>;
   initialMovements: ActiveMovement[];
+  initialError?: string | null;
   earnedCeiling?: number | null;
   previewOnly?: boolean;
 }
@@ -113,20 +115,30 @@ function nextWordKey(): string {
 export function FindTheWordView({
   currencyShort,
   activity: initialActivity,
-  teams,
+  teams: initialTeams,
   initialMovements,
+  initialError = null,
   earnedCeiling: initialEarnedCeiling = null,
   previewOnly = false,
 }: FindTheWordProps) {
   const { organizer } = useOrganizer();
-  const [activity, setActivity] = useState(initialActivity);
-  const [movements, setMovements] = useState<ActiveMovement[]>(initialMovements);
+  const [activity, setActivity] = useState(() => ({
+    ...initialActivity,
+    params: normalizeLettersWordsParams(initialActivity.params),
+  }));
+  const [teams, setTeams] = useState<Array<{ number: number; name: string }>>(
+    initialTeams,
+  );
+  const [movements, setMovements] = useState<ActiveMovement[]>(
+    initialMovements ?? [],
+  );
   const [earnedCeiling, setEarnedCeiling] = useState<number | null>(
     initialEarnedCeiling,
   );
   const [draftsByTeam, setDraftsByTeam] = useState<Record<number, TeamDraft>>({});
   const [savingTeam, setSavingTeam] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(initialError);
   const [success, setSuccess] = useState<string | null>(null);
 
   const ceilingNote = formatActivityCeilingNote(earnedCeiling, currencyShort);
@@ -134,38 +146,74 @@ export function FindTheWordView({
     ? organizer || "Organizer Preview"
     : organizer;
 
-  const refresh = useCallback(async () => {
-    if (previewOnly) return;
-    try {
-      const res = await fetch(`/api/tech/activities/${activity.id}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const payload = (await res.json()) as {
-        activity?: {
-          id: string;
-          name: string;
-          min_points: number;
-          max_points: number;
-          status: "open" | "finished";
-          params: LettersWordsCounterParams;
+  const refresh = useCallback(
+    async (options?: { reportError?: boolean }) => {
+      if (previewOnly) return;
+      const reportError = Boolean(options?.reportError);
+      try {
+        const res = reportError
+          ? await apiFetch(`/api/tech/activities/${activity.id}`, {
+              cache: "no-store",
+            })
+          : await fetch(`/api/tech/activities/${activity.id}`, {
+              cache: "no-store",
+            });
+        if (!res.ok) {
+          if (reportError) {
+            setError(UI_TEXT.common.unexpectedError);
+          }
+          return;
+        }
+        const payload = (await res.json()) as {
+          activity?: {
+            id: string;
+            name: string;
+            min_points: number;
+            max_points: number;
+            status: "open" | "finished";
+            params: LettersWordsCounterParams;
+          };
+          teams?: Array<{ number: number; name: string }>;
+          activeMovements?: ActiveMovement[];
+          earnedCeiling?: number | null;
         };
-        activeMovements?: ActiveMovement[];
-        earnedCeiling?: number | null;
-      };
-      if (payload.activity) {
-        setActivity({ ...payload.activity, status: "open" });
+        if (payload.activity) {
+          setActivity({
+            ...payload.activity,
+            status: "open",
+            params: normalizeLettersWordsParams(payload.activity.params),
+          });
+        }
+        if (Array.isArray(payload.teams)) {
+          setTeams(payload.teams);
+        }
+        if (Array.isArray(payload.activeMovements)) {
+          setMovements(payload.activeMovements);
+        }
+        if (payload.earnedCeiling !== undefined) {
+          setEarnedCeiling(payload.earnedCeiling);
+        }
+        if (reportError) {
+          setError(null);
+        }
+      } catch {
+        if (reportError) {
+          setError(UI_TEXT.common.unexpectedError);
+        }
       }
-      if (payload.activeMovements) {
-        setMovements(payload.activeMovements);
-      }
-      if (payload.earnedCeiling !== undefined) {
-        setEarnedCeiling(payload.earnedCeiling);
-      }
-    } catch {
-      // Transient background refresh failure is non-fatal
+    },
+    [activity.id, previewOnly],
+  );
+
+  async function handleRetry() {
+    if (retrying || previewOnly) return;
+    setRetrying(true);
+    try {
+      await refresh({ reportError: true });
+    } finally {
+      setRetrying(false);
     }
-  }, [activity.id, previewOnly]);
+  }
 
   useRealtimeChannel({
     enabled: !previewOnly,
@@ -434,7 +482,24 @@ export function FindTheWordView({
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
+      {error ? (
+        <Alert variant="error">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            {!previewOnly ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={retrying}
+                onClick={() => void handleRetry()}
+              >
+                Retry
+              </Button>
+            ) : null}
+          </div>
+        </Alert>
+      ) : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 
       <Card>

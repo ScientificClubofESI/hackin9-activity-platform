@@ -367,4 +367,232 @@ describe("Find the Word live-only behavior & deleted finish flow", () => {
     const body2 = await res2.json();
     expect(body2.points).toBe(20); // capped at 20
   });
+
+  it("renders /tech/activities/find_the_word directly without self-redirect loop and handles DB errors gracefully", async () => {
+    const redirectMock = vi.fn((url: string) => {
+      throw new Error(`NEXT_REDIRECT:${url}`);
+    });
+    const notFoundMock = vi.fn(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+
+    vi.doMock("next/navigation", () => ({
+      redirect: redirectMock,
+      notFound: notFoundMock,
+    }));
+
+    let lookupResult: { data: { id: string } | null; error: unknown } = {
+      data: { id: "find_the_word" },
+      error: null,
+    };
+    let activityResult: {
+      data: Record<string, unknown> | null;
+      error: unknown;
+    } = {
+      data: {
+        id: "find_the_word",
+        name: "Find the Word",
+        sort_order: 2,
+        rule_type: "letters_words_counter",
+        params: PARAMS,
+        min_points: 0,
+        max_points: 20,
+        status: "open",
+      },
+      error: null,
+    };
+    let teamsResult: {
+      data: Array<{ number: number; name: string }> | null;
+      error: unknown;
+    } = {
+      data: [
+        { number: 1, name: "Team Alpha" },
+        { number: 2, name: "Team Beta" },
+      ],
+      error: null,
+    };
+    const movementsResult: { data: unknown[] | null; error: unknown } = {
+      data: [],
+      error: null,
+    };
+
+    vi.doMock("@/lib/config/loader", () => ({
+      getConfig: () => ({
+        settings: { labels: { currency_short: "HP" } },
+        scoring: { team_earned_ceiling: 100 },
+      }),
+    }));
+    vi.doMock("@/lib/activities/checkinService", () => ({
+      getCheckinStandings: vi.fn(),
+    }));
+    vi.doMock("@/lib/activities/counterService", () => ({
+      getCounterSnapshot: vi.fn(),
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      getSupabaseAdminClient: () => ({
+        from(table: string) {
+          if (table === "activities") {
+            return {
+              select(cols: string) {
+                if (cols === "id") {
+                  return {
+                    eq() {
+                      return {
+                        order() {
+                          return {
+                            limit() {
+                              return {
+                                maybeSingle: async () => lookupResult,
+                              };
+                            },
+                          };
+                        },
+                      };
+                    },
+                  };
+                }
+                return {
+                  eq() {
+                    return {
+                      maybeSingle: async () => activityResult,
+                    };
+                  },
+                };
+              },
+            };
+          }
+          if (table === "teams") {
+            return {
+              select() {
+                return {
+                  order: async () => teamsResult,
+                };
+              },
+            };
+          }
+          if (table === "point_movements") {
+            return {
+              select() {
+                return {
+                  eq() {
+                    return {
+                      eq() {
+                        return {
+                          eq() {
+                            return {
+                              order: async () => movementsResult,
+                            };
+                          },
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          }
+          if (table === "activity_team_state") {
+            return {
+              select() {
+                return {
+                  eq: async () => ({ data: [], error: null }),
+                };
+              },
+            };
+          }
+          if (table === "team_totals") {
+            return {
+              select: async () => ({ data: [], error: null }),
+            };
+          }
+          throw new Error(`Unexpected table: ${table}`);
+        },
+      }),
+    }));
+
+    vi.resetModules();
+    const { default: FindTheWordPage } = await import(
+      "@/app/tech/activities/find_the_word/page"
+    );
+    const { ActivityDetailServer } = await import(
+      "@/components/tech/ActivityDetailServer"
+    );
+
+    // 1. Valid id = "find_the_word" renders FindTheWordView directly (NO self-redirect loop)
+    const element = await FindTheWordPage();
+    expect(redirectMock).not.toHaveBeenCalled();
+    expect(notFoundMock).not.toHaveBeenCalled();
+
+    const html = renderToStaticMarkup(
+      await ActivityDetailServer({ id: "find_the_word" }),
+    );
+    expect(element).toBeTruthy();
+    expect(html).toContain("Find the Word");
+    expect(html).toContain("1 · Team Alpha");
+    expect(html).toContain("2 · Team Beta");
+    expect(html).toContain(UI_TEXT.tech.activities.findTheWordLiveNote);
+
+    // 2. Temporary teams/movements error still renders FindTheWordView with Alert + Retry
+    teamsResult = { data: null, error: { message: "transient" } };
+    const degradedHtml = renderToStaticMarkup(
+      await ActivityDetailServer({ id: "find_the_word" }),
+    );
+    expect(degradedHtml).toContain("Find the Word");
+    expect(degradedHtml).toContain("Click Retry to refresh");
+    expect(degradedHtml).toContain("Retry");
+
+    // 3. Transient activity query error renders graceful Alert instead of false 404 or crash
+    activityResult = { data: null, error: { message: "timeout" } };
+    const errHtml = renderToStaticMarkup(
+      await ActivityDetailServer({ id: "find_the_word" }),
+    );
+    expect(errHtml).toContain(UI_TEXT.common.unexpectedError);
+    expect(notFoundMock).not.toHaveBeenCalled();
+
+    // 4. Genuine missing activity calls notFound()
+    activityResult = { data: null, error: null };
+    await expect(
+      ActivityDetailServer({ id: "find_the_word" }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+
+    // 5. Custom alias ID redirects safely without looping; missing activity redirects to hub
+    lookupResult = { data: { id: "custom_ftw" }, error: null };
+    await expect(FindTheWordPage()).rejects.toThrow(
+      "NEXT_REDIRECT:/tech/activities/custom_ftw",
+    );
+
+    lookupResult = { data: null, error: null };
+    await expect(FindTheWordPage()).rejects.toThrow(
+      "NEXT_REDIRECT:/tech/activities",
+    );
+
+    // 6. Temporary lookup failure renders Alert instead of blank/500
+    lookupResult = { data: null, error: { message: "db down" } };
+    const lookupErrEl = await FindTheWordPage();
+    const lookupErrHtml = renderToStaticMarkup(lookupErrEl);
+    expect(lookupErrHtml).toContain(UI_TEXT.common.unexpectedError);
+  });
+
+  it("normalizes partial letters_words_counter params safely without NaN", async () => {
+    const { normalizeLettersWordsParams, computeLettersWords } = await import(
+      "@/lib/rules"
+    );
+    const normalized = normalizeLettersWordsParams({
+      points_per_letter: 2,
+      floor_points: 5,
+    });
+    expect(normalized).toEqual({
+      points_per_letter: 2,
+      points_per_word: 0,
+      floor_points: 5,
+      cap_points: 5,
+      absence_points: 0,
+    });
+    expect(
+      computeLettersWords(normalized, {
+        letters: 1,
+        words: [{ text: "TEST", valid: true }],
+      }).points,
+    ).toBe(5);
+  });
 });

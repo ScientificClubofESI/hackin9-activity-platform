@@ -11,6 +11,34 @@ function assertNonNegativeInt(value: number, fieldName: string): void {
   }
 }
 
+function toSafeNonNegInt(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.floor(num);
+}
+
+/**
+ * Safely normalizes `letters_words_counter` params so partial/missing DB fields
+ * never produce NaN or crash client/server scoring calculations.
+ */
+export function normalizeLettersWordsParams(
+  raw: unknown,
+): LettersWordsCounterParams {
+  const rec =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const floor_points = toSafeNonNegInt(rec.floor_points, 0);
+  const cap_points = Math.max(floor_points, toSafeNonNegInt(rec.cap_points, 0));
+  return {
+    points_per_letter: toSafeNonNegInt(rec.points_per_letter, 0),
+    points_per_word: toSafeNonNegInt(rec.points_per_word, 0),
+    floor_points,
+    cap_points,
+    absence_points: toSafeNonNegInt(rec.absence_points, 0),
+  };
+}
+
 export function computeLettersWordsCounter(
   params: LettersWordsCounterParams,
   input: LettersWordsCounterInput,
