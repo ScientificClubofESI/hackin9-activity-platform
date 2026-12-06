@@ -68,7 +68,7 @@ const SAMPLE_ROWS: SampleRow[] = [
     name: "Team Bravo",
     status: "upcoming",
     points: 52,
-    note: "Shark Tank Pitch: 2nd place (13 HP).",
+    note: "Shark Tank Pitch: 2nd place (24 HP).",
   },
   {
     teamNumber: 3,
@@ -120,11 +120,11 @@ export function DesignShowcase() {
       checkin: "+15 HP",
       findTheWord: "+18 HP",
       secretCard: "+12 HP",
-      sharkTank: "+15 HP",
-      randomObject: "+14 HP",
+      sharkTank: "+34 HP",
+      randomObject: "+10 HP",
       purchases: "-10 HP",
       transfers: "+10 HP",
-      total: "74 HP",
+      total: "89 HP",
     },
     {
       teamNumber: 2,
@@ -132,11 +132,11 @@ export function DesignShowcase() {
       checkin: "+15 HP",
       findTheWord: "+11 HP",
       secretCard: "+16 HP",
-      sharkTank: "+13 HP",
-      randomObject: "+4 HP",
+      sharkTank: "+24 HP",
+      randomObject: "+6 HP",
       purchases: "-45 HP",
       transfers: "-10 HP",
-      total: "4 HP",
+      total: "17 HP",
     },
     {
       teamNumber: 3,
@@ -144,11 +144,11 @@ export function DesignShowcase() {
       checkin: "+5 HP",
       findTheWord: "+20 HP",
       secretCard: "+8 HP",
-      sharkTank: "+10 HP",
-      randomObject: "+24 HP",
+      sharkTank: "+14 HP",
+      randomObject: "+13 HP",
       purchases: "0 HP",
       transfers: "0 HP",
-      total: "67 HP",
+      total: "60 HP",
     },
   ];
 
@@ -800,13 +800,13 @@ export function DesignShowcase() {
               name: "Shark Tank Pitch — Live Pitch Mode",
               rule_type: "ranking",
               params: {
-                podium_points: [15, 13, 10],
-                participation_points: 6,
+                podium_points: [34, 24, 14],
+                participation_points: 4,
                 participation_default: "absent",
                 absence_points: 0,
               },
               min_points: 0,
-              max_points: 15,
+              max_points: 34,
               status: "open",
             }}
             teams={[
@@ -821,14 +821,14 @@ export function DesignShowcase() {
               { team_number: 3, status: "pitched", place: null, data: {} },
             ]}
             initialMovements={[
-              { team_number: 1, points: 15, entered_by: "Hamza" },
-              { team_number: 2, points: 13, entered_by: "Hamza" },
-              { team_number: 3, points: 6, entered_by: "Hamza" },
+              { team_number: 1, points: 34, entered_by: "Hamza" },
+              { team_number: 2, points: 24, entered_by: "Hamza" },
+              { team_number: 3, points: 4, entered_by: "Hamza" },
             ]}
             initialTotals={[
-              { team_number: 1, total: 35 },
-              { team_number: 2, total: 28 },
-              { team_number: 3, total: 16 },
+              { team_number: 1, total: 54 },
+              { team_number: 2, total: 39 },
+              { team_number: 3, total: 14 },
               { team_number: 4, total: 10 },
             ]}
             currencyShort="HP"
@@ -841,13 +841,13 @@ export function DesignShowcase() {
               name: "Podium Ranking — Participation Default: Present",
               rule_type: "ranking",
               params: {
-                podium_points: [34, 24, 14],
-                participation_points: 4,
+                podium_points: [15, 13, 10],
+                participation_points: 6,
                 participation_default: "present",
                 absence_points: 0,
               },
               min_points: 0,
-              max_points: 34,
+              max_points: 15,
               status: "open",
             }}
             teams={[
@@ -863,14 +863,14 @@ export function DesignShowcase() {
               { team_number: 4, status: "absent", place: null, data: {} },
             ]}
             initialMovements={[
-              { team_number: 1, points: 34, entered_by: "Hamza" },
-              { team_number: 2, points: 4, entered_by: "Hamza" },
-              { team_number: 3, points: 4, entered_by: "Hamza" },
+              { team_number: 1, points: 15, entered_by: "Hamza" },
+              { team_number: 2, points: 6, entered_by: "Hamza" },
+              { team_number: 3, points: 6, entered_by: "Hamza" },
             ]}
             initialTotals={[
-              { team_number: 1, total: 54 },
-              { team_number: 2, total: 14 },
-              { team_number: 3, total: 14 },
+              { team_number: 1, total: 35 },
+              { team_number: 2, total: 16 },
+              { team_number: 3, total: 16 },
               { team_number: 4, total: 10 },
             ]}
             earnedCeiling={100}

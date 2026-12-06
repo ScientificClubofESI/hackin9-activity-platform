@@ -59,8 +59,8 @@ function createFakeTx(initial?: {
     rule_type: initial?.activity?.rule_type ?? "ranking",
     status: initial?.activity?.status ?? "open",
     params: initial?.activity?.params ?? {
-      podium_points: [15, 13, 10],
-      participation_points: 6,
+      podium_points: [34, 24, 14],
+      participation_points: 4,
       participation_default: "absent",
       absence_points: 0,
     },
@@ -354,15 +354,15 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
 
     const scale = formatPitchRankingScale(
       {
-        podium_points: [15, 13, 10],
-        participation_points: 6,
+        podium_points: [34, 24, 14],
+        participation_points: 4,
         participation_default: "absent",
         absence_points: 0,
       },
       "HP",
     );
     expect(scale).toBe(
-      "1st: 15 HP · 2nd: 13 HP · 3rd: 10 HP · Other teams that pitched: 6 HP · Teams that did not pitch: 0 HP",
+      "1st: 34 HP · 2nd: 24 HP · 3rd: 14 HP · Other teams that pitched: 4 HP · Teams that did not pitch: 0 HP",
     );
     expect(scale.toLowerCase()).not.toContain("absent");
   });
@@ -370,7 +370,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
   it("handles live Shark Tank Pitch lifecycle (Pitched -> Place -> Change Place -> Undo -> Re-pitch) via replaces_id chains", async () => {
     const tx = createFakeTx({ baseTotalByTeam: { 1: 10 } });
 
-    // 1. Mark pitched -> +6 HP, 1 active movement, team total 16
+    // 1. Mark pitched -> +4 HP, 1 active movement, team total 14
     const step1 = await setTeamPitchStateInTx(
       tx,
       "shark_tank_pitch",
@@ -383,16 +383,16 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       teamName: "Team 1",
       status: "pitched",
       place: null,
-      points: 6,
-      computedPoints: 6,
+      points: 4,
+      computedPoints: 4,
       capped: false,
       ceilingReached: false,
-      totalHp: 16,
+      totalHp: 14,
     });
     expect(tx.movements).toHaveLength(1);
     expect(tx.movements[0]).toMatchObject({
       id: 1,
-      points: 6,
+      points: 4,
       status: "active",
       replaces_id: null,
       result: { status: "pitched", participated: true, place: null, tier: "participation" },
@@ -406,10 +406,10 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { pitched: true, place: null },
       "Hamza",
     );
-    expect(noop.updatedRow.totalHp).toBe(16);
+    expect(noop.updatedRow.totalHp).toBe(14);
     expect(tx.movements).toHaveLength(1);
 
-    // 3. Assign 1st place -> cancels id=1, inserts id=2 (+15 HP) with replaces_id=1
+    // 3. Assign 1st place -> cancels id=1, inserts id=2 (+34 HP) with replaces_id=1
     const step2 = await setTeamPitchStateInTx(
       tx,
       "shark_tank_pitch",
@@ -420,14 +420,14 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
     expect(step2.updatedRow).toMatchObject({
       status: "pitched",
       place: 1,
-      points: 15,
-      totalHp: 25,
+      points: 34,
+      totalHp: 44,
     });
     expect(tx.movements.filter((m) => m.status === "active")).toHaveLength(1);
     expect(tx.movements[0]).toMatchObject({ id: 1, status: "cancelled", cancelled_by: "Hamza" });
-    expect(tx.movements[1]).toMatchObject({ id: 2, status: "active", points: 15, replaces_id: 1 });
+    expect(tx.movements[1]).toMatchObject({ id: 2, status: "active", points: 34, replaces_id: 1 });
 
-    // 4. Change place 1st -> 2nd -> cancels id=2, inserts id=3 (+13 HP) with replaces_id=2
+    // 4. Change place 1st -> 2nd -> cancels id=2, inserts id=3 (+24 HP) with replaces_id=2
     const step3 = await setTeamPitchStateInTx(
       tx,
       "shark_tank_pitch",
@@ -435,9 +435,9 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { pitched: true, place: 2 },
       "Hamza",
     );
-    expect(step3.updatedRow).toMatchObject({ place: 2, points: 13, totalHp: 23 });
+    expect(step3.updatedRow).toMatchObject({ place: 2, points: 24, totalHp: 34 });
     expect(tx.movements.filter((m) => m.status === "active")).toHaveLength(1);
-    expect(tx.movements[2]).toMatchObject({ id: 3, status: "active", points: 13, replaces_id: 2 });
+    expect(tx.movements[2]).toMatchObject({ id: 3, status: "active", points: 24, replaces_id: 2 });
 
     // 5. Undo -> cancels id=3 WITHOUT inserting a new row and clears place
     const step4 = await setTeamPitchStateInTx(
@@ -468,7 +468,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { pitched: true, place: 2 },
       "Hamza",
     );
-    expect(team2Step.updatedRow).toMatchObject({ teamNumber: 2, place: 2, points: 13 });
+    expect(team2Step.updatedRow).toMatchObject({ teamNumber: 2, place: 2, points: 24 });
   });
 
   it("refuses duplicate places across teams and refuses places for non-pitched teams", async () => {
@@ -510,7 +510,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { pitched: true, place: 2 },
       "Hamza",
     );
-    expect(ok.updatedRow).toMatchObject({ teamNumber: 3, place: 2, points: 13 });
+    expect(ok.updatedRow).toMatchObject({ teamNumber: 3, place: 2, points: 24 });
   });
 
   it("maps deferred negative-total DB error on Undo when team spent points and blocks closed activities", async () => {
@@ -570,8 +570,8 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       activity: {
         id: "random_object_game",
         params: {
-          podium_points: [34, 24, 14],
-          participation_points: 4,
+          podium_points: [15, 13, 10],
+          participation_points: 6,
           participation_default: "present",
           absence_points: 0,
         },
@@ -600,8 +600,8 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
         id: "random_object_game",
         status: "finished",
         params: {
-          podium_points: [34, 24, 14],
-          participation_points: 4,
+          podium_points: [15, 13, 10],
+          participation_points: 6,
           participation_default: "present",
           absence_points: 0,
         },
@@ -621,8 +621,8 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       activity: {
         id: "random_object_game",
         params: {
-          podium_points: [34, 24, 14],
-          participation_points: 4,
+          podium_points: [15, 13, 10],
+          participation_points: 6,
           participation_default: "present",
           absence_points: 0,
         },
@@ -646,7 +646,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       ],
     });
 
-    // 1. Set 1st place -> Team 1 gets +34, Team 2 gets +4, Team 3 is capped at 2 HP (ceiling 100) while open
+    // 1. Set 1st place -> Team 1 gets +15, Team 2 gets +6, Team 3 is capped at 2 HP (ceiling 100) while open
     const first = await mutateRankingLiveInTx(
       tx,
       "random_object_game",
@@ -655,8 +655,8 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { ceilingOverride: 100 },
     );
     expect(first.teamTotals).toEqual([
-      { team_number: 1, total: 34 },
-      { team_number: 2, total: 4 },
+      { team_number: 1, total: 15 },
+      { team_number: 2, total: 6 },
       { team_number: 3, total: 100 },
     ]);
     expect(first.activeMovements).toHaveLength(3);
@@ -681,8 +681,8 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
       { ceilingOverride: 100 },
     );
     expect(swapped.teamTotals).toEqual([
-      { team_number: 1, total: 4 },
-      { team_number: 2, total: 34 },
+      { team_number: 1, total: 6 },
+      { team_number: 2, total: 15 },
       { team_number: 3, total: 100 },
     ]);
     const t3Movs = tx.movements.filter(
@@ -809,8 +809,8 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       rule_type: "ranking",
       status: "open",
       params: {
-        podium_points: [34, 24, 14],
-        participation_points: 4,
+        podium_points: [15, 13, 10],
+        participation_points: 6,
         participation_default: "present",
         absence_points: 0,
       },
@@ -826,8 +826,8 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
       rule_type: "ranking",
       status: "open",
       params: {
-        podium_points: [15, 13, 10],
-        participation_points: 6,
+        podium_points: [34, 24, 14],
+        participation_points: 4,
         participation_default: "absent",
         absence_points: 0,
       },
@@ -866,7 +866,7 @@ describe("rankingService pitch routes, concurrency lock, broadcasts & closeRanki
     expect(json.updatedRow).toMatchObject({
       teamNumber: 3,
       status: "pitched",
-      points: 6,
+      points: 4,
     });
   });
 });

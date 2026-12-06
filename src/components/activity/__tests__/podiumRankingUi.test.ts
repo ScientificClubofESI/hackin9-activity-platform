@@ -141,13 +141,13 @@ const SHARK_PROPS = {
     name: "Shark Tank Pitch",
     rule_type: "ranking" as const,
     params: {
-      podium_points: [15, 13, 10],
-      participation_points: 6,
+      podium_points: [34, 24, 14],
+      participation_points: 4,
       participation_default: "absent" as const,
       absence_points: 0,
     },
     min_points: 0,
-    max_points: 15,
+    max_points: 34,
     status: "open" as const,
   },
   teams: [
@@ -155,9 +155,9 @@ const SHARK_PROPS = {
     { number: 2, name: "Team Beta" },
   ],
   initialStates: [{ team_number: 1, status: "pitched", place: 1, data: {} }],
-  initialMovements: [{ team_number: 1, points: 15, entered_by: "Hamza" }],
+  initialMovements: [{ team_number: 1, points: 34, entered_by: "Hamza" }],
   initialTotals: [
-    { team_number: 1, total: 25 },
+    { team_number: 1, total: 44 },
     { team_number: 2, total: 10 },
   ],
   currencyShort: "HP",
@@ -179,12 +179,13 @@ describe("PodiumRanking UI modes", () => {
     );
 
     expect(html).toContain(
-      "1st: 15 HP · 2nd: 13 HP · 3rd: 10 HP · Other teams that pitched: 6 HP · Teams that did not pitch: 0 HP",
+      "1st: 34 HP · 2nd: 24 HP · 3rd: 14 HP · Other teams that pitched: 4 HP · Teams that did not pitch: 0 HP",
     );
     expect(html).toContain(UI_TEXT.tech.activities.pitchLiveNote);
     expect(html).toContain("1/2 teams pitched");
     expect(html).toContain("Team total");
-    expect(html).toContain("25 HP");
+    expect(html).toContain("44 HP");
+    expect(html).toContain("0–34 HP");
     expect(html).toContain("10 HP");
     expect(html).toContain("Pitched");
     expect(html).toContain("Undo");
@@ -250,7 +251,7 @@ describe("PodiumRanking UI modes", () => {
     )[0];
     team2Select?.props?.onChange?.({ target: { value: "2" } });
 
-    // Resolve seq 2 FIRST (+13 HP, place 2, total 23) and let promise chain finish
+    // Resolve seq 2 FIRST (+24 HP, place 2, total 34) and let promise chain finish
     resolveSecond({
       ok: true,
       json: async () => ({
@@ -260,14 +261,14 @@ describe("PodiumRanking UI modes", () => {
           teamName: "Team Beta",
           status: "pitched",
           place: 2,
-          points: 13,
-          totalHp: 23,
+          points: 24,
+          totalHp: 34,
         },
       }),
     });
     for (let i = 0; i < 6; i++) await Promise.resolve();
 
-    // Resolve stale seq 1 LATER (+6 HP, place null, total 16) -> ignored!
+    // Resolve stale seq 1 LATER (+4 HP, place null, total 14) -> ignored!
     resolveFirst({
       ok: true,
       json: async () => ({
@@ -277,8 +278,8 @@ describe("PodiumRanking UI modes", () => {
           teamName: "Team Beta",
           status: "pitched",
           place: null,
-          points: 6,
-          totalHp: 16,
+          points: 4,
+          totalHp: 14,
         },
       }),
     });
@@ -289,11 +290,11 @@ describe("PodiumRanking UI modes", () => {
     expect(rows[1]).toMatchObject({
       participating: true,
       place: 2,
-      points: 13,
-      totalHp: 23,
+      points: 24,
+      totalHp: 34,
     });
 
-    // Undo fails with negative-total 409 -> rolls back Team 2 to place 2 (+13 / 23 HP) and renders error Alert
+    // Undo fails with negative-total 409 -> rolls back Team 2 to place 2 (+24 / 34 HP) and renders error Alert
     mockApiFetch.mockResolvedValueOnce({
       ok: false,
       json: async () => ({
@@ -320,8 +321,8 @@ describe("PodiumRanking UI modes", () => {
     expect(rolledRows[1]).toMatchObject({
       participating: true,
       place: 2,
-      points: 13,
-      totalHp: 23,
+      points: 24,
+      totalHp: 34,
     });
     expect(placeCol).toBeDefined();
   });
@@ -334,13 +335,13 @@ describe("PodiumRanking UI modes", () => {
           name: "Random Object Game",
           rule_type: "ranking",
           params: {
-            podium_points: [34, 24, 14],
-            participation_points: 4,
+            podium_points: [15, 13, 10],
+            participation_points: 6,
             participation_default: "present",
             absence_points: 0,
           },
           min_points: 0,
-          max_points: 34,
+          max_points: 15,
           status: "open",
         },
         teams: [
@@ -352,20 +353,21 @@ describe("PodiumRanking UI modes", () => {
           { team_number: 1, status: "present", place: 1, data: {} },
         ],
         initialMovements: [
-          { team_number: 1, points: 34, entered_by: "Hamza" },
-          { team_number: 2, points: 4, entered_by: "Hamza" },
-          { team_number: 3, points: 4, entered_by: "Hamza" },
+          { team_number: 1, points: 15, entered_by: "Hamza" },
+          { team_number: 2, points: 6, entered_by: "Hamza" },
+          { team_number: 3, points: 6, entered_by: "Hamza" },
         ],
         initialTotals: [
-          { team_number: 1, total: 34 },
-          { team_number: 2, total: 4 },
-          { team_number: 3, total: 4 },
+          { team_number: 1, total: 15 },
+          { team_number: 2, total: 6 },
+          { team_number: 3, total: 6 },
         ],
         currencyShort: "HP",
       }),
     );
 
     expect(html).toContain(UI_TEXT.tech.activities.rankingLiveNote);
+    expect(html).toContain("0–15 HP");
     expect(html).toContain("Podium");
     expect(html).toContain("3/3 teams present");
     expect(html).toContain(">Team total<");

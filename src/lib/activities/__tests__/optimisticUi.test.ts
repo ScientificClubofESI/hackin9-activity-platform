@@ -136,8 +136,8 @@ describe("Optimistic UI helpers and race protection", () => {
 
   it("handles optimistic Shark Tank Pitch updates, points deltas, and server merges", () => {
     const sharkParams = {
-      podium_points: [15, 13, 10],
-      participation_points: 6,
+      podium_points: [34, 24, 14],
+      participation_points: 4,
       participation_default: "absent" as const,
       absence_points: 0,
     };
@@ -149,24 +149,24 @@ describe("Optimistic UI helpers and race protection", () => {
 
     const pitched = applyOptimisticPitchChange(base, sharkParams, 1, true, null);
     expect(pitched.states.find((s) => s.team_number === 1)?.status).toBe("pitched");
-    expect(pitched.movements.find((m) => m.team_number === 1)?.points).toBe(6);
-    expect(pitched.totalsByTeam[1]).toBe(26);
+    expect(pitched.movements.find((m) => m.team_number === 1)?.points).toBe(4);
+    expect(pitched.totalsByTeam[1]).toBe(24);
 
     const podium1 = applyOptimisticPitchChange(pitched, sharkParams, 1, true, 1);
     expect(podium1.states.find((s) => s.team_number === 1)?.place).toBe(1);
-    expect(podium1.movements.find((m) => m.team_number === 1)?.points).toBe(15);
-    expect(podium1.totalsByTeam[1]).toBe(35);
+    expect(podium1.movements.find((m) => m.team_number === 1)?.points).toBe(34);
+    expect(podium1.totalsByTeam[1]).toBe(54);
 
     const merged = mergePitchServerRow(podium1, {
       teamNumber: 1,
       teamName: "Alpha",
       status: "pitched",
       place: 2,
-      points: 13,
-      totalHp: 33,
+      points: 24,
+      totalHp: 44,
     });
     expect(merged.states.find((s) => s.team_number === 1)?.place).toBe(2);
-    expect(merged.totalsByTeam[1]).toBe(33);
+    expect(merged.totalsByTeam[1]).toBe(44);
 
     const undone = applyOptimisticPitchChange(merged, sharkParams, 1, false, null);
     expect(undone.states.find((s) => s.team_number === 1)).toMatchObject({

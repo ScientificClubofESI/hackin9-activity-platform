@@ -75,13 +75,13 @@ function buildValidConfig() {
         rule_type: "ranking",
         input_mode: "ranking_podium",
         params: {
-          podium_points: [15, 13, 10],
-          participation_points: 6,
+          podium_points: [34, 24, 14],
+          participation_points: 4,
           participation_default: "absent",
           absence_points: 0,
         },
         min_points: 0,
-        max_points: 15,
+        max_points: 34,
       },
       {
         id: "random_object_game",
@@ -90,13 +90,13 @@ function buildValidConfig() {
         rule_type: "ranking",
         input_mode: "ranking_podium",
         params: {
-          podium_points: [34, 24, 14],
-          participation_points: 4,
+          podium_points: [15, 13, 10],
+          participation_points: 6,
           participation_default: "present",
           absence_points: 0,
         },
         min_points: 0,
-        max_points: 34,
+        max_points: 15,
       },
       {
         id: "secret_card_deduction",
@@ -184,7 +184,7 @@ describe("hackinConfigSchema", () => {
 
     const badPodium = buildValidConfig();
     (badPodium.activities[2].params as { podium_points: number[] }).podium_points = [
-      10, 15, 10,
+      14, 24, 14,
     ];
     expect(() => parseAndValidateConfig(badPodium)).toThrow(
       /ordered from highest to lowest/,

@@ -123,40 +123,40 @@ describe("rule engine", () => {
 
   describe("ranking (Shark Tank Pitch & Random Object Game)", () => {
     const sharkTank = {
-      podium_points: [15, 13, 10],
-      participation_points: 6,
+      podium_points: [34, 24, 14],
+      participation_points: 4,
       participation_default: "absent" as const,
       absence_points: 0,
     };
 
     const randomObject = {
-      podium_points: [34, 24, 14],
-      participation_points: 4,
+      podium_points: [15, 13, 10],
+      participation_points: 6,
       participation_default: "present" as const,
       absence_points: 0,
     };
 
-    it("awards podium points and participation points for Shark Tank Pitch", () => {
+    it("awards podium points (34/24/14) and participation points (4) for Shark Tank Pitch", () => {
       expect(
         computeRanking(sharkTank, { participated: true, place: 1 }).value,
-      ).toBe(15);
+      ).toBe(34);
       expect(
         computeRanking(sharkTank, { participated: true, place: 2 }).value,
-      ).toBe(13);
+      ).toBe(24);
       expect(
         computeRanking(sharkTank, { participated: true, place: 3 }).value,
-      ).toBe(10);
+      ).toBe(14);
       expect(
         computeRanking(sharkTank, { participated: true, place: 4 }).value,
-      ).toBe(6);
+      ).toBe(4);
       expect(computeRanking(sharkTank, {}).value).toBe(0);
     });
 
-    it("defaults to present for Random Object Game and scores 34/24/14/4/0", () => {
-      expect(computeRanking(randomObject, { place: 1 }).value).toBe(34);
-      expect(computeRanking(randomObject, { place: 2 }).value).toBe(24);
-      expect(computeRanking(randomObject, { place: 3 }).value).toBe(14);
-      expect(computeRanking(randomObject, {}).value).toBe(4);
+    it("defaults to present for Random Object Game and scores 15/13/10/6/0", () => {
+      expect(computeRanking(randomObject, { place: 1 }).value).toBe(15);
+      expect(computeRanking(randomObject, { place: 2 }).value).toBe(13);
+      expect(computeRanking(randomObject, { place: 3 }).value).toBe(10);
+      expect(computeRanking(randomObject, {}).value).toBe(6);
       expect(computeRanking(randomObject, { participated: false }).value).toBe(0);
     });
   });
@@ -200,14 +200,14 @@ describe("rule engine", () => {
           absence_points: 0,
         }),
         computeActivityBounds("ranking", {
-          podium_points: [15, 13, 10],
-          participation_points: 6,
+          podium_points: [34, 24, 14],
+          participation_points: 4,
           participation_default: "absent",
           absence_points: 0,
         }),
         computeActivityBounds("ranking", {
-          podium_points: [34, 24, 14],
-          participation_points: 4,
+          podium_points: [15, 13, 10],
+          participation_points: 6,
           participation_default: "present",
           absence_points: 0,
         }),

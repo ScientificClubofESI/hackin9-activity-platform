@@ -1,41 +1,92 @@
 import { describe, expect, it } from "vitest";
 import {
+  boundsRanking,
+  computeActivityBounds,
   computeRankingBatch,
   getRequiredPodiumPlaces,
   validateRankingCompletion,
 } from "@/lib/rules";
 
 const sharkTankParams = {
-  podium_points: [15, 13, 10],
-  participation_points: 6,
+  podium_points: [34, 24, 14],
+  participation_points: 4,
   participation_default: "absent" as const,
   absence_points: 0,
 };
 
 const randomObjectParams = {
-  podium_points: [34, 24, 14],
-  participation_points: 4,
+  podium_points: [15, 13, 10],
+  participation_points: 6,
   participation_default: "present" as const,
   absence_points: 0,
 };
 
 describe("computeRankingBatch & validateRankingCompletion", () => {
-  it("awards podium points, others participation points, and 0 for non-participating", () => {
-    const res = computeRankingBatch(sharkTankParams, [
+  it("awards 34/24/14/4/0 for Shark Tank Pitch and 15/13/10/6/0 for Random Object Game", () => {
+    const inputs = [
       { teamNumber: 1, participating: true, place: 1 },
       { teamNumber: 2, participating: true, place: 2 },
       { teamNumber: 3, participating: true, place: 3 },
       { teamNumber: 4, participating: true, place: null },
       { teamNumber: 5, participating: false, place: null },
+    ];
+
+    const sharkRes = computeRankingBatch(sharkTankParams, inputs);
+    expect(sharkRes.map((r) => [r.teamNumber, r.points, r.tier])).toEqual([
+      [1, 34, "podium"],
+      [2, 24, "podium"],
+      [3, 14, "podium"],
+      [4, 4, "participation"],
+      [5, 0, "absent"],
     ]);
 
-    expect(res.map((r) => [r.teamNumber, r.points, r.tier])).toEqual([
+    const randomRes = computeRankingBatch(randomObjectParams, inputs);
+    expect(randomRes.map((r) => [r.teamNumber, r.points, r.tier])).toEqual([
       [1, 15, "podium"],
       [2, 13, "podium"],
       [3, 10, "podium"],
       [4, 6, "participation"],
       [5, 0, "absent"],
     ]);
+  });
+
+  it("swaps computed scores cleanly when params are swapped and derives badge min/max strictly from params", () => {
+    const inputs = [
+      { teamNumber: 1, participating: true, place: 1 },
+      { teamNumber: 2, participating: true, place: 2 },
+      { teamNumber: 3, participating: true, place: 3 },
+      { teamNumber: 4, participating: true, place: null },
+      { teamNumber: 5, participating: false, place: null },
+    ];
+
+    const a = computeRankingBatch(sharkTankParams, inputs).map((r) => r.points);
+    const b = computeRankingBatch(randomObjectParams, inputs).map((r) => r.points);
+    const aWithB = computeRankingBatch(randomObjectParams, inputs).map(
+      (r) => r.points,
+    );
+    const bWithA = computeRankingBatch(sharkTankParams, inputs).map(
+      (r) => r.points,
+    );
+
+    expect(aWithB).toEqual(b);
+    expect(bWithA).toEqual(a);
+
+    expect(boundsRanking(sharkTankParams)).toEqual({
+      min_points: 0,
+      max_points: 34,
+    });
+    expect(boundsRanking(randomObjectParams)).toEqual({
+      min_points: 0,
+      max_points: 15,
+    });
+    expect(computeActivityBounds("ranking", sharkTankParams)).toEqual({
+      min_points: 0,
+      max_points: 34,
+    });
+    expect(computeActivityBounds("ranking", randomObjectParams)).toEqual({
+      min_points: 0,
+      max_points: 15,
+    });
   });
 
   it("handles fewer than 3 participating teams by requiring only available places", () => {

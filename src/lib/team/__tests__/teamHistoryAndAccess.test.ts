@@ -128,7 +128,7 @@ describe("global ranking & team history presentation", () => {
         id: 2,
         team_number: 1,
         kind: "activity",
-        points: 10,
+        points: 14,
         status: "cancelled",
         activity_id: "shark_tank_pitch",
         label: null,
