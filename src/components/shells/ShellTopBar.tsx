@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Badge, BrandLogo } from "@/components/ui";
+import {
+  Badge,
+  BrandLogo,
+  PageContainer,
+  type PageContainerVariant,
+} from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { HeaderMenu } from "./HeaderMenu";
 
@@ -21,8 +26,8 @@ export interface ShellTopBarProps {
   mobileTriggerWarning?: boolean;
   /** Accessible label for the mobile menu trigger. */
   mobileMenuLabel?: string;
-  /** Container width class matching the enclosing shell. */
-  maxWidthClass?: string;
+  /** Container width token variant matching the enclosing shell. */
+  containerVariant?: PageContainerVariant;
 }
 
 /**
@@ -39,12 +44,13 @@ export function ShellTopBar({
   mobileTriggerLabel,
   mobileTriggerWarning = false,
   mobileMenuLabel = "Account and organizer menu",
-  maxWidthClass = "max-w-5xl",
+  containerVariant = "fluid",
 }: ShellTopBarProps) {
   return (
     <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-      <div
-        className={`mx-auto flex w-full ${maxWidthClass} flex-nowrap items-center justify-between gap-[var(--space-2)] px-[var(--space-4)] py-[var(--space-3)] md:gap-[var(--space-5)] lg:gap-[var(--space-6)]`}
+      <PageContainer
+        variant={containerVariant}
+        className="flex flex-nowrap items-center justify-between gap-[var(--space-2)] py-[var(--space-3)] md:gap-[var(--space-5)] lg:gap-[var(--space-6)]"
       >
         {/* Zone 1: Brand logo link + quiet secondary role badge */}
         <div className="flex min-w-0 shrink-0 items-center gap-[var(--space-3)]">
@@ -84,7 +90,7 @@ export function ShellTopBar({
             </HeaderMenu>
           </div>
         </div>
-      </div>
+      </PageContainer>
     </header>
   );
 }

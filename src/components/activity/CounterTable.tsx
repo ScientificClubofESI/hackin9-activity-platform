@@ -477,7 +477,7 @@ export function CounterTable({
       getSelectedTargetState(row);
 
     return (
-      <div className="min-w-[160px] max-w-[200px]">
+      <div className="w-48">
         <Counter
           label={`Correct digits for ${formatTeamLabel(row.teamNumber, row.teamName)}`}
           hideLabel
@@ -560,7 +560,7 @@ export function CounterTable({
 
     if (isSimpleToggle) {
       return (
-        <div className="min-w-[160px] max-w-[200px]">
+        <div className="w-48">
           <Switch
             label={count > 0 ? "Done" : "Not done"}
             checked={count > 0}
@@ -574,7 +574,7 @@ export function CounterTable({
     }
 
     return (
-      <div className="min-w-[160px] max-w-[200px]">
+      <div className="w-48">
         <Counter
           label={`Successes for ${formatTeamLabel(row.teamNumber, row.teamName)}`}
           hideLabel

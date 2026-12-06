@@ -850,7 +850,7 @@ export function ActivitiesHubView({
           </div>
         </CardHeader>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
           {visibleActivities.map((act) => renderActivityCard(act, false))}
         </div>
       </Card>
@@ -878,7 +878,7 @@ export function ActivitiesHubView({
           </div>
 
           {showHidden ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
               {hiddenActivities.map((act) => renderActivityCard(act, true))}
             </div>
           ) : null}

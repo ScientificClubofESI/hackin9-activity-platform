@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui";
+import { Badge, PageContainer } from "@/components/ui";
 import { LogoutButton } from "./LogoutButton";
 import { ShellTopBar } from "./ShellTopBar";
 
@@ -24,7 +24,7 @@ export function TeamShell({
     <div className="min-h-screen bg-[var(--color-background)]">
       <ShellTopBar
         homeHref="/team"
-        maxWidthClass="max-w-4xl"
+        containerVariant="fluid"
         roleBadge={teamLabel}
         evaluationButton={evaluationButton}
         desktopRight={<LogoutButton />}
@@ -42,9 +42,9 @@ export function TeamShell({
         }
       />
 
-      <main className="mx-auto w-full max-w-3xl px-[var(--space-4)] py-[var(--space-5)]">
+      <PageContainer as="main" variant="fluid" className="py-[var(--space-5)]">
         {children}
-      </main>
+      </PageContainer>
     </div>
   );
 }

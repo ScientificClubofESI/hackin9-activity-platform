@@ -61,7 +61,7 @@ export function CardDescription({
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={`text-[var(--text-sm)] text-[var(--color-text-muted)] ${className}`}
+      className={`max-w-[var(--layout-prose-max)] text-[var(--text-sm)] text-[var(--color-text-muted)] ${className}`}
       {...rest}
     >
       {children}

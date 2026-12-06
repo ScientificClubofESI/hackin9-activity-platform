@@ -93,6 +93,13 @@
   --radius-lg: 20px;
   --radius-pill: 9999px;
 
+  /* Layout */
+  --layout-gutter: clamp(16px, 2.5vw, 48px);
+  --layout-max-width-fluid: 2560px;
+  --layout-max-width-form: 720px;
+  --layout-max-width-narrow: 480px;
+  --layout-prose-max: 75ch;
+
   /* Native dark controls & scrollbars */
   color-scheme: dark;
   --scrollbar-track: #031842;

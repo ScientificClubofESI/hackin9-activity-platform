@@ -1,5 +1,6 @@
 "use client";
 
+import { PageContainer } from "@/components/ui";
 import { EvaluationForm } from "@/components/evaluation/EvaluationForm";
 import type { CurrentEvaluationResponse } from "@/components/evaluation/shared";
 import type { EvaluationClientConfig } from "@/lib/evaluations/validation";
@@ -24,13 +25,13 @@ export function TechEvaluateView({
   return (
     <div className="space-y-5">
       <EvaluationsNav />
-      <div className="mx-auto w-full max-w-3xl">
+      <PageContainer variant="form" centered={false} withGutter={false}>
         <EvaluationForm
           config={config}
           previewState={previewState}
           previewSent={previewSent}
         />
-      </div>
+      </PageContainer>
     </div>
   );
 }

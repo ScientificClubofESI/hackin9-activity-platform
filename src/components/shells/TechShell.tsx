@@ -7,7 +7,7 @@ import {
   useEvaluationWindow,
   type CurrentEvaluationResponse,
 } from "@/components/evaluation/shared";
-import { Badge, Select } from "@/components/ui";
+import { Badge, PageContainer, Select } from "@/components/ui";
 import { validateFreeOrganizerName } from "@/lib/activities/organizerValidation";
 import {
   OrganizerProvider,
@@ -149,7 +149,9 @@ export function TechNav({
       aria-label={UI_TEXT.tech.navTitle}
       className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
     >
-      <div className="mx-auto flex w-full max-w-5xl items-center gap-[var(--space-2)] overflow-x-auto px-[var(--space-4)] py-[var(--space-2)] scrollbar-thin">
+      <PageContainer
+        className="flex items-center gap-[var(--space-2)] overflow-x-auto py-[var(--space-2)] scrollbar-thin"
+      >
         {TECH_NAV_ITEMS.map((item) => {
           const active =
             pathname === item.href ||
@@ -205,7 +207,7 @@ export function TechNav({
             </Link>
           );
         })}
-      </div>
+      </PageContainer>
     </nav>
   );
 }
@@ -226,7 +228,7 @@ function TechShellInner({
     <div className="min-h-screen bg-[var(--color-background)]">
       <ShellTopBar
         homeHref="/tech/activities"
-        maxWidthClass="max-w-5xl"
+        containerVariant="fluid"
         roleBadge={resolvedRoleLabel}
         mobileMenuLabel="Organizer and account menu"
         mobileTriggerLabel={organizer || UI_TEXT.tech.organizerLabel}
@@ -259,9 +261,9 @@ function TechShellInner({
         previewEvaluationState={previewEvaluationState}
       />
 
-      <main className="mx-auto w-full max-w-5xl px-[var(--space-4)] py-[var(--space-5)]">
+      <PageContainer as="main" variant="fluid" className="py-[var(--space-5)]">
         {children}
-      </main>
+      </PageContainer>
     </div>
   );
 }

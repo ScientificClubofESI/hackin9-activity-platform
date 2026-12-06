@@ -37,6 +37,7 @@ import {
   Input,
   LiveConnectionBadge,
   Modal,
+  PageContainer,
   Select,
   type SelectOtherValue,
   Spinner,
@@ -163,7 +164,10 @@ export function DesignShowcase() {
   return (
     <div className="min-h-screen bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
+        <PageContainer
+          variant="fluid"
+          className="flex items-center justify-between gap-3 py-4"
+        >
           <div className="flex items-center gap-3">
             <BrandLogo variant="textual" height={30} />
             <Badge variant="cyan">{`${PRODUCT_NAME} · DESIGN SYSTEM`}</Badge>
@@ -171,10 +175,10 @@ export function DesignShowcase() {
           <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
             Development-only visual review
           </span>
-        </div>
+        </PageContainer>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
+      <PageContainer as="main" variant="fluid" className="space-y-6 py-8">
         {/* Brand Logos & Tokens */}
         <Card>
           <CardHeader>
@@ -222,6 +226,46 @@ export function DesignShowcase() {
                     {swatch.token}
                   </p>
                 </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Layout Tokens & PageContainer Variants */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Layout Tokens &amp; PageContainer</CardTitle>
+            <CardDescription>
+              Shared responsive container variants bound strictly to tokens in src/styles/theme.css (--layout-gutter, --layout-max-width-fluid, --layout-max-width-form, --layout-max-width-narrow, --layout-prose-max).
+            </CardDescription>
+          </CardHeader>
+
+          <div className="space-y-3">
+            {(
+              [
+                {
+                  variant: "fluid",
+                  label: 'variant="fluid" — Tech & Team Shells (2560px cap + fluid gutter)',
+                },
+                {
+                  variant: "form",
+                  label: 'variant="form" — Evaluations & Form Sub-Blocks (720px max)',
+                },
+                {
+                  variant: "narrow",
+                  label: 'variant="narrow" — Access & Team Setup Shells (480px max)',
+                },
+              ] as const
+            ).map((entry) => (
+              <div
+                key={entry.variant}
+                className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] py-3"
+              >
+                <PageContainer variant={entry.variant}>
+                  <div className="rounded-[var(--radius-sm)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)] font-bold text-[var(--color-brand-cyan)]">
+                    {entry.label}
+                  </div>
+                </PageContainer>
               </div>
             ))}
           </div>
@@ -671,7 +715,7 @@ export function DesignShowcase() {
                 </p>
                 <Badge variant="muted">Horizontal overflow</Badge>
               </div>
-              <div className="max-w-xl">
+              <PageContainer variant="form" centered={false} withGutter={false}>
                 <Table<(typeof scrollbarTableRows)[number]>
                   rows={scrollbarTableRows}
                   getRowKey={(r) => r.teamNumber}
@@ -751,11 +795,16 @@ export function DesignShowcase() {
                     },
                   ]}
                 />
-              </div>
+              </PageContainer>
             </div>
 
             {/* Select Panel With Long List */}
-            <div className="max-w-md pb-72">
+            <PageContainer
+              variant="narrow"
+              centered={false}
+              withGutter={false}
+              className="pb-72"
+            >
               <Select
                 label="Select Panel — Long Scrollable List (.scrollbar-thin)"
                 value={scrollbarSelectVal}
@@ -769,7 +818,7 @@ export function DesignShowcase() {
                   </option>
                 ))}
               </Select>
-            </div>
+            </PageContainer>
           </div>
         </Card>
 
@@ -1485,20 +1534,23 @@ export function DesignShowcase() {
           <CardHeader>
             <CardTitle>Access Page Layout (/)</CardTitle>
             <CardDescription>
-              Centered logo-only PublicShell bar aligned on the same max-w-md axis as the minimal Sign-In card, with sorted Team or Role select and text-only CTA.
+              Centered logo-only PublicShell bar aligned on the same narrow PageContainer axis as the minimal Sign-In card, with sorted Team or Role select and text-only CTA.
             </CardDescription>
           </CardHeader>
 
           <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
             <div className="border-b border-[var(--color-border-dark)]">
-              <div className="mx-auto flex w-full max-w-md items-center justify-center px-[var(--space-4)] py-[var(--space-4)]">
+              <PageContainer
+                variant="narrow"
+                className="flex items-center justify-center py-[var(--space-4)]"
+              >
                 <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
                   <BrandLogo variant="textual" height={28} />
                 </div>
-              </div>
+              </PageContainer>
             </div>
 
-            <div className="mx-auto w-full max-w-md px-[var(--space-4)] py-[var(--space-6)]">
+            <PageContainer variant="narrow" className="py-[var(--space-6)]">
               <Card className="w-full">
                 <div className="space-y-[var(--space-4)]">
                   <Select
@@ -1520,7 +1572,7 @@ export function DesignShowcase() {
                   </div>
                 </div>
               </Card>
-            </div>
+            </PageContainer>
           </div>
         </Card>
 
@@ -1535,11 +1587,14 @@ export function DesignShowcase() {
 
           <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
             <div className="border-b border-[var(--color-border-dark)]">
-              <div className="mx-auto flex w-full max-w-md items-center justify-center px-[var(--space-4)] py-[var(--space-4)]">
+              <PageContainer
+                variant="narrow"
+                className="flex items-center justify-center py-[var(--space-4)]"
+              >
                 <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
                   <BrandLogo variant="textual" height={28} />
                 </div>
-              </div>
+              </PageContainer>
             </div>
             <TeamSetupForm teamNumber={1} previewOnly inlinePreview />
           </div>
@@ -2086,7 +2141,7 @@ export function DesignShowcase() {
             ]}
           />
         </Card>
-      </main>
+      </PageContainer>
 
       <Modal
         open={modalOpen}

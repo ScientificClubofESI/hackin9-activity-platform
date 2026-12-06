@@ -18,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  PageContainer,
 } from "@/components/ui";
 import type { JurorTeamPresentation } from "@/lib/evaluations/service";
 import { formatTeamLabel } from "@/lib/formatters";
@@ -70,7 +71,11 @@ export function JurorPresentView({
           : "space-y-5"
       }
     >
-      <div className={isFullscreen ? "mx-auto max-w-5xl space-y-6" : "space-y-5"}>
+      <PageContainer
+        variant="fluid"
+        withGutter={false}
+        className={isFullscreen ? "space-y-6" : "space-y-5"}
+      >
         {!isFullscreen ? <EvaluationsNav /> : null}
 
         <Card>
@@ -203,7 +208,7 @@ export function JurorPresentView({
                       </Badge>
                       <p
                         dir="auto"
-                        className="min-w-0 flex-1 text-[var(--text-xl)] font-regular leading-relaxed text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]"
+                        className="max-w-[var(--layout-prose-max)] min-w-0 flex-1 text-[var(--text-xl)] font-regular leading-relaxed text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]"
                       >
                         {card.justification}
                       </p>
@@ -214,7 +219,7 @@ export function JurorPresentView({
             )}
           </div>
         )}
-      </div>
+      </PageContainer>
     </div>
   );
 }

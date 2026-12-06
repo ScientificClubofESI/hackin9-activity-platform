@@ -730,7 +730,7 @@ export function CheckinView({
                   <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                     Members
                   </p>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
                     {row.members.map((member) => {
                       const matchesSearch =
                         normalizedQuery.length > 0 &&

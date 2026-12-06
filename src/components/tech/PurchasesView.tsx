@@ -543,10 +543,12 @@ export function PurchasesView({
                   <Alert variant="success">{slotSuccess}</Alert>
                 ) : null}
 
-                {slotsOpen ? (
-                  <Card>
-                    <form onSubmit={handleBuySlot} className="space-y-4">
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                  <div className="space-y-5 lg:col-span-5">
+                    {slotsOpen ? (
+                      <Card>
+                        <form onSubmit={handleBuySlot} className="space-y-4">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                         <Select
                           label="Team"
                           placeholder="Select team..."
@@ -601,57 +603,59 @@ export function PurchasesView({
                   </Card>
                 ) : null}
 
-                <Card>
-                  <Table<SlotEntry>
-                    rows={snapshot.slots}
-                    getRowKey={(row) => row.number}
-                    columns={slotColumns}
-                    caption="Presentation slots status"
-                  />
-                </Card>
+                    <Card>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                            Close purchases &amp; order wheel
+                          </p>
+                          <p className="max-w-[var(--layout-prose-max)] text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                            {slotsOpen
+                              ? "Close slot purchases when sales end, then draw remaining positions on the live wheel."
+                              : snapshot.slotDrawDone
+                                ? "Slot purchases are closed and the presentation order draw is complete."
+                                : `${unslottedTeams.length} team(s) without a slot and ${freeSlots.length} free slot(s) ready for the wheel.`}
+                          </p>
+                        </div>
 
-                <Card>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                        Close purchases &amp; order wheel
-                      </p>
-                      <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                        {slotsOpen
-                          ? "Close slot purchases when sales end, then draw remaining positions on the live wheel."
-                          : snapshot.slotDrawDone
-                            ? "Slot purchases are closed and the presentation order draw is complete."
-                            : `${unslottedTeams.length} team(s) without a slot and ${freeSlots.length} free slot(s) ready for the wheel.`}
-                      </p>
-                    </div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="md"
+                            disabled={
+                              !slotsOpen ||
+                              closingSlots ||
+                              (!previewOnly && !organizer.trim())
+                            }
+                            onClick={() => setCloseSlotsOpen(true)}
+                          >
+                            <Lock className="h-4 w-4" aria-hidden="true" />
+                            <span>Close slot purchases</span>
+                          </Button>
 
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="md"
-                        disabled={
-                          !slotsOpen ||
-                          closingSlots ||
-                          (!previewOnly && !organizer.trim())
-                        }
-                        onClick={() => setCloseSlotsOpen(true)}
-                      >
-                        <Lock className="h-4 w-4" aria-hidden="true" />
-                        <span>Close slot purchases</span>
-                      </Button>
-
-                      {!slotsOpen ? (
-                        <Link
-                          href="/tech/evaluations/wheel"
-                          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
-                        >
-                          <span>Go to the wheel</span>
-                        </Link>
-                      ) : null}
-                    </div>
+                          {!slotsOpen ? (
+                            <Link
+                              href="/tech/evaluations/wheel"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
+                            >
+                              <span>Go to the wheel</span>
+                            </Link>
+                          ) : null}
+                        </div>
+                      </div>
+                    </Card>
                   </div>
-                </Card>
+
+                  <Card className="lg:col-span-7">
+                    <Table<SlotEntry>
+                      rows={snapshot.slots}
+                      getRowKey={(row) => row.number}
+                      columns={slotColumns}
+                      caption="Presentation slots status"
+                    />
+                  </Card>
+                </div>
               </div>
             ),
           },
@@ -688,28 +692,30 @@ export function PurchasesView({
                   <Alert variant="success">{timeSuccess}</Alert>
                 ) : null}
 
-                {timeOpen ? (
-                  <Card>
-                    <form onSubmit={handleBuyExtraTime} className="space-y-4">
-                      <Select
-                        label="Team"
-                        placeholder="Select team..."
-                        options={timeTeamOptions}
-                        value={selectedTimeTeam}
-                        disabled={
-                          timeSubmitting || (!previewOnly && !organizer.trim())
-                        }
-                        onChange={(e) => {
-                          setSelectedTimeTeam(e.target.value);
-                          setSelectedTierSeconds(null);
-                        }}
-                      />
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                  <div className="space-y-5 lg:col-span-5">
+                    {timeOpen ? (
+                      <Card>
+                        <form onSubmit={handleBuyExtraTime} className="space-y-4">
+                          <Select
+                            label="Team"
+                            placeholder="Select team..."
+                            options={timeTeamOptions}
+                            value={selectedTimeTeam}
+                            disabled={
+                              timeSubmitting || (!previewOnly && !organizer.trim())
+                            }
+                            onChange={(e) => {
+                              setSelectedTimeTeam(e.target.value);
+                              setSelectedTierSeconds(null);
+                            }}
+                          />
 
-                      <div className="space-y-2">
-                        <span className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                          Select tier
-                        </span>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div className="space-y-2">
+                            <span className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                              Select tier
+                            </span>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                           {snapshot.tiers.map((tier) => {
                             const ineligible =
                               !timeTeamObj ||
@@ -784,44 +790,46 @@ export function PurchasesView({
                   </Card>
                 ) : null}
 
-                <Card>
-                  <Table<PurchaseTeamSummary>
-                    rows={snapshot.teams}
-                    getRowKey={(row) => row.teamNumber}
-                    columns={timeColumns}
-                    caption="Team extra time tiers and balances"
-                  />
-                </Card>
+                    <Card>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                            Close extra time purchases
+                          </p>
+                          <p className="max-w-[var(--layout-prose-max)] text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                            {timeOpen
+                              ? "Close extra time purchases before final presentations begin."
+                              : "Extra time purchases are closed."}
+                          </p>
+                        </div>
 
-                <Card>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
-                        Close extra time purchases
-                      </p>
-                      <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                        {timeOpen
-                          ? "Close extra time purchases before final presentations begin."
-                          : "Extra time purchases are closed."}
-                      </p>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      disabled={
-                        !timeOpen ||
-                        closingTime ||
-                        (!previewOnly && !organizer.trim())
-                      }
-                      onClick={() => setCloseTimeOpen(true)}
-                    >
-                      <Lock className="h-4 w-4" aria-hidden="true" />
-                      <span>Close extra time purchases</span>
-                    </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          disabled={
+                            !timeOpen ||
+                            closingTime ||
+                            (!previewOnly && !organizer.trim())
+                          }
+                          onClick={() => setCloseTimeOpen(true)}
+                        >
+                          <Lock className="h-4 w-4" aria-hidden="true" />
+                          <span>Close extra time purchases</span>
+                        </Button>
+                      </div>
+                    </Card>
                   </div>
-                </Card>
+
+                  <Card className="lg:col-span-7">
+                    <Table<PurchaseTeamSummary>
+                      rows={snapshot.teams}
+                      getRowKey={(row) => row.teamNumber}
+                      columns={timeColumns}
+                      caption="Team extra time tiers and balances"
+                    />
+                  </Card>
+                </div>
               </div>
             ),
           },

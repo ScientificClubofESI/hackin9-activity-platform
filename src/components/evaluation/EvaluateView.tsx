@@ -6,6 +6,7 @@ import {
   BrandLogo,
   Button,
   LiveConnectionBadge,
+  PageContainer,
   startNavigationProgress,
 } from "@/components/ui";
 import type { EvaluationClientConfig } from "@/lib/evaluations/validation";
@@ -22,7 +23,7 @@ export interface EvaluateTopBarProps {
 /**
  * Centered 3-zone public evaluation top bar:
  * Back (left, first focusable), unmodified BrandLogo (true center), Live status (right).
- * Contains zero product/event copy and aligns on the max-w-3xl content axis.
+ * Contains zero product/event copy and aligns on the PageContainer form axis.
  */
 export function EvaluateTopBar({
   onBack,
@@ -31,7 +32,10 @@ export function EvaluateTopBar({
 }: EvaluateTopBarProps) {
   return (
     <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-      <div className="mx-auto grid w-full max-w-3xl grid-cols-[1fr_auto_1fr] items-center gap-[var(--space-2)] px-[var(--space-4)] py-[var(--space-4)] sm:gap-[var(--space-4)]">
+      <PageContainer
+        variant="form"
+        className="grid grid-cols-[1fr_auto_1fr] items-center gap-[var(--space-2)] py-[var(--space-4)] sm:gap-[var(--space-4)]"
+      >
         <Button
           type="button"
           variant="secondary"
@@ -53,7 +57,7 @@ export function EvaluateTopBar({
             <LiveConnectionBadge state={connectionState} compactOnMobile />
           ) : null}
         </div>
-      </div>
+      </PageContainer>
     </header>
   );
 }
@@ -104,19 +108,23 @@ export function EvaluateView({
         />
       ) : null}
 
-      <main
-        className={
-          isPreview
-            ? "space-y-4"
-            : "mx-auto w-full max-w-3xl px-[var(--space-4)] py-[var(--space-6)]"
-        }
-      >
-        <EvaluationForm
-          config={config}
-          previewState={previewState}
-          previewSent={previewSent}
-        />
-      </main>
+      {isPreview ? (
+        <main className="space-y-4">
+          <EvaluationForm
+            config={config}
+            previewState={previewState}
+            previewSent={previewSent}
+          />
+        </main>
+      ) : (
+        <PageContainer as="main" variant="form" className="py-[var(--space-6)]">
+          <EvaluationForm
+            config={config}
+            previewState={previewState}
+            previewSent={previewSent}
+          />
+        </PageContainer>
+      )}
     </div>
   );
 }

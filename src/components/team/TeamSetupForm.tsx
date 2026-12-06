@@ -10,6 +10,7 @@ import {
   Card,
   ConfirmDialog,
   Input,
+  PageContainer,
   startNavigationProgress,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
@@ -199,9 +200,9 @@ export function TeamSetupForm({
 
   if (inlinePreview) {
     return (
-      <div className="mx-auto w-full max-w-md px-[var(--space-4)] py-[var(--space-6)]">
+      <PageContainer variant="narrow" className="py-[var(--space-6)]">
         {formContent}
-      </div>
+      </PageContainer>
     );
   }
 

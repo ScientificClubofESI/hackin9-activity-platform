@@ -91,7 +91,7 @@ describe("Minimal Access page UI, centered logo, select ordering, and Sign in bu
     mockRouterRefresh.mockReset();
   });
 
-  it("renders centered BrandLogo only inside the access header on the same max-w-md axis as the card", () => {
+  it("renders centered BrandLogo only inside the access header on the same narrow PageContainer axis as the card", () => {
     const html = renderToStaticMarkup(
       React.createElement(AccessForm, {
         technicalTeamLabel: "technical team",
@@ -108,8 +108,8 @@ describe("Minimal Access page UI, centered logo, select ordering, and Sign in bu
     const headerHtml = headerMatch?.[1] ?? "";
 
     expect(headerHtml).toContain("mx-auto");
-    expect(headerHtml).toContain("max-w-md");
-    expect(headerHtml).toContain("px-[var(--space-4)]");
+    expect(headerHtml).toContain("max-w-[var(--layout-max-width-narrow)]");
+    expect(headerHtml).toContain("px-[var(--layout-gutter)]");
     expect(headerHtml).toContain("justify-center");
     expect(headerHtml).not.toContain("justify-between");
     expect(headerHtml).toContain("<img");
@@ -120,11 +120,11 @@ describe("Minimal Access page UI, centered logo, select ordering, and Sign in bu
 
     const mainMatch = html.match(/<main[^>]*>/);
     expect(mainMatch?.[0]).toContain("mx-auto");
-    expect(mainMatch?.[0]).toContain("max-w-md");
+    expect(mainMatch?.[0]).toContain("max-w-[var(--layout-max-width-narrow)]");
     expect(mainMatch?.[0]).toContain("flex-1");
     expect(mainMatch?.[0]).toContain("flex-col");
     expect(mainMatch?.[0]).toContain("justify-center");
-    expect(mainMatch?.[0]).toContain("px-[var(--space-4)]");
+    expect(mainMatch?.[0]).toContain("px-[var(--layout-gutter)]");
   });
 
   it("renders only the logo, select, code input, Sign in CTA, and sr-only h1 with zero visible headings or paragraphs", () => {

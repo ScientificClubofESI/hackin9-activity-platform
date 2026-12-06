@@ -33,6 +33,12 @@ export {
   type TopProgressBarProps,
 } from "./NavigationProgress";
 export {
+  PageContainer,
+  type PageContainerElement,
+  type PageContainerProps,
+  type PageContainerVariant,
+} from "./PageContainer";
+export {
   Select,
   type SelectOption,
   type SelectOtherValue,

@@ -463,7 +463,7 @@ export function LiveEvaluationsView({
 
         <div className="space-y-[var(--space-2)]">
           <div className="flex flex-wrap items-end gap-[var(--space-3)]">
-            <div className="w-full max-w-xs">
+            <div className="w-full sm:w-72">
               <Select
                 label="Filter team"
                 value={followCurrent ? "follow_current" : teamFilter}
@@ -593,7 +593,7 @@ export function LiveEvaluationsView({
 
                     <p
                       dir="auto"
-                      className={`rounded-[var(--radius-sm)] bg-[var(--color-background)] p-3 text-[var(--text-sm)] ${
+                      className={`max-w-[var(--layout-prose-max)] rounded-[var(--radius-sm)] bg-[var(--color-background)] p-3 text-[var(--text-sm)] ${
                         item.hidden
                           ? "italic text-[var(--color-text-muted)]"
                           : "text-[var(--color-text-primary)]"

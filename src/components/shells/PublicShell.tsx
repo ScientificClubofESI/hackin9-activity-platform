@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrandLogo } from "@/components/ui";
+import { BrandLogo, PageContainer } from "@/components/ui";
 
 export interface PublicShellProps {
   evaluationButton?: ReactNode;
@@ -14,8 +14,9 @@ export function PublicShell({ evaluationButton, children }: PublicShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
       <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
-        <div
-          className={`mx-auto flex w-full max-w-md items-center px-[var(--space-4)] py-[var(--space-4)] ${
+        <PageContainer
+          variant="narrow"
+          className={`flex items-center py-[var(--space-4)] ${
             evaluationButton
               ? "justify-between gap-[var(--space-3)]"
               : "justify-center"
@@ -27,12 +28,16 @@ export function PublicShell({ evaluationButton, children }: PublicShellProps) {
           {evaluationButton ? (
             <div className="flex shrink-0 items-center">{evaluationButton}</div>
           ) : null}
-        </div>
+        </PageContainer>
       </header>
 
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-[var(--space-4)] py-[var(--space-6)]">
+      <PageContainer
+        as="main"
+        variant="narrow"
+        className="flex flex-1 flex-col justify-center py-[var(--space-6)]"
+      >
         {children}
-      </main>
+      </PageContainer>
     </div>
   );
 }

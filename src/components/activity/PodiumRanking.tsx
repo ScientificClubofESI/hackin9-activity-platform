@@ -767,7 +767,7 @@ export function PodiumRanking({
           key: "present",
           header: "Present",
           cell: (row) => (
-            <div className="min-w-[160px] max-w-[200px]">
+            <div className="w-48">
               <Switch
                 label={row.participating ? "Present" : "Absent"}
                 checked={row.participating}

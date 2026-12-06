@@ -23,7 +23,7 @@ export function EmptyState({
         {title}
       </p>
       {description ? (
-        <p className="mt-1 max-w-md text-[var(--text-sm)] text-[var(--color-text-muted)]">
+        <p className="mt-1 max-w-[var(--layout-prose-max)] text-[var(--text-sm)] text-[var(--color-text-muted)]">
           {description}
         </p>
       ) : null}

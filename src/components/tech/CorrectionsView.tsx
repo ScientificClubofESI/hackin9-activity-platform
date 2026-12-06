@@ -433,8 +433,9 @@ export function CorrectionsView({
         <Alert variant="warning">{UI_TEXT.tech.organizerRequired}</Alert>
       ) : null}
 
-      {/* Team Ledger & Corrections */}
-      <Card>
+      {/* Team Ledger & Manual Adjustment */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -457,7 +458,7 @@ export function CorrectionsView({
         </CardHeader>
 
         <div className="space-y-4">
-          <div className="max-w-sm">
+          <div className="w-full sm:w-80">
             <Select
               label={UI_TEXT.tech.corrections.selectTeamLabel}
               value={selectedTeam}
@@ -729,7 +730,7 @@ export function CorrectionsView({
       </Card>
 
       {/* Manual Point Adjustment */}
-      <Card>
+      <Card className="lg:col-span-5">
         <CardHeader>
           <CardTitle>{UI_TEXT.tech.corrections.manualTitle}</CardTitle>
           <CardDescription>
@@ -738,7 +739,7 @@ export function CorrectionsView({
         </CardHeader>
 
         <form onSubmit={handleManualSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <Select
               label={UI_TEXT.tech.corrections.selectTeamLabel}
               value={manualTeam}
@@ -814,6 +815,7 @@ export function CorrectionsView({
           </div>
         </form>
       </Card>
+      </div>
 
       {/* Cancel Confirmation Dialog */}
       <ConfirmDialog

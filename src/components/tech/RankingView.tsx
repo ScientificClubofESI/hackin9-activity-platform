@@ -307,7 +307,7 @@ export function RankingView({
             </h1>
             <LiveConnectionBadge state={connectionState} />
           </div>
-          <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
+          <p className="max-w-[var(--layout-prose-max)] text-[var(--text-sm)] text-[var(--color-text-muted)]">
             {UI_TEXT.tech.ranking.subtitle}
           </p>
         </div>

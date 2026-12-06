@@ -478,27 +478,28 @@ export function TransfersView({
       {error ? <Alert variant="error">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 
-      {!cfg.enabled ? (
-        <Card>
-          <EmptyState
-            icon={<Lock className="h-7 w-7" aria-hidden="true" />}
-            title="Transfers are disabled"
-            description="HP transfers are turned off in event configuration. No new exchanges can be recorded."
-          />
-        </Card>
-      ) : (
-        <Card>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!canRecord) return;
-              setError(null);
-              setSuccess(null);
-              setConfirmOpen(true);
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {!cfg.enabled ? (
+          <Card className="lg:col-span-5">
+            <EmptyState
+              icon={<Lock className="h-7 w-7" aria-hidden="true" />}
+              title="Transfers are disabled"
+              description="HP transfers are turned off in event configuration. No new exchanges can be recorded."
+            />
+          </Card>
+        ) : (
+          <Card className="lg:col-span-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!canRecord) return;
+                setError(null);
+                setSuccess(null);
+                setConfirmOpen(true);
+              }}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Select
                 label="Buyer"
                 placeholder="Select buyer team..."
@@ -524,7 +525,7 @@ export function TransfersView({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Counter
                 label={`Amount (${currencyShort})`}
                 value={amount}
@@ -582,33 +583,34 @@ export function TransfersView({
                 Record transfer
               </Button>
             </div>
-          </form>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Recorded Transfers</CardTitle>
-          <CardDescription>
-            Each row represents both paired movements (buyer debit and seller
-            credit). Cancelling cancels both sides together.
-          </CardDescription>
-        </CardHeader>
-
-        {snapshot.transfers.length === 0 ? (
-          <EmptyState
-            title="No transfers recorded yet"
-            description="Completed HP exchanges will appear here."
-          />
-        ) : (
-          <Table<TransferHistoryItem>
-            rows={snapshot.transfers}
-            getRowKey={(row) => row.transferId}
-            columns={columns}
-            caption="Recorded HP transfers"
-          />
+            </form>
+          </Card>
         )}
-      </Card>
+
+        <Card className="lg:col-span-7">
+          <CardHeader>
+            <CardTitle>Recorded Transfers</CardTitle>
+            <CardDescription>
+              Each row represents both paired movements (buyer debit and seller
+              credit). Cancelling cancels both sides together.
+            </CardDescription>
+          </CardHeader>
+
+          {snapshot.transfers.length === 0 ? (
+            <EmptyState
+              title="No transfers recorded yet"
+              description="Completed HP exchanges will appear here."
+            />
+          ) : (
+            <Table<TransferHistoryItem>
+              rows={snapshot.transfers}
+              getRowKey={(row) => row.transferId}
+              columns={columns}
+              caption="Recorded HP transfers"
+            />
+          )}
+        </Card>
+      </div>
 
       <ConfirmDialog
         open={confirmOpen}
