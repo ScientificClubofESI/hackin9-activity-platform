@@ -1,14 +1,39 @@
 import { ShortTtlCache } from "@/lib/cache/serverCache";
 import type { TxClient } from "@/lib/movements/cancellations";
 import { MovementError } from "@/lib/movements/errors";
+import { readRequestOrganizerKind } from "./organizersCache";
+import {
+  validateFreeOrganizerName,
+  type OrganizerKind,
+} from "./organizerValidation";
 
 const txOrgCache = new ShortTtlCache<string[]>("organizers", 60_000);
 
 export async function requireOrganizerInTx(
   tx: TxClient,
   organizerName: string,
+  options?: { organizerKind?: OrganizerKind },
 ): Promise<string> {
+  const effectiveKind =
+    options?.organizerKind ?? (await readRequestOrganizerKind());
+
+  if (effectiveKind === "other") {
+    const check = validateFreeOrganizerName(organizerName);
+    if (!check.ok) {
+      throw new MovementError("INVALID_ORGANIZER", 400, check.error);
+    }
+    return check.normalized;
+  }
+
   const trimmed = organizerName.trim();
+  if (!trimmed) {
+    throw new MovementError(
+      "INVALID_ORGANIZER",
+      400,
+      `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
+    );
+  }
+
   const cached = txOrgCache.get("all");
   if (cached?.includes(trimmed)) {
     return trimmed;

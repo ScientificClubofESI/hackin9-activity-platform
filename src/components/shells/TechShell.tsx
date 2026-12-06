@@ -7,11 +7,13 @@ import {
   useEvaluationWindow,
   type CurrentEvaluationResponse,
 } from "@/components/evaluation/shared";
+import { Badge, Select } from "@/components/ui";
+import { validateFreeOrganizerName } from "@/lib/activities/organizerValidation";
 import {
   OrganizerProvider,
   useOrganizer,
+  type OrganizerSelectionKind,
 } from "@/components/tech/OrganizerContext";
-import { Badge, Select } from "@/components/ui";
 import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { LogoutButton } from "./LogoutButton";
@@ -35,7 +37,8 @@ export function OrganizerTopBarSelect({
   selectId = "topbar-organizer-select",
   fullWidth = false,
 }: OrganizerTopBarSelectProps) {
-  const { organizer, organizers, setOrganizer } = useOrganizer();
+  const { organizer, organizers, selectValue, setOrganizerSelection } =
+    useOrganizer();
 
   return (
     <div
@@ -53,14 +56,23 @@ export function OrganizerTopBarSelect({
       >
         {UI_TEXT.tech.organizerLabel}
       </label>
-      <div className={fullWidth ? "w-full" : "w-40 lg:w-44"}>
+      <div className={fullWidth ? "w-full" : "w-44 lg:w-52"}>
         <Select
           id={selectId}
           label={UI_TEXT.tech.organizerLabel}
           hideLabel
+          compact
+          allowOther
+          otherLabel="Other..."
+          otherPlaceholder="Organizer name"
+          otherMaxLength={40}
+          otherValidate={(raw) => {
+            const check = validateFreeOrganizerName(raw);
+            return check.ok ? null : check.error;
+          }}
           placeholder={UI_TEXT.tech.organizerPlaceholder}
-          value={organizer}
-          onChange={(e) => setOrganizer(e.target.value)}
+          value={selectValue}
+          onChange={setOrganizerSelection}
           className={
             organizer
               ? "border-[var(--color-brand-cyan)]/50 bg-[var(--color-surface-dark)]"
@@ -82,6 +94,7 @@ export interface TechShellProps {
   roleLabel: string;
   organizers: string[];
   initialOrganizer: string;
+  initialOrganizerKind?: OrganizerSelectionKind;
   /** Whether live presentation evaluations are enabled in config. */
   evaluationEnabled?: boolean;
   /** Optional preview state for /dev/design or unit tests. */
@@ -262,6 +275,7 @@ export function TechShell({
   roleLabel,
   organizers,
   initialOrganizer,
+  initialOrganizerKind = "listed",
   evaluationEnabled = true,
   previewEvaluationState,
   children,
@@ -270,6 +284,7 @@ export function TechShell({
     <OrganizerProvider
       organizers={organizers}
       initialOrganizer={initialOrganizer}
+      initialOrganizerKind={initialOrganizerKind}
     >
       <TechShellInner
         roleLabel={roleLabel}

@@ -38,6 +38,7 @@ import {
   LiveConnectionBadge,
   Modal,
   Select,
+  type SelectOtherValue,
   Spinner,
   Switch,
   Table,
@@ -90,6 +91,11 @@ export function DesignShowcase() {
   const [selectVal, setSelectVal] = useState("1");
   const [selectDefaultVal, setSelectDefaultVal] = useState("");
   const [selectSearchVal, setSelectSearchVal] = useState("3");
+  const [selectOtherListVal, setSelectOtherListVal] = useState<SelectOtherValue>(
+    { kind: "option", value: "Hamza" },
+  );
+  const [selectOtherConfirmedVal, setSelectOtherConfirmedVal] =
+    useState<SelectOtherValue>({ kind: "other", text: "Tariq Ben Ali" });
   const [scrollbarSelectVal, setScrollbarSelectVal] = useState("6");
 
   const longTeamOptions = [
@@ -363,6 +369,58 @@ export function DesignShowcase() {
                 <option value="3">{formatTeamLabel(3, "Team Charlie")}</option>
               </Select>
             </div>
+
+            <Select
+              label="Select with Other — List State"
+              allowOther
+              otherLabel="Other..."
+              otherPlaceholder="Organizer name"
+              value={selectOtherListVal}
+              onChange={setSelectOtherListVal}
+              hint="Choose Other... to replace the select with a text input"
+            >
+              <option value="Hamza">Hamza</option>
+              <option value="Sarah">Sarah</option>
+            </Select>
+
+            <Select
+              label="Select with Other — Input State"
+              allowOther
+              otherLabel="Other..."
+              otherPlaceholder="Type organizer name..."
+              initialOtherEditing
+              value={{ kind: "other", text: "" }}
+              onChange={() => undefined}
+              hint="Press Enter/blur to confirm or Back to list to cancel"
+            >
+              <option value="Hamza">Hamza</option>
+            </Select>
+
+            <Select
+              label="Select with Other — Invalid State"
+              allowOther
+              otherLabel="Other..."
+              otherPlaceholder="Type organizer name..."
+              initialOtherEditing
+              value={{ kind: "other", text: "" }}
+              onChange={() => undefined}
+              error="Organizer name must be between 2 and 40 characters."
+            >
+              <option value="Hamza">Hamza</option>
+            </Select>
+
+            <Select
+              label="Select with Other — Confirmed State"
+              allowOther
+              otherLabel="Other..."
+              otherPlaceholder="Organizer name"
+              value={selectOtherConfirmedVal}
+              onChange={setSelectOtherConfirmedVal}
+              hint="Shows confirmed text with Edit pencil and Back to list"
+            >
+              <option value="Hamza">Hamza</option>
+              <option value="Sarah">Sarah</option>
+            </Select>
 
             <Counter
               label="Validated Letters"

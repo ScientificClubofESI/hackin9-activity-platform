@@ -1,6 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { ShortTtlCache, invalidateScoreCaches } from "@/lib/cache/serverCache";
+import { requireOrganizerInTx } from "@/lib/activities/requireOrganizer";
+import {
+  validateManualOtherLabel,
+  type OrganizerKind,
+} from "@/lib/activities/organizerValidation";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { withPgTransaction } from "@/lib/db/pg";
 import type { RuleType } from "@/lib/rules/types";
 import { broadcastRealtimeEvent } from "@/lib/supabase/realtime";
@@ -10,7 +15,6 @@ import {
   correctMovementInTx,
   type CancelResult,
   type CorrectResult,
-  type TxClient,
 } from "./cancellations";
 import { type EarnedCeilingDecision } from "./ceiling";
 import { getConfiguredEarnedCeiling } from "./ceilingConfig";
@@ -28,9 +32,12 @@ const activityEntrySchema = z.object({
   result: z.record(z.string(), z.unknown()).default({}),
 });
 
+const organizerKindSchema = z.enum(["listed", "other"]).optional();
+
 const createActivityMovementsSchema = z.object({
   activityId: z.string().trim().min(1),
   organizer: z.string().trim().min(1, "Organizer is required."),
+  organizerKind: organizerKindSchema,
   entries: z.array(activityEntrySchema).min(1, "At least one entry is required."),
 });
 
@@ -43,11 +50,13 @@ const manualMovementSchema = z.object({
     .int()
     .refine((n) => n !== 0, "Points must be a non-zero integer."),
   organizer: z.string().trim().min(1, "Organizer is required."),
+  organizerKind: organizerKindSchema,
 });
 
 const cancelSchema = z.object({
   movementId: positiveBigintIdSchema("movementId"),
   organizer: z.string().trim().min(1, "Organizer is required."),
+  organizerKind: organizerKindSchema,
 });
 
 const correctSchema = z.object({
@@ -59,49 +68,8 @@ const correctSchema = z.object({
   label: z.string().trim().max(200).nullable().optional(),
   result: z.record(z.string(), z.unknown()).optional(),
   organizer: z.string().trim().min(1, "Organizer is required."),
+  organizerKind: organizerKindSchema,
 });
-
-const svcOrgCache = new ShortTtlCache<string[]>("organizers", 60_000);
-
-async function requireOrganizer(
-  tx: TxClient,
-  organizerName: string,
-): Promise<string> {
-  const trimmed = organizerName.trim();
-  const cached = svcOrgCache.get("all");
-  if (cached?.includes(trimmed)) {
-    return trimmed;
-  }
-
-  const allRes = await tx.query<{ name: string }>(
-    `SELECT name FROM organizers ORDER BY name ASC`,
-  );
-  if (allRes.rows.length > 0) {
-    const names = allRes.rows.map((r) => r.name);
-    svcOrgCache.set("all", names);
-    if (names.includes(trimmed)) {
-      return trimmed;
-    }
-    throw new MovementError(
-      "INVALID_ORGANIZER",
-      400,
-      `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
-    );
-  }
-
-  const singleRes = await tx.query<{ name: string }>(
-    `SELECT name FROM organizers WHERE name = $1 LIMIT 1`,
-    [trimmed],
-  );
-  if (!singleRes.rows[0]) {
-    throw new MovementError(
-      "INVALID_ORGANIZER",
-      400,
-      `Unknown organizer "${organizerName}". Select a valid organizer in the top bar.`,
-    );
-  }
-  return singleRes.rows[0].name;
-}
 
 export interface ActivityMovementEntryResult {
   teamNumber: number;
@@ -154,7 +122,11 @@ export async function createActivityMovements(
 
   try {
     const recorded = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizer(client, parsed.data.organizer);
+      const organizerName = await requireOrganizerInTx(
+        client,
+        parsed.data.organizer,
+        { organizerKind: parsed.data.organizerKind },
+      );
 
       const actRes = await client.query<{
         id: string;
@@ -281,6 +253,7 @@ export async function createManualMovement(input: {
   label?: string | null;
   points: number;
   organizer: string;
+  organizerKind?: OrganizerKind;
 }): Promise<{ movementId: number; teamNumber: number; points: number }> {
   const parsed = manualMovementSchema.safeParse(input);
   if (!parsed.success) {
@@ -291,20 +264,24 @@ export async function createManualMovement(input: {
     );
   }
 
-  const { teamNumber, activityId, label, points, organizer } = parsed.data;
+  const { teamNumber, activityId, label, points, organizer, organizerKind } =
+    parsed.data;
   const trimmedLabel = label?.trim() || null;
 
-  if (!activityId && !trimmedLabel) {
-    throw new MovementError(
-      "VALIDATION",
-      400,
-      'A label is required when "Other" is selected.',
-    );
+  let resolvedManualLabel = trimmedLabel;
+  if (!activityId) {
+    const labelCheck = validateManualOtherLabel(trimmedLabel ?? "");
+    if (!labelCheck.ok) {
+      throw new MovementError("VALIDATION", 400, labelCheck.error);
+    }
+    resolvedManualLabel = labelCheck.normalized;
   }
 
   try {
     const movementId = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizer(client, organizer);
+      const organizerName = await requireOrganizerInTx(client, organizer, {
+        organizerKind,
+      });
 
       const teamRes = await client.query<{ number: number }>(
         `SELECT number FROM teams WHERE number = $1 LIMIT 1`,
@@ -318,7 +295,7 @@ export async function createManualMovement(input: {
         );
       }
 
-      let resolvedLabel = trimmedLabel;
+      let resolvedLabel = resolvedManualLabel;
       if (activityId) {
         const actRes = await client.query<{ id: string; name: string }>(
           `SELECT id, name FROM activities WHERE id = $1 LIMIT 1`,
@@ -361,6 +338,7 @@ export async function createManualMovement(input: {
 export async function cancelMovement(input: {
   movementId: number;
   organizer: string;
+  organizerKind?: OrganizerKind;
 }): Promise<CancelResult> {
   const parsed = cancelSchema.safeParse(input);
   if (!parsed.success) {
@@ -373,7 +351,11 @@ export async function cancelMovement(input: {
 
   try {
     const result = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizer(client, parsed.data.organizer);
+      const organizerName = await requireOrganizerInTx(
+        client,
+        parsed.data.organizer,
+        { organizerKind: parsed.data.organizerKind },
+      );
       return cancelMovementInTx(client, {
         movementId: parsed.data.movementId,
         organizerName,
@@ -396,6 +378,7 @@ export async function correctMovement(input: {
   label?: string | null;
   result?: Record<string, unknown>;
   organizer: string;
+  organizerKind?: OrganizerKind;
 }): Promise<CorrectResult> {
   const parsed = correctSchema.safeParse(input);
   if (!parsed.success) {
@@ -408,7 +391,11 @@ export async function correctMovement(input: {
 
   try {
     const result = await withPgTransaction(async (client) => {
-      const organizerName = await requireOrganizer(client, parsed.data.organizer);
+      const organizerName = await requireOrganizerInTx(
+        client,
+        parsed.data.organizer,
+        { organizerKind: parsed.data.organizerKind },
+      );
       return correctMovementInTx(client, {
         movementId: parsed.data.movementId,
         newPoints: parsed.data.points,

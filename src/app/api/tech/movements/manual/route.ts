@@ -13,6 +13,7 @@ const manualBodySchema = z.object({
     .int()
     .refine((n) => n !== 0, "Points must be a non-zero integer."),
   organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
+  organizerKind: z.enum(["listed", "other"]).optional(),
 });
 
 export async function POST(request: Request) {

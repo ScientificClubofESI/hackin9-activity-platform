@@ -17,9 +17,11 @@ import {
   Input,
   Modal,
   Select,
+  type SelectOtherValue,
   Spinner,
   Table,
 } from "@/components/ui";
+import { validateManualOtherLabel } from "@/lib/activities/organizerValidation";
 import { formatTeamLabel } from "@/lib/formatters";
 import { formatOrdinalPlace } from "@/lib/activities/rankingState";
 import { formatTechMovementBreakdown } from "@/lib/team/historyPresenter";
@@ -197,7 +199,10 @@ export function CorrectionsView({
   const [manualTeam, setManualTeam] = useState<string>(
     teams[0] ? String(teams[0].number) : "",
   );
-  const [manualActivity, setManualActivity] = useState<string>("other");
+  const [manualActivity, setManualActivity] = useState<SelectOtherValue>(() => ({
+    kind: "option",
+    value: activities[0]?.id ?? "",
+  }));
   const [manualLabel, setManualLabel] = useState<string>("");
   const [manualPoints, setManualPoints] = useState<string>("");
   const [manualError, setManualError] = useState<string | null>(null);
@@ -365,10 +370,22 @@ export function CorrectionsView({
       return;
     }
 
-    const activityId = manualActivity === "other" ? null : manualActivity;
-    const trimmedLabel = manualLabel.trim() || null;
-    if (!activityId && !trimmedLabel) {
-      setManualError('A label is required when "Other" is selected.');
+    let activityId: string | null = null;
+    let trimmedLabel: string | null = null;
+
+    if (manualActivity.kind === "other") {
+      const check = validateManualOtherLabel(manualActivity.text);
+      if (!check.ok) {
+        setManualError(check.error);
+        return;
+      }
+      activityId = null;
+      trimmedLabel = check.normalized;
+    } else if (manualActivity.value) {
+      activityId = manualActivity.value;
+      trimmedLabel = manualLabel.trim() || null;
+    } else {
+      setManualError("Select an activity or choose Other to enter an activity name.");
       return;
     }
 
@@ -740,12 +757,18 @@ export function CorrectionsView({
 
             <Select
               label={UI_TEXT.tech.corrections.manualActivityLabel}
+              allowOther
+              otherLabel="Other..."
+              otherPlaceholder="Activity name"
+              otherMaxLength={60}
+              otherValidate={(raw) => {
+                const check = validateManualOtherLabel(raw);
+                return check.ok ? null : check.error;
+              }}
+              placeholder="Select an activity..."
               value={manualActivity}
-              onChange={(e) => setManualActivity(e.target.value)}
+              onChange={setManualActivity}
             >
-              <option value="other">
-                {UI_TEXT.tech.corrections.manualOtherOption}
-              </option>
               {activities.map((act) => (
                 <option key={act.id} value={act.id}>
                   {act.name}
@@ -763,17 +786,14 @@ export function CorrectionsView({
               required
             />
 
-            <Input
-              label={UI_TEXT.tech.corrections.manualCustomLabel}
-              placeholder={
-                manualActivity === "other"
-                  ? "Required reason for adjustment"
-                  : "Optional note (defaults to activity name)"
-              }
-              value={manualLabel}
-              onChange={(e) => setManualLabel(e.target.value)}
-              required={manualActivity === "other"}
-            />
+            {manualActivity.kind === "option" ? (
+              <Input
+                label={UI_TEXT.tech.corrections.manualCustomLabel}
+                placeholder="Optional note (defaults to activity name)"
+                value={manualLabel}
+                onChange={(e) => setManualLabel(e.target.value)}
+              />
+            ) : null}
           </div>
 
           {manualError ? <Alert variant="error">{manualError}</Alert> : null}
