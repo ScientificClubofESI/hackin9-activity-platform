@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, History, Lock, RotateCcw, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Clock, History, Lock, Pencil, RotateCcw, Users } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -11,16 +12,31 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   EmptyState,
+  Input,
   LiveConnectionBadge,
+  Modal,
   Table,
   type TableColumn,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
-import { formatAlgiersTime, formatTeamLabel } from "@/lib/formatters";
+import {
+  DEFAULT_TEAM_NAME_TEMPLATE,
+  formatAlgiersTime,
+  formatDefaultTeamName,
+  formatTeamLabel,
+  isDefaultTeamName,
+} from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { groupMovementChains } from "@/lib/movements/chains";
+import {
+  normalizeTeamName,
+  TEAM_NAME_MAX_LENGTH,
+  unicodeCodePointLength,
+  validateTeamNameFormat,
+} from "@/lib/teams/nameValidation";
 import type {
   ActivityMovementDetail,
   TeamActivitySummaryRow,
@@ -32,19 +48,34 @@ export interface TeamDashboardProps {
   initialData: TeamDashboardPayload;
   readOnlyTechView?: boolean;
   previewOnly?: boolean;
+  defaultNameTemplate?: string;
 }
 
 export function TeamDashboard({
   initialData,
   readOnlyTechView = false,
   previewOnly = false,
+  defaultNameTemplate = DEFAULT_TEAM_NAME_TEMPLATE,
 }: TeamDashboardProps) {
+  const router = useRouter();
   const [data, setData] = useState<TeamDashboardPayload>(initialData);
   const [resettingAttempts, setResettingAttempts] = useState(false);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+
+  const [resetNameOpen, setResetNameOpen] = useState(false);
+  const [resettingName, setResettingName] = useState(false);
+
   const currencyShort = data.labels.currency_short;
+  const teamIsUnnamed = isDefaultTeamName(data.team, defaultNameTemplate);
+  const normalizedRename = normalizeTeamName(renameValue);
+  const renameCharCount = unicodeCodePointLength(normalizedRename);
+  const renameOverLimit = renameCharCount > TEAM_NAME_MAX_LENGTH;
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
@@ -58,12 +89,110 @@ export function TeamDashboard({
         return;
       }
       const payload = (await res.json()) as TeamDashboardPayload;
+      if (
+        !readOnlyTechView &&
+        isDefaultTeamName(payload.team, defaultNameTemplate)
+      ) {
+        router.replace("/team/setup");
+        router.refresh();
+        return;
+      }
       setData(payload);
       setError(null);
     } catch {
       setError(UI_TEXT.common.unexpectedError);
     }
-  }, [data.team.number, previewOnly, readOnlyTechView]);
+  }, [data.team.number, defaultNameTemplate, previewOnly, readOnlyTechView, router]);
+
+  function openRenameModal() {
+    setRenameValue(teamIsUnnamed ? "" : data.team.name);
+    setRenameError(null);
+    setRenameOpen(true);
+  }
+
+  async function handleRenameSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!readOnlyTechView || previewOnly || renaming) return;
+    setRenameError(null);
+
+    const check = validateTeamNameFormat(renameValue);
+    if (!check.ok) {
+      setRenameError(check.error);
+      return;
+    }
+
+    setRenaming(true);
+    try {
+      const res = await apiFetch(
+        `/api/tech/teams/${data.team.number}/rename`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: check.normalizedName }),
+        },
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        team?: { number: number; name: string };
+      };
+      if (!res.ok) {
+        setRenameError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+      const nextName = payload.team?.name ?? check.normalizedName;
+      setData((prev) => ({
+        ...prev,
+        team: { ...prev.team, name: nextName },
+      }));
+      setRenameOpen(false);
+      setError(null);
+      setResetSuccess(`Team name updated to "${nextName}".`);
+      router.refresh();
+    } catch {
+      setRenameError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setRenaming(false);
+    }
+  }
+
+  async function handleResetNameConfirm() {
+    if (!readOnlyTechView || previewOnly || resettingName) return;
+    setResettingName(true);
+    setError(null);
+    setResetSuccess(null);
+    try {
+      const res = await apiFetch(
+        `/api/tech/teams/${data.team.number}/reset-name`,
+        { method: "POST" },
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        team?: { number: number; name: string };
+      };
+      if (!res.ok) {
+        setResetNameOpen(false);
+        setError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+      const nextName =
+        payload.team?.name ??
+        formatDefaultTeamName(data.team.number, defaultNameTemplate);
+      setData((prev) => ({
+        ...prev,
+        team: { ...prev.team, name: nextName },
+      }));
+      setResetNameOpen(false);
+      setResetSuccess(
+        `Team name reset to ${nextName}. The team will choose a new name on their next screen load.`,
+      );
+      router.refresh();
+    } catch {
+      setResetNameOpen(false);
+      setError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setResettingName(false);
+    }
+  }
 
   async function handleResetAttempts() {
     if (!readOnlyTechView || previewOnly || resettingAttempts) return;
@@ -243,8 +372,12 @@ export function TeamDashboard({
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>
-                {formatTeamLabel(data.team.number, data.team.name)}
+              <CardTitle dir="auto">
+                {formatTeamLabel(
+                  data.team.number,
+                  data.team.name,
+                  defaultNameTemplate,
+                )}
               </CardTitle>
               <LiveConnectionBadge state={connectionState} />
               {readOnlyTechView ? (
@@ -267,6 +400,25 @@ export function TeamDashboard({
 
             {readOnlyTechView && !previewOnly ? (
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={openRenameModal}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Rename team</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={teamIsUnnamed}
+                  onClick={() => setResetNameOpen(true)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset name</span>
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
@@ -507,6 +659,86 @@ export function TeamDashboard({
           </div>
         </Card>
       </div>
+
+      {readOnlyTechView && !previewOnly ? (
+        <>
+          <Modal
+            open={renameOpen}
+            onClose={() => {
+              if (!renaming) setRenameOpen(false);
+            }}
+            title="Rename team"
+            description={`Set a display name for ${formatDefaultTeamName(data.team.number, defaultNameTemplate)}.`}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={renaming}
+                  onClick={() => setRenameOpen(false)}
+                >
+                  {UI_TEXT.common.cancel}
+                </Button>
+                <Button
+                  type="submit"
+                  form={`tech-rename-form-${data.team.number}`}
+                  variant="primary"
+                  loading={renaming}
+                >
+                  {UI_TEXT.common.save}
+                </Button>
+              </>
+            }
+          >
+            <form
+              id={`tech-rename-form-${data.team.number}`}
+              onSubmit={(e) => void handleRenameSubmit(e)}
+              className="space-y-3"
+            >
+              <Input
+                label="Team name"
+                labelAddon={
+                  <span
+                    aria-live="polite"
+                    className={`text-[var(--text-xs)] tabular-nums ${
+                      renameOverLimit
+                        ? "font-bold text-[var(--color-danger-border)]"
+                        : "text-[var(--color-text-muted)]"
+                    }`}
+                  >
+                    {renameCharCount}/{TEAM_NAME_MAX_LENGTH}
+                  </span>
+                }
+                dir="auto"
+                autoFocus
+                placeholder="e.g. Pioneers"
+                value={renameValue}
+                disabled={renaming}
+                onChange={(e) => {
+                  setRenameValue(e.target.value);
+                  if (renameError) setRenameError(null);
+                }}
+                hint="2–30 characters using letters, numbers, spaces, or - _ . ' & !."
+              />
+              {renameError ? <Alert variant="error">{renameError}</Alert> : null}
+            </form>
+          </Modal>
+
+          <ConfirmDialog
+            open={resetNameOpen}
+            onClose={() => {
+              if (!resettingName) setResetNameOpen(false);
+            }}
+            onConfirm={() => void handleResetNameConfirm()}
+            title="Reset team name?"
+            message={`Reset ${formatTeamLabel(data.team.number, data.team.name, defaultNameTemplate)} back to ${formatDefaultTeamName(data.team.number, defaultNameTemplate)}? The team stays signed in and will be asked to choose a new name.`}
+            confirmLabel="Reset name"
+            cancelLabel={UI_TEXT.common.cancel}
+            variant="danger"
+            loading={resettingName}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

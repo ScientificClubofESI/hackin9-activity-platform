@@ -500,7 +500,7 @@ describe("rankingState helpers & live Shark Tank Pitch", () => {
         { pitched: true, place: 1 },
         "Hamza",
       ),
-    ).rejects.toThrow(/1st place is already assigned to 1 · Team 1/);
+    ).rejects.toThrow(/1st place is already assigned to Team 1/);
 
     // Team 3 CAN take 2nd place because legacy 'absent' Team 2 does not count as holding a place
     const ok = await setTeamPitchStateInTx(

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { loginWithConfig } from "@/lib/auth/loginService";
 import { setSessionCookie } from "@/lib/auth/session";
 import { UI_TEXT } from "@/lib/i18n";
+import { getTeamNamingStatus } from "@/lib/teams/teamStatus";
 
 const loginBodySchema = z.object({
   target: z.union([z.literal("tech"), z.number().int().positive()]),
@@ -31,7 +32,17 @@ export async function POST(request: Request) {
     }
 
     await setSessionCookie(result.session);
-    return NextResponse.json(result.session, { status: 200 });
+
+    let needsSetup = false;
+    if (result.session.role === "team" && result.session.teamNumber !== null) {
+      const status = await getTeamNamingStatus(result.session.teamNumber);
+      needsSetup = Boolean(status?.needsSetup);
+    }
+
+    return NextResponse.json(
+      { ...result.session, needsSetup },
+      { status: 200 },
+    );
   } catch (err) {
     console.error(
       "[POST /api/auth/login]",

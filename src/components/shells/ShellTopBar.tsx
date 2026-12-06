@@ -60,7 +60,7 @@ export function ShellTopBar({
             variant="muted"
             className="hidden min-h-11 shrink-0 whitespace-nowrap px-[var(--space-3)] py-0 font-normal md:inline-flex"
           >
-            {roleBadge}
+            <span dir="auto">{roleBadge}</span>
           </Badge>
         </div>
 

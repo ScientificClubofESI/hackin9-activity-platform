@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DEFAULT_TEAM_NAME_TEMPLATE,
+  formatDefaultTeamName,
+} from "@/lib/formatters";
 import { computeActivityBounds } from "@/lib/rules";
 
 const nonEmptyTrimmedString = z.string().trim().min(1, "Must be non-empty");
@@ -150,6 +154,15 @@ export const hackinConfigSchema = z
         points: z.boolean(),
         evaluation: z.boolean(),
       }),
+      teams: z
+        .object({
+          default_name_template: nonEmptyTrimmedString
+            .refine((t) => t.includes("{number}"), {
+              message: "settings.teams.default_name_template must include {number}",
+            })
+            .default(DEFAULT_TEAM_NAME_TEMPLATE),
+        })
+        .default({ default_name_template: DEFAULT_TEAM_NAME_TEMPLATE }),
     }),
     access: z.object({
       code_length: z.number().int().min(4).max(12),
@@ -167,7 +180,7 @@ export const hackinConfigSchema = z
       .array(
         z.object({
           number: positiveInt,
-          name: nonEmptyTrimmedString,
+          name: nonEmptyTrimmedString.optional(),
           code: z.string().trim(),
           members: z
             .array(nonEmptyTrimmedString)
@@ -275,15 +288,32 @@ export const hackinConfigSchema = z
       }
       seenTeamNumbers.add(team.number);
 
-      const normName = team.name.trim().toLowerCase();
-      if (seenTeamNames.has(normName)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Duplicate team name: "${team.name}"`,
-          path: ["teams", i, "name"],
-        });
+      if (team.name !== undefined) {
+        const normName = team.name.trim().toLowerCase();
+        if (seenTeamNames.has(normName)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Duplicate team name: "${team.name}"`,
+            path: ["teams", i, "name"],
+          });
+        }
+        seenTeamNames.add(normName);
+
+        const defaultTemplate = cfg.settings.teams.default_name_template;
+        const collidesWithOtherDefault = cfg.teams.some(
+          (other) =>
+            other.number !== team.number &&
+            formatDefaultTeamName(other.number, defaultTemplate).toLowerCase() ===
+              normName,
+        );
+        if (collidesWithOtherDefault) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Team ${team.number} name "${team.name}" conflicts with another team's default name`,
+            path: ["teams", i, "name"],
+          });
+        }
       }
-      seenTeamNames.add(normName);
 
       if (!codeRegex.test(team.code)) {
         ctx.addIssue({
@@ -440,6 +470,16 @@ export const hackinConfigSchema = z
       seenPositions.add(pos);
     });
   });
+
+export function resolveConfigTeamName(
+  team: { number: number; name?: string | null },
+  template: string,
+): string {
+  const trimmed = team.name?.trim();
+  return trimmed && trimmed.length > 0
+    ? trimmed
+    : formatDefaultTeamName(team.number, template);
+}
 
 export type HackinConfig = z.infer<typeof hackinConfigSchema>;
 export type HackinActivityConfig = HackinConfig["activities"][number];

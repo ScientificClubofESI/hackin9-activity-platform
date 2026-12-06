@@ -12,18 +12,26 @@ import {
   startNavigationProgress,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
-import { formatRoleLabel, formatTeamLabel } from "@/lib/formatters";
+import {
+  DEFAULT_TEAM_NAME_TEMPLATE,
+  formatRoleLabel,
+  formatTeamLabel,
+} from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+import { type BroadcastEventName } from "@/lib/supabase/realtimeChannel";
+import { sharedRealtimeHub } from "@/lib/supabase/realtimeClient";
 
 export interface AccessFormProps {
   technicalTeamLabel: string;
   codeLength: number;
+  defaultNameTemplate?: string;
   teams: Array<{ number: number; name: string }>;
 }
 
 export function AccessForm({
   technicalTeamLabel,
   codeLength,
+  defaultNameTemplate = DEFAULT_TEAM_NAME_TEMPLATE,
   teams,
 }: AccessFormProps) {
   const router = useRouter();
@@ -41,6 +49,20 @@ export function AccessForm({
       codeInputRef.current?.focus();
     }
   }, [submitting]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      return sharedRealtimeHub.subscribe({
+        events: new Set<BroadcastEventName>(["ranking_updated"]),
+        onEvent: () => router.refresh(),
+        onReconnect: () => router.refresh(),
+        onStatusChange: () => undefined,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -78,6 +100,7 @@ export function AccessForm({
       const payload = (await res.json().catch(() => ({}))) as {
         error?: string;
         role?: "team" | "tech";
+        needsSetup?: boolean;
       };
 
       if (!res.ok) {
@@ -92,6 +115,8 @@ export function AccessForm({
       startNavigationProgress();
       if (payload.role === "tech") {
         router.push("/tech/ranking");
+      } else if (payload.needsSetup) {
+        router.push("/team/setup");
       } else {
         router.push("/team");
       }
@@ -129,8 +154,12 @@ export function AccessForm({
             required
           >
             {sortedTeams.map((team) => (
-              <option key={team.number} value={String(team.number)}>
-                {formatTeamLabel(team.number, team.name)}
+              <option
+                key={team.number}
+                value={String(team.number)}
+                dir="auto"
+              >
+                {formatTeamLabel(team.number, team.name, defaultNameTemplate)}
               </option>
             ))}
             <option value="tech">{resolvedTechLabel}</option>

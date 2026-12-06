@@ -49,7 +49,10 @@ interface WindowConsumer {
   onEvent?: () => void;
 }
 
-const EVAL_EVENTS = new Set(["evaluation_window_updated"] as const);
+const EVAL_EVENTS = new Set([
+  "evaluation_window_updated",
+  "ranking_updated",
+] as const);
 
 class SharedEvaluationWindowStore {
   private consumers = new Set<WindowConsumer>();

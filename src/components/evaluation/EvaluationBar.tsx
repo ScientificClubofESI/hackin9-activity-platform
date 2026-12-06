@@ -63,7 +63,10 @@ export function EvaluationBar({
             aria-hidden="true"
             className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-text-dark)]"
           />
-          <span className="max-w-[96px] truncate sm:max-w-[160px] lg:max-w-none">
+          <span
+            dir="auto"
+            className="max-w-[96px] truncate sm:max-w-[160px] lg:max-w-none"
+          >
             {`Open: ${formatTeamLabel(current.team.number, current.team.name)}`}
           </span>
         </>

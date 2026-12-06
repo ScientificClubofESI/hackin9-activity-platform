@@ -43,6 +43,7 @@ export function WinnerPopup({
     };
   }, [inlinePreview, onDismiss]);
 
+  const hasArabicScript = /\p{Script=Arabic}/u.test(teamName);
   const chars = Array.from(teamName);
 
   const innerContent = (
@@ -59,9 +60,14 @@ export function WinnerPopup({
           closing ? "wheel-popup-card--closing" : ""
         }`}
       >
-        <p className="text-[var(--text-big-screen)] font-bold leading-tight tracking-tight text-[var(--color-text-primary)]">
+        <p
+          dir="auto"
+          className="text-[var(--text-big-screen)] font-bold leading-tight tracking-tight text-[var(--color-text-primary)]"
+        >
           {reducedMotion ? (
             teamName
+          ) : hasArabicScript ? (
+            <span className="wheel-letter-in">{teamName}</span>
           ) : (
             <>
               <span className="sr-only">{teamName}</span>

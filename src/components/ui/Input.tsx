@@ -1,8 +1,9 @@
-import type { InputHTMLAttributes, Ref } from "react";
+import type { InputHTMLAttributes, ReactNode, Ref } from "react";
 import { useId } from "react";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  labelAddon?: ReactNode;
   hint?: string;
   error?: string;
   success?: string;
@@ -11,6 +12,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export function Input({
   label,
+  labelAddon,
   hint,
   error,
   success,
@@ -42,12 +44,24 @@ export function Input({
 
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={inputId}
-        className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
-      >
-        {label}
-      </label>
+      {labelAddon ? (
+        <div className="flex items-baseline justify-between gap-[var(--space-2)]">
+          <label
+            htmlFor={inputId}
+            className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+          >
+            {label}
+          </label>
+          {labelAddon}
+        </div>
+      ) : (
+        <label
+          htmlFor={inputId}
+          className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+        >
+          {label}
+        </label>
+      )}
       <input
         ref={ref}
         id={inputId}

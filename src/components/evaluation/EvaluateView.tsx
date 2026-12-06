@@ -247,7 +247,7 @@ export function EvaluateView({
                   className="h-5 w-5 text-[var(--color-success)]"
                   aria-hidden="true"
                 />
-                <CardTitle>
+                <CardTitle dir="auto">
                   {formatTeamLabel(current.team.number, current.team.name)}
                 </CardTitle>
               </div>
@@ -263,7 +263,7 @@ export function EvaluateView({
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle>
+              <CardTitle dir="auto">
                 {`${formatTeamLabel(current.team.number, current.team.name)} is presenting`}
               </CardTitle>
               <CardDescription>

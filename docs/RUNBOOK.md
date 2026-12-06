@@ -84,7 +84,8 @@ UPDATE presentations
       closed_at = NULL;
 
 UPDATE teams
-  SET failed_attempts = 0,
+  SET name = 'Team ' || number,
+      failed_attempts = 0,
       locked_until = NULL;
 
 UPDATE technical_access
@@ -184,7 +185,7 @@ npm run loadtest:cleanup
 
 ## 7. 30-Minute End-to-End Dry Run Script (Before Event)
 
-1. **Auth & Lockout (5 min):** Verify `/`, `/evaluate`, and `GET /api/health` load without auth; confirm `/team` and `/tech/ranking` redirect to `/`. Trigger failed login attempts on a test team, confirm `429` lockout, then unlock via `/tech/teams/<number>` **Reset login attempts**.
+1. **Auth, Team Naming & Lockout (5 min):** Verify `/`, `/evaluate`, and `GET /api/health` load without auth; confirm `/team` and `/tech/ranking` redirect to `/`. Sign in with an unnamed placeholder team (e.g. `"Team 1"` from `settings.teams.default_name_template`), verify server redirect to `/team/setup`, test validation and confirmation dialog to save a team name once, confirm `/team` is now accessible and `/team/setup` redirects to `/team`. Verify **Rename team** and **Reset name** on `/tech/teams/<number>`. Trigger failed login attempts on a test team, confirm `429` lockout, then unlock via `/tech/teams/<number>` **Reset login attempts**.
 2. **Check-in & Activities (8 min — Global LIVE Scoring):**
    - **Global LIVE rule:** Every activity (`on_time_checkin`, `find_the_word`, `shark_tank_pitch`, `random_object_game`, `secret_card_deduction`, and any future activity) writes active `point_movements` (`kind = 'activity'`) **immediately** via the shared transactional sync/movement service (`syncTeamActivityMovementInTx` / `createActivityMovements`, with `applyEarnedCeilingInTx` enforcement, `FOR UPDATE` locks, `replaces_id` chains, and no duplicate movements) as soon as an organizer saves, validates, toggles, or cancels a result.
    - **Closure is lock-only:** **Close activity** (secondary action on Check-in, Shark Tank Pitch, Random Object Game, and Secret Card Deduction) only sets `activities.status = 'finished'` to freeze editing and **never** calculates, adds, or transfers points. (`find_the_word` stays open all event with per-team **Save**.)

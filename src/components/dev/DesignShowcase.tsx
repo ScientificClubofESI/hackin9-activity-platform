@@ -14,6 +14,7 @@ import {
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
+import { TeamSetupForm } from "@/components/team/TeamSetupForm";
 import { EvaluateTopBar, EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { CurrentTeamButton } from "@/components/evaluations/LiveEvaluationsView";
@@ -1306,6 +1307,27 @@ export function DesignShowcase() {
                 </div>
               </Card>
             </div>
+          </div>
+        </Card>
+
+        {/* First-Login Team Setup Screen */}
+        <Card>
+          <CardHeader>
+            <CardTitle>First-Login Team Name Setup (/team/setup)</CardTitle>
+            <CardDescription>
+              Minimal PublicShell card where unnamed teams enter their official name (2–30 Unicode code points, dir=&quot;auto&quot;) and confirm once before reaching /team.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
+            <div className="border-b border-[var(--color-border-dark)]">
+              <div className="mx-auto flex w-full max-w-md items-center justify-center px-[var(--space-4)] py-[var(--space-4)]">
+                <div className="inline-flex min-h-11 shrink-0 items-center justify-center">
+                  <BrandLogo variant="textual" height={28} />
+                </div>
+              </div>
+            </div>
+            <TeamSetupForm teamNumber={1} previewOnly inlinePreview />
           </div>
         </Card>
 

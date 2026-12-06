@@ -1,9 +1,44 @@
+export const DEFAULT_TEAM_NAME_TEMPLATE = "Team {number}";
+
+/**
+ * Resolves the placeholder name for an unnamed team from a template
+ * containing `{number}` (e.g. `"Team {number}"` -> `"Team 1"`).
+ */
+export function formatDefaultTeamName(
+  teamNumber: number,
+  template: string = DEFAULT_TEAM_NAME_TEMPLATE,
+): string {
+  const effectiveTemplate = template.trim() || DEFAULT_TEAM_NAME_TEMPLATE;
+  return effectiveTemplate.replace(/\{number\}/g, String(teamNumber)).trim();
+}
+
+/**
+ * Returns `true` when `team.name` equals the configured default placeholder
+ * for `team.number` (after trimming).
+ */
+export function isDefaultTeamName(
+  team: { number: number; name: string },
+  template: string = DEFAULT_TEAM_NAME_TEMPLATE,
+): boolean {
+  const normalized = team.name.trim();
+  const defaultName = formatDefaultTeamName(team.number, template);
+  return normalized === defaultName;
+}
+
 /**
  * Canonical team display format used across selects, tables, and headers.
- * Example: "1 · Team Alpha"
+ * Unnamed teams (`Team 1`) display as `"Team 1"`; named teams display as `"1 · Name"`.
  */
-export function formatTeamLabel(teamNumber: number, teamName: string): string {
-  return `${teamNumber} · ${teamName}`;
+export function formatTeamLabel(
+  teamNumber: number,
+  teamName: string,
+  template: string = DEFAULT_TEAM_NAME_TEMPLATE,
+): string {
+  const trimmed = teamName.trim();
+  if (!trimmed || isDefaultTeamName({ number: teamNumber, name: trimmed }, template)) {
+    return formatDefaultTeamName(teamNumber, template);
+  }
+  return `${teamNumber} · ${trimmed}`;
 }
 
 /**

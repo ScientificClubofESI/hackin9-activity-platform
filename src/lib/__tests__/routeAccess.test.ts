@@ -39,8 +39,10 @@ vi.mock("@/lib/config/loader", () => ({
         currency_name: "Hack Points",
         currency_short: "HP",
       },
+      teams: { default_name_template: "Team {number}" },
       modules: { points: true, evaluation: true },
     },
+    teams: [{ number: 1, code: "1111", members: ["Alice"] }],
     access: {
       code_length: 4,
       session_duration_hours: 12,
@@ -122,15 +124,42 @@ vi.mock("@/lib/auth/loginService", () => ({
   resetTeamLoginAttempts: async () => true,
 }));
 
+let mockTeamName = "Alpha";
+let mockTeamNeedsSetup = false;
+
 vi.mock("@/lib/team/historyService", () => ({
   getTeamHistoryData: async () => ({
     eventName: "HackIn9",
     labels: { currency_short: "HP", currency_name: "Hack Points", team: "Team" },
-    team: { number: 1, name: "Alpha" },
+    team: { number: 1, name: mockTeamName },
     members: [],
     total: 100,
     activities: [],
     otherEntries: [],
+  }),
+}));
+
+vi.mock("@/lib/teams/teamStatus", () => ({
+  getTeamNamingStatus: async (teamNumber: number) => ({
+    number: teamNumber,
+    name: mockTeamName,
+    defaultNameTemplate: "Team {number}",
+    needsSetup: mockTeamNeedsSetup,
+  }),
+}));
+
+vi.mock("@/lib/teams/nameService", () => ({
+  claimTeamName: async (teamNumber: number, rawName: string) => ({
+    ok: true as const,
+    team: { number: teamNumber, name: rawName.trim() },
+  }),
+  techRenameTeam: async (teamNumber: number, rawName: string) => ({
+    ok: true as const,
+    team: { number: teamNumber, name: rawName.trim() },
+  }),
+  techResetTeamName: async (teamNumber: number) => ({
+    ok: true as const,
+    team: { number: teamNumber, name: `Team ${teamNumber}` },
   }),
 }));
 
@@ -249,6 +278,15 @@ describe("table-driven route access control audit", () => {
       apiFile: "src/app/api/team/history/route.ts",
       tier: "team",
       invoke: async () => (await import("@/app/api/team/history/route")).GET(),
+    },
+    {
+      routePath: "POST /api/team/name",
+      apiFile: "src/app/api/team/name/route.ts",
+      tier: "team",
+      invoke: async () =>
+        (await import("@/app/api/team/name/route")).POST(
+          jsonReq("/api/team/name", { name: "Alpha Squad" }),
+        ),
     },
 
     // Tech-only routes
@@ -543,6 +581,16 @@ describe("table-driven route access control audit", () => {
         ),
     },
     {
+      routePath: "POST /api/tech/teams/[number]/rename",
+      apiFile: "src/app/api/tech/teams/[number]/rename/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/teams/[number]/rename/route")).POST(
+          jsonReq("/api/tech/teams/1/rename", { name: "Renamed Alpha" }),
+          dummyCtx({ number: "1" }),
+        ),
+    },
+    {
       routePath: "POST /api/tech/teams/[number]/reset-attempts",
       apiFile: "src/app/api/tech/teams/[number]/reset-attempts/route.ts",
       tier: "tech",
@@ -551,6 +599,16 @@ describe("table-driven route access control audit", () => {
           await import("@/app/api/tech/teams/[number]/reset-attempts/route")
         ).POST(
           jsonReq("/api/tech/teams/1/reset-attempts", {}),
+          dummyCtx({ number: "1" }),
+        ),
+    },
+    {
+      routePath: "POST /api/tech/teams/[number]/reset-name",
+      apiFile: "src/app/api/tech/teams/[number]/reset-name/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/teams/[number]/reset-name/route")).POST(
+          jsonReq("/api/tech/teams/1/reset-name", {}),
           dummyCtx({ number: "1" }),
         ),
     },
@@ -657,6 +715,7 @@ describe("table-driven route access control audit", () => {
 
   it("protects server layouts and pages (/team, /tech/*, /dev/design)", async () => {
     const TeamPage = (await import("@/app/team/page")).default;
+    const TeamSetupPage = (await import("@/app/team/setup/page")).default;
     const TechLayout = (await import("@/app/tech/layout")).default;
     const DevDesignPage = (await import("@/app/dev/design/page")).default;
     const PublicEvaluatePage = (await import("@/app/evaluate/page")).default;
@@ -665,11 +724,25 @@ describe("table-driven route access control audit", () => {
     setRole("none");
     expect(() => PublicEvaluatePage()).not.toThrow();
 
-    // /team redirects to / when unauthenticated, and to /tech/ranking for tech
+    // /team and /team/setup redirect to / when unauthenticated, and to /tech/ranking for tech
     setRole("none");
     await expect(TeamPage()).rejects.toThrow("NEXT_REDIRECT:/");
+    await expect(TeamSetupPage()).rejects.toThrow("NEXT_REDIRECT:/");
     setRole("tech");
     await expect(TeamPage()).rejects.toThrow("NEXT_REDIRECT:/tech/ranking");
+    await expect(TeamSetupPage()).rejects.toThrow("NEXT_REDIRECT:/tech/ranking");
+
+    // Team session: unnamed team on /team redirects to /team/setup; named team on /team/setup redirects to /team
+    setRole("team");
+    mockTeamName = "Team 1";
+    mockTeamNeedsSetup = true;
+    await expect(TeamPage()).rejects.toThrow("NEXT_REDIRECT:/team/setup");
+    await expect(TeamSetupPage()).resolves.toBeTruthy();
+
+    mockTeamName = "Alpha";
+    mockTeamNeedsSetup = false;
+    await expect(TeamSetupPage()).rejects.toThrow("NEXT_REDIRECT:/team");
+    await expect(TeamPage()).resolves.toBeTruthy();
 
     // /tech/* layout redirects to / when unauthenticated, and to /team for team
     setRole("none");

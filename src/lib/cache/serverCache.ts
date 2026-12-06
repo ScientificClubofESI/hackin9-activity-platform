@@ -62,6 +62,7 @@ export class ShortTtlCache<T> {
 export const rankingReadCache = new ShortTtlCache<unknown>("ranking", 1_500);
 export const teamHistoryReadCache = new ShortTtlCache<unknown>("teamHistory", 1_500);
 export const teamLedgerReadCache = new ShortTtlCache<unknown>("teamLedger", 1_500);
+export const accessOptionsReadCache = new ShortTtlCache<unknown>("accessOptions", 1_500);
 
 /**
  * Invalidates short-lived server caches for standings, team history, and ledger.
@@ -81,5 +82,16 @@ export function invalidateScoreCaches(teamNumbers?: number[]): void {
     teamHistoryReadCache.delete(`${num}:0:1`);
     teamHistoryReadCache.delete(`${num}:1:1`);
   }
+}
+
+/**
+ * Invalidates all short-lived server caches that expose team names or standings.
+ * Safe to call after team naming, tech rename/reset, or config import.
+ */
+export function invalidateAllTeamCaches(): void {
+  rankingReadCache.clear();
+  teamHistoryReadCache.clear();
+  teamLedgerReadCache.clear();
+  accessOptionsReadCache.clear();
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Ban, Edit3, PlusCircle } from "lucide-react";
 import { useOrganizer } from "@/components/tech/OrganizerContext";
 import {
@@ -24,6 +25,7 @@ import { formatOrdinalPlace } from "@/lib/activities/rankingState";
 import { formatTechMovementBreakdown } from "@/lib/team/historyPresenter";
 import { apiFetch } from "@/lib/api/client";
 import { UI_TEXT } from "@/lib/i18n";
+import { useRealtimeChannel } from "@/lib/supabase/realtimeClient";
 import { groupMovementChains, type MovementChain } from "@/lib/movements/chains";
 import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
 import type { TeamMovementsLedger } from "@/lib/movements/ledgerService";
@@ -109,7 +111,18 @@ export function CorrectionsView({
   activities,
   initialLedger = null,
 }: CorrectionsViewProps) {
+  const router = useRouter();
   const { organizer } = useOrganizer();
+
+  useRealtimeChannel({
+    events: ["ranking_updated"],
+    onEvent: () => {
+      router.refresh();
+    },
+    onSync: () => {
+      router.refresh();
+    },
+  });
   const initialTeamStr = initialLedger
     ? String(initialLedger.teamNumber)
     : teams[0]

@@ -2,7 +2,7 @@
 
 Mobile-first Next.js (App Router, TypeScript, Tailwind CSS) and Supabase (Postgres + Realtime) application for the Club Scientifique de l'ESI (CSE) during **HackIn9**:
 
-- **Hack Points (HP):** Technical team scores activities (check-in, counters, podium rankings), manages presentation slot & extra-time purchases, handles audited team point transfers, applies manual adjustments/corrections, and views live standings, while each team views only its own live history and total.
+- **Hack Points (HP):** Technical team scores activities (check-in, counters, podium rankings), manages presentation slot & extra-time purchases, handles audited team point transfers, applies manual adjustments/corrections, and views live standings, while each team chooses its own display name on first sign-in and views only its own live history and total.
 - **Anonymous Live Presentation Evaluation:** Public (`/evaluate`) and persistent top evaluation bar allowing jurors/participants to rate the active presenting team (`1–5` + justification, supporting Arabic/French/English RTL & LTR input). Technical staff manage windows, moderate (`hidden`), export CSV/JSON, and present shuffled reviews to jurors.
 
 > See [docs/RUNBOOK.md](docs/RUNBOOK.md) for local startup, pre-event reset SQL, unlocking locked accounts, backups, and load testing.
@@ -38,7 +38,7 @@ src/
   app/                           # App Router pages & route handlers
     api/                         # Auth, health, team history, public evaluations, tech workflows
     evaluate/                    # Standalone public anonymous evaluation page
-    team/                        # Team history dashboard
+    team/                        # Team history dashboard & first-login team setup (/team/setup)
     tech/                        # Activities, purchases, transfers, ranking, corrections, evaluations
     dev/design/                  # Dev-only UI component showcase (404 in production)
   components/
@@ -57,6 +57,7 @@ src/
     movements/                   # Transactional movement service, snapshots, cancellations, errors
     rules/                       # Pure TypeScript scoring engine + Vitest unit tests
     supabase/                    # Server admin client, browser client, Realtime Broadcast helper
+    teams/                       # First-login team name validation, serialized claim/rename/reset service
     env.ts, env.public.ts        # Zod startup env validation
   styles/theme.css               # Single theme file mapping HackIn9 / HackPoints design tokens
 ```

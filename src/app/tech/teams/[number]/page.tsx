@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TeamDashboard } from "@/components/team/TeamDashboard";
+import { getConfig } from "@/lib/config/loader";
+import { DEFAULT_TEAM_NAME_TEMPLATE } from "@/lib/formatters";
 import { getTeamHistoryData } from "@/lib/team/historyService";
 
 export const dynamic = "force-dynamic";
@@ -28,5 +30,15 @@ export default async function TechTeamHistoryPage({
     notFound();
   }
 
-  return <TeamDashboard initialData={data} readOnlyTechView />;
+  const config = getConfig();
+  const defaultNameTemplate =
+    config.settings.teams?.default_name_template ?? DEFAULT_TEAM_NAME_TEMPLATE;
+
+  return (
+    <TeamDashboard
+      initialData={data}
+      readOnlyTechView
+      defaultNameTemplate={defaultNameTemplate}
+    />
+  );
 }

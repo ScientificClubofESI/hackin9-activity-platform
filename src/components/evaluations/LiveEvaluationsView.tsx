@@ -282,10 +282,10 @@ export function LiveEvaluationsView({
     onWindowData: handleWindowData,
   });
 
-  // Subscribe to evaluation_received (and refresh scope on window events without an extra eval-window poll).
+  // Subscribe to evaluation_received and ranking_updated so team names stay synced too.
   useRealtimeChannel({
     enabled: !previewOnly,
-    events: ["evaluation_received", "evaluation_window_updated"],
+    events: ["evaluation_received", "evaluation_window_updated", "ranking_updated"],
     onEvent: () => {
       void refreshActiveScope();
     },
@@ -494,7 +494,7 @@ export function LiveEvaluationsView({
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>
+                <CardTitle dir="auto">
                   {formatTeamLabel(team.teamNumber, team.teamName)}
                 </CardTitle>
                 <Badge

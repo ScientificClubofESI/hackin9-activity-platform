@@ -1,11 +1,17 @@
+import { pathToFileURL } from "node:url";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import { Client } from "pg";
 import { loadConfigFromFile } from "../src/lib/config/parse";
+import { resolveConfigTeamName, type HackinConfig } from "../src/lib/config/schema";
+import {
+  formatDefaultTeamName,
+  isDefaultTeamName,
+} from "../src/lib/formatters";
 import { computeActivityBounds } from "../src/lib/rules";
 import { invalidateOrganizersCache } from "../src/lib/activities/organizersCache";
-import { invalidateScoreCaches } from "../src/lib/cache/serverCache";
+import { invalidateAllTeamCaches } from "../src/lib/cache/serverCache";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -16,6 +22,107 @@ interface TableStats {
   inserted: number;
   updated: number;
   preserved: number;
+}
+
+export interface ImportQueryClient {
+  query: <R = Record<string, unknown>>(
+    sql: string,
+    params?: unknown[],
+  ) => Promise<{ rows: R[]; rowCount: number | null }>;
+}
+
+/**
+ * Synchronizes `teams` rows cleanly during import:
+ * - Inserts missing teams using their explicit config name or `{number}` placeholder.
+ * - On re-import, NEVER overwrites a team name already chosen by the team (`!isDefaultTeamName`).
+ * - Updates `teams.name` ONLY when the DB name is still the default placeholder.
+ * - Never touches `code_hash` of existing teams unless `bcrypt.compare(configCode, existingHash)` is false.
+ * - Never modifies `failed_attempts`, `locked_until`, or `created_at`.
+ */
+export async function syncTeamsOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+  hashCode: (plain: string) => Promise<string> = (plain) =>
+    bcrypt.hash(plain, BCRYPT_ROUNDS),
+  compareCode: (plain: string, hash: string) => Promise<boolean> = (
+    plain,
+    hash,
+  ) => bcrypt.compare(plain, hash),
+): Promise<{
+  stats: TableStats;
+  teamStatuses: Array<{ number: number; name: string; unnamed: boolean }>;
+}> {
+  const template = config.settings.teams.default_name_template;
+  const existingRes = await client.query<{
+    number: number;
+    name: string;
+    code_hash: string;
+  }>(`SELECT number, name, code_hash FROM teams ORDER BY number ASC`);
+
+  const existingByNumber = new Map<
+    number,
+    { number: number; name: string; code_hash: string }
+  >(existingRes.rows.map((r) => [Number(r.number), r]));
+
+  let inserted = 0;
+  let updated = 0;
+  let preserved = 0;
+
+  for (const team of config.teams) {
+    const existing = existingByNumber.get(team.number);
+    const targetName = resolveConfigTeamName(team, template);
+
+    if (!existing) {
+      const codeHash = await hashCode(team.code);
+      await client.query(
+        `INSERT INTO teams (number, name, code_hash)
+         VALUES ($1, $2, $3)`,
+        [team.number, targetName, codeHash],
+      );
+      inserted++;
+      continue;
+    }
+
+    const dbIsPlaceholder = isDefaultTeamName(
+      { number: Number(existing.number), name: existing.name },
+      template,
+    );
+    const nextName = dbIsPlaceholder ? targetName : existing.name;
+    const nameChanged = dbIsPlaceholder && nextName !== existing.name;
+
+    const codeMatches = await compareCode(team.code, existing.code_hash);
+    if (!nameChanged && codeMatches) {
+      preserved++;
+      continue;
+    }
+
+    const nextHash = codeMatches ? existing.code_hash : await hashCode(team.code);
+    await client.query(
+      `UPDATE teams
+       SET name = $2,
+           code_hash = $3
+       WHERE number = $1`,
+      [team.number, nextName, nextHash],
+    );
+    updated++;
+  }
+
+  const finalRes = await client.query<{ number: number; name: string }>(
+    `SELECT number, name FROM teams ORDER BY number ASC`,
+  );
+  const teamStatuses = finalRes.rows.map((row) => {
+    const num = Number(row.number);
+    return {
+      number: num,
+      name: row.name,
+      unnamed: isDefaultTeamName({ number: num, name: row.name }, template),
+    };
+  });
+
+  return {
+    stats: { table: "teams", inserted, updated, preserved },
+    teamStatuses,
+  };
 }
 
 function parseArgs(argv: string[]): { dryRun: boolean; configPath: string } {
@@ -53,16 +160,13 @@ async function main(): Promise<void> {
 
   console.log(`Reading & validating config: ${configPath}`);
   const config = loadConfigFromFile(configPath);
+  const template = config.settings.teams.default_name_template;
   console.log(
     `Config valid (${config.settings.event_name}): ${config.teams.length} teams, ${config.activities.length} activities, ${config.organizers.length} organizers.`,
   );
 
-  // Hash access codes before opening DB writes (never store plaintext codes)
+  // Hash technical access code before opening DB writes (never store plaintext codes)
   const techCodeHash = await bcrypt.hash(config.technical_team.code, BCRYPT_ROUNDS);
-  const teamHashes = new Map<number, string>();
-  for (const team of config.teams) {
-    teamHashes.set(team.number, await bcrypt.hash(team.code, BCRYPT_ROUNDS));
-  }
 
   const client = new Client({
     connectionString: databaseUrl,
@@ -103,20 +207,45 @@ async function main(): Promise<void> {
       preserved: 0,
     });
 
-    // 2. technical_access (update code_hash only; preserve failed_attempts & locked_until)
-    const techRes = await client.query<{ inserted: boolean }>(
-      `INSERT INTO technical_access (id, code_hash)
-       VALUES (1, $1)
-       ON CONFLICT (id) DO UPDATE SET code_hash = EXCLUDED.code_hash
-       RETURNING (xmax = 0) AS inserted`,
-      [techCodeHash],
+    // 2. technical_access (update code_hash only if changed; preserve failed_attempts & locked_until)
+    const techExistingRes = await client.query<{ code_hash: string }>(
+      `SELECT code_hash FROM technical_access WHERE id = 1 LIMIT 1`,
     );
-    stats.push({
-      table: "technical_access",
-      inserted: techRes.rows[0]?.inserted ? 1 : 0,
-      updated: techRes.rows[0]?.inserted ? 0 : 1,
-      preserved: 0,
-    });
+    if (!techExistingRes.rows[0]) {
+      await client.query(
+        `INSERT INTO technical_access (id, code_hash) VALUES (1, $1)`,
+        [techCodeHash],
+      );
+      stats.push({
+        table: "technical_access",
+        inserted: 1,
+        updated: 0,
+        preserved: 0,
+      });
+    } else if (
+      await bcrypt.compare(
+        config.technical_team.code,
+        techExistingRes.rows[0].code_hash,
+      )
+    ) {
+      stats.push({
+        table: "technical_access",
+        inserted: 0,
+        updated: 0,
+        preserved: 1,
+      });
+    } else {
+      await client.query(
+        `UPDATE technical_access SET code_hash = $1 WHERE id = 1`,
+        [techCodeHash],
+      );
+      stats.push({
+        table: "technical_access",
+        inserted: 0,
+        updated: 1,
+        preserved: 0,
+      });
+    }
 
     // 3. organizers (insert missing only)
     let orgInserted = 0;
@@ -138,28 +267,12 @@ async function main(): Promise<void> {
       preserved: orgPreserved,
     });
 
-    // 4. teams (upsert name & code_hash; preserve failed_attempts, locked_until, created_at)
-    let teamsInserted = 0;
-    let teamsUpdated = 0;
-    for (const team of config.teams) {
-      const res = await client.query<{ inserted: boolean }>(
-        `INSERT INTO teams (number, name, code_hash)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (number) DO UPDATE
-           SET name = EXCLUDED.name,
-               code_hash = EXCLUDED.code_hash
-         RETURNING (xmax = 0) AS inserted`,
-        [team.number, team.name.trim(), teamHashes.get(team.number)],
-      );
-      if (res.rows[0]?.inserted) teamsInserted++;
-      else teamsUpdated++;
-    }
-    stats.push({
-      table: "teams",
-      inserted: teamsInserted,
-      updated: teamsUpdated,
-      preserved: 0,
-    });
+    // 4. teams (fill placeholders cleanly, preserve chosen names & unchanged code hashes)
+    const { stats: teamStats, teamStatuses } = await syncTeamsOnImport(
+      client,
+      config,
+    );
+    stats.push(teamStats);
 
     // 5. members (insert missing only; preserve existing IDs for checkin_validations FKs)
     let membersInserted = 0;
@@ -303,11 +416,10 @@ async function main(): Promise<void> {
     } else {
       await client.query("COMMIT");
       invalidateOrganizersCache();
-      invalidateScoreCaches();
+      invalidateAllTeamCaches();
       console.log("\nImport committed successfully.");
     }
 
-    // Read post-import counts (reflects persisted state)
     const runtimeTables = [
       "point_movements",
       "evaluations",
@@ -325,6 +437,19 @@ async function main(): Promise<void> {
       );
     }
 
+    const unnamed = teamStatuses.filter((t) => t.unnamed);
+    const named = teamStatuses.filter((t) => !t.unnamed);
+    console.log("\n=== Team Naming Status ===");
+    console.log(
+      `named=${named.length} unnamed=${unnamed.length}${
+        unnamed.length > 0
+          ? ` | still_unnamed: ${unnamed
+              .map((t) => formatDefaultTeamName(t.number, template))
+              .join(", ")}`
+          : " | all teams named"
+      }`,
+    );
+
     console.log("\n=== Preserved Runtime Tables (untouched) ===");
     for (const table of runtimeTables) {
       const countRes = await client.query<{ count: string }>(
@@ -340,7 +465,13 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error("IMPORT FAILED:", err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (
+  typeof process !== "undefined" &&
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  main().catch((err) => {
+    console.error("IMPORT FAILED:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
+}

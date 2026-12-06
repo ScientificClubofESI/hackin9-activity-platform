@@ -204,7 +204,7 @@ export function PresentationControlView({
       key: "team",
       header: "Team",
       cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
+        <span dir="auto" className="font-bold text-[var(--color-text-primary)]">
           {formatTeamLabel(row.teamNumber, row.teamName)}
         </span>
       ),

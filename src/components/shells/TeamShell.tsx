@@ -35,7 +35,7 @@ export function TeamShell({
               variant="muted"
               className="min-h-11 w-full justify-center px-[var(--space-3)] py-0 font-normal"
             >
-              {teamLabel}
+              <span dir="auto">{teamLabel}</span>
             </Badge>
             <LogoutButton className="w-full" />
           </div>

@@ -212,4 +212,32 @@ describe("hackinConfigSchema", () => {
     expect(parsed.scoring.team_earned_ceiling).toBeNull();
     expect(parsed.activities[4].max_points).toBe(24);
   });
+
+  it("allows unnamed teams and defaults settings.teams.default_name_template", () => {
+    const unnamed = buildValidConfig();
+    unnamed.teams = [
+      { number: 1, code: "1111", members: ["Alice", "Bob"] } as never,
+      { number: 2, code: "2222", members: ["Carol", "Dave"] } as never,
+    ];
+
+    const parsed = parseAndValidateConfig(unnamed);
+    expect(parsed.settings.teams.default_name_template).toBe("Team {number}");
+    expect(parsed.teams[0].name).toBeUndefined();
+    expect(parsed.teams[1].name).toBeUndefined();
+  });
+
+  it("rejects explicit team names matching another team's default placeholder or duplicating another explicit name", () => {
+    const placeholderConflict = buildValidConfig();
+    placeholderConflict.teams = [
+      { number: 1, name: "Team 2", code: "1111", members: ["Alice"] },
+      { number: 2, code: "2222", members: ["Carol"] } as never,
+    ];
+    expect(() => parseAndValidateConfig(placeholderConflict)).toThrow(
+      /conflicts with another team's default name/,
+    );
+
+    const dupNames = buildValidConfig();
+    dupNames.teams[1].name = "alpha";
+    expect(() => parseAndValidateConfig(dupNames)).toThrow(/Duplicate team name/);
+  });
 });

@@ -265,6 +265,7 @@ export function RankingView({
                         #{row.rank}
                       </span>
                       <span
+                        dir="auto"
                         className={`truncate font-bold text-[var(--color-text-primary)] ${
                           isDense
                             ? "text-[var(--text-lg)] sm:text-[var(--text-xl)]"
@@ -375,7 +376,7 @@ export function RankingView({
                     href={`/tech/teams/${row.teamNumber}`}
                     className="inline-flex min-h-10 items-center gap-1.5 font-bold text-[var(--color-text-primary)] hover:text-[var(--color-brand-cyan)]"
                   >
-                    <span>{formatTeamLabel(row.teamNumber, row.name)}</span>
+                    <span dir="auto">{formatTeamLabel(row.teamNumber, row.name)}</span>
                     <ChevronRight
                       className="h-4 w-4 text-[var(--color-text-muted)]"
                       aria-hidden="true"
