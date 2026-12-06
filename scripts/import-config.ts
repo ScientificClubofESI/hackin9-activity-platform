@@ -9,7 +9,8 @@ import {
   formatDefaultTeamName,
   isDefaultTeamName,
 } from "../src/lib/formatters";
-import { computeActivityBounds } from "../src/lib/rules";
+import { computeBoundsForRule, isCustomActivityRecord } from "../src/lib/activities/customValidation";
+import type { RuleParamsByType } from "../src/lib/rules";
 import { invalidateOrganizersCache } from "../src/lib/activities/organizersCache";
 import { invalidateAllTeamCaches } from "../src/lib/cache/serverCache";
 
@@ -29,6 +30,75 @@ export interface ImportQueryClient {
     sql: string,
     params?: unknown[],
   ) => Promise<{ rows: R[]; rowCount: number | null }>;
+}
+
+export async function syncActivitiesOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+): Promise<TableStats> {
+  const existingRes = await client.query<{ id: string; params: unknown }>(
+    `SELECT id, params FROM activities`,
+  );
+  const customIds = new Set<string>();
+  for (const row of existingRes.rows) {
+    if (isCustomActivityRecord(row.id, row.params)) {
+      customIds.add(row.id);
+    }
+  }
+
+  let actInserted = 0;
+  let actUpdated = 0;
+  const actPreserved = customIds.size;
+
+  for (const act of config.activities) {
+    if (customIds.has(act.id)) {
+      continue;
+    }
+
+    const bounds = computeBoundsForRule(
+      act.rule_type,
+      act.params as RuleParamsByType[typeof act.rule_type],
+      { teamCount: config.teams.length },
+    );
+
+    const res = await client.query<{ inserted: boolean }>(
+      `INSERT INTO activities (
+         id, name, sort_order, rule_type, input_mode, params, min_points, max_points
+       )
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       ON CONFLICT (id) DO UPDATE
+         SET name = EXCLUDED.name,
+             sort_order = EXCLUDED.sort_order,
+             rule_type = EXCLUDED.rule_type,
+             input_mode = EXCLUDED.input_mode,
+             params = EXCLUDED.params,
+             min_points = EXCLUDED.min_points,
+             max_points = EXCLUDED.max_points
+         WHERE activities.id NOT LIKE 'custom\\_%' ESCAPE '\\'
+           AND COALESCE((activities.params->>'custom')::boolean, false) = false
+       RETURNING (xmax = 0) AS inserted`,
+      [
+        act.id,
+        act.name.trim(),
+        act.order,
+        act.rule_type,
+        act.input_mode,
+        JSON.stringify(act.params),
+        bounds.min_points,
+        bounds.max_points,
+      ],
+    );
+    if ((res.rowCount ?? 0) === 0) continue;
+    if (res.rows[0]?.inserted) actInserted++;
+    else actUpdated++;
+  }
+
+  return {
+    table: "activities",
+    inserted: actInserted,
+    updated: actUpdated,
+    preserved: actPreserved,
+  };
 }
 
 /**
@@ -296,55 +366,8 @@ async function main(): Promise<void> {
       preserved: membersPreserved,
     });
 
-    // 6. activities (compute min_points/max_points from params; preserve status & finished_at)
-    let actInserted = 0;
-    let actUpdated = 0;
-    for (const act of config.activities) {
-      const bounds =
-        act.rule_type === "member_validation"
-          ? computeActivityBounds("member_validation", act.params)
-          : act.rule_type === "letters_words_counter"
-            ? computeActivityBounds("letters_words_counter", act.params)
-            : act.rule_type === "ranking"
-              ? computeActivityBounds("ranking", act.params)
-              : computeActivityBounds("capped_counter", act.params, {
-                  teamCount: config.teams.length,
-                });
-
-      const res = await client.query<{ inserted: boolean }>(
-        `INSERT INTO activities (
-           id, name, sort_order, rule_type, input_mode, params, min_points, max_points
-         )
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-         ON CONFLICT (id) DO UPDATE
-           SET name = EXCLUDED.name,
-               sort_order = EXCLUDED.sort_order,
-               rule_type = EXCLUDED.rule_type,
-               input_mode = EXCLUDED.input_mode,
-               params = EXCLUDED.params,
-               min_points = EXCLUDED.min_points,
-               max_points = EXCLUDED.max_points
-         RETURNING (xmax = 0) AS inserted`,
-        [
-          act.id,
-          act.name.trim(),
-          act.order,
-          act.rule_type,
-          act.input_mode,
-          JSON.stringify(act.params),
-          bounds.min_points,
-          bounds.max_points,
-        ],
-      );
-      if (res.rows[0]?.inserted) actInserted++;
-      else actUpdated++;
-    }
-    stats.push({
-      table: "activities",
-      inserted: actInserted,
-      updated: actUpdated,
-      preserved: 0,
-    });
+    // 6. activities (compute min_points/max_points from params; NEVER overwrite/delete custom activities)
+    stats.push(await syncActivitiesOnImport(client, config));
 
     // 7. slots (upsert start_time; preserve team_number, origin, assigned_at)
     let slotsInserted = 0;

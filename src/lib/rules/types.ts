@@ -40,6 +40,11 @@ export interface RankingParams {
   participation_points: number;
   participation_default: "absent" | "present";
   absence_points: number;
+  action_label?: string;
+  custom?: boolean;
+  created_by?: string;
+  created_at?: string;
+  hidden?: boolean;
 }
 
 export interface RankingInput {
@@ -56,6 +61,11 @@ export interface CappedCounterParams {
   cap_scope?: CappedCounterCapScope;
   cap_points: number;
   floor_points: number;
+  targeted?: boolean;
+  custom?: boolean;
+  created_by?: string;
+  created_at?: string;
+  hidden?: boolean;
 }
 
 export interface CappedCounterInput {

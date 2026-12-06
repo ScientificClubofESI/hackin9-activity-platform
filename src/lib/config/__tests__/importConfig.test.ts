@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import type { HackinConfig } from "@/lib/config/schema";
-import { syncTeamsOnImport, type ImportQueryClient } from "../../../../scripts/import-config";
+import {
+  syncActivitiesOnImport,
+  syncTeamsOnImport,
+  type ImportQueryClient,
+} from "../../../../scripts/import-config";
 
 function buildImportConfig(
   teams: Array<{ number: number; name?: string; code: string }>,
@@ -213,5 +217,180 @@ describe("syncTeamsOnImport", () => {
       updated: 1,
       preserved: 1,
     });
+  });
+
+  it("syncActivitiesOnImport updates config activities via computeBoundsForRule and NEVER modifies or deletes custom activities", async () => {
+    const dbActivities: Array<{
+      id: string;
+      name: string;
+      sort_order: number;
+      rule_type: string;
+      input_mode: string;
+      params: Record<string, unknown>;
+      min_points: number;
+      max_points: number;
+    }> = [
+      {
+        id: "shark_tank_pitch",
+        name: "Old Name",
+        sort_order: 3,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [10, 5, 2],
+          participation_points: 1,
+          participation_default: "absent",
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 10,
+      },
+      {
+        id: "custom_abc123",
+        name: "Arabic Quiz اختبار",
+        sort_order: 6,
+        rule_type: "capped_counter",
+        input_mode: "counter",
+        params: {
+          points_per_unit: 5,
+          unit_label: "completion",
+          max_units: 1,
+          cap_scope: "per_team",
+          cap_points: 5,
+          floor_points: 0,
+          targeted: false,
+          custom: true,
+          created_by: "Hamza",
+          created_at: "2026-12-06T10:00:00Z",
+        },
+        min_points: 0,
+        max_points: 5,
+      },
+      {
+        id: "flagged_by_param",
+        name: "Custom Param Flagged",
+        sort_order: 7,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [20, 15, 10],
+          participation_points: 5,
+          participation_default: "absent",
+          absence_points: 0,
+          custom: true,
+        },
+        min_points: 0,
+        max_points: 20,
+      },
+    ];
+
+    const client: ImportQueryClient = {
+      async query<R = Record<string, unknown>>(sql: string, params?: unknown[]) {
+        if (sql.includes("SELECT id, params FROM activities")) {
+          return {
+            rows: dbActivities.map((a) => ({
+              id: a.id,
+              params: a.params,
+            })) as unknown as R[],
+            rowCount: dbActivities.length,
+          };
+        }
+        if (sql.includes("INSERT INTO activities")) {
+          const id = String(params?.[0]);
+          const existing = dbActivities.find((a) => a.id === id);
+          if (existing) {
+            if (
+              existing.id.startsWith("custom_") ||
+              existing.params.custom === true
+            ) {
+              return { rows: [] as R[], rowCount: 0 };
+            }
+            existing.name = String(params?.[1]);
+            existing.sort_order = Number(params?.[2]);
+            existing.rule_type = String(params?.[3]);
+            existing.input_mode = String(params?.[4]);
+            existing.params = JSON.parse(String(params?.[5])) as Record<
+              string,
+              unknown
+            >;
+            existing.min_points = Number(params?.[6]);
+            existing.max_points = Number(params?.[7]);
+            return { rows: [{ inserted: false }] as unknown as R[], rowCount: 1 };
+          }
+          dbActivities.push({
+            id,
+            name: String(params?.[1]),
+            sort_order: Number(params?.[2]),
+            rule_type: String(params?.[3]),
+            input_mode: String(params?.[4]),
+            params: JSON.parse(String(params?.[5])) as Record<string, unknown>,
+            min_points: Number(params?.[6]),
+            max_points: Number(params?.[7]),
+          });
+          return { rows: [{ inserted: true }] as unknown as R[], rowCount: 1 };
+        }
+        return { rows: [] as R[], rowCount: 0 };
+      },
+    };
+
+    const config = buildImportConfig([
+      { number: 1, code: "1111" },
+      { number: 2, code: "2222" },
+    ]);
+    config.activities = [
+      {
+        id: "shark_tank_pitch",
+        name: "Shark Tank Pitch",
+        order: 3,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [34, 24, 14],
+          participation_points: 4,
+          participation_default: "absent",
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 34,
+      },
+      // Even if a conflicting ID appeared in config, custom flag protects DB row
+      {
+        id: "flagged_by_param",
+        name: "Attempted Overwrite",
+        order: 1,
+        rule_type: "ranking",
+        input_mode: "ranking_podium",
+        params: {
+          podium_points: [10, 5, 2],
+          participation_points: 1,
+          participation_default: "absent",
+          absence_points: 0,
+        },
+        min_points: 0,
+        max_points: 10,
+      },
+    ];
+
+    const stats = await syncActivitiesOnImport(client, config);
+    expect(stats).toEqual({
+      table: "activities",
+      inserted: 0,
+      updated: 1,
+      preserved: 2,
+    });
+
+    // Config activity updated cleanly
+    const shark = dbActivities.find((a) => a.id === "shark_tank_pitch");
+    expect(shark?.name).toBe("Shark Tank Pitch");
+    expect(shark?.max_points).toBe(34);
+
+    // Custom activities untouched in both content and sort_order
+    const custom1 = dbActivities.find((a) => a.id === "custom_abc123");
+    expect(custom1?.name).toBe("Arabic Quiz اختبار");
+    expect(custom1?.sort_order).toBe(6);
+
+    const custom2 = dbActivities.find((a) => a.id === "flagged_by_param");
+    expect(custom2?.name).toBe("Custom Param Flagged");
+    expect(custom2?.sort_order).toBe(7);
   });
 });

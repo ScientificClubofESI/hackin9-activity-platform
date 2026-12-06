@@ -158,6 +158,22 @@ export function computeTargetedCounter(
   };
 }
 
+export function isTargetedCappedCounter(
+  params:
+    | Pick<CappedCounterParams, "cap_scope" | "targeted" | "custom">
+    | null
+    | undefined,
+): boolean {
+  if (!params) return true;
+  if (typeof params.targeted === "boolean") {
+    return params.targeted;
+  }
+  if (params.custom === true) {
+    return params.cap_scope === "per_target";
+  }
+  return true;
+}
+
 export function boundsCappedCounter(
   params: CappedCounterParams,
   options?: { teamCount?: number },

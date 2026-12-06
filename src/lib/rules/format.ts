@@ -1,4 +1,5 @@
 import { formatOrdinalPlace } from "@/lib/activities/rankingState";
+import { isTargetedCappedCounter } from "./cappedCounter";
 import type {
   CappedCounterParams,
   LettersWordsCounterParams,
@@ -15,8 +16,7 @@ export const RULE_TYPE_LABELS: Record<RuleType, string> = {
 };
 
 /**
- * Formats the clean scale summary sentence for live pitch ranking activities
- * without any "Absent" or "default: absent" wording.
+ * Formats the clean scale summary sentence for live pitch ranking activities.
  */
 export function formatPitchRankingScale(
   p: RankingParams,
@@ -25,6 +25,9 @@ export function formatPitchRankingScale(
   const podiumText = p.podium_points
     .map((pts, i) => `${formatOrdinalPlace(i + 1)}: ${pts} ${currencyShort}`)
     .join(" · ");
+  if (p.action_label?.trim()) {
+    return `${podiumText} · Other teams: ${p.participation_points} ${currencyShort}`;
+  }
   return `${podiumText} · Other teams that pitched: ${p.participation_points} ${currencyShort} · Teams that did not pitch: ${p.absence_points} ${currencyShort}`;
 }
 
@@ -32,6 +35,12 @@ export function formatCappedCounterScale(
   p: CappedCounterParams,
   currencyShort: string,
 ): string {
+  if (!isTargetedCappedCounter(p)) {
+    if (p.max_units === 1) {
+      return `${p.points_per_unit} ${currencyShort} when done · Max ${p.cap_points} ${currencyShort}`;
+    }
+    return `${p.points_per_unit} ${currencyShort} per success · Up to ${p.max_units} times per team · Max ${p.cap_points} ${currencyShort}`;
+  }
   const scope = p.cap_scope ?? "per_team";
   const capText =
     scope === "per_target"

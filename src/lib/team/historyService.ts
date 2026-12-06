@@ -46,6 +46,7 @@ interface TeamHistoryAggregateRow {
     name: string;
     sort_order: number;
     rule_type: RuleType;
+    params?: unknown;
   }> | null;
   all_teams: Array<{ number: number | string; name: string }> | null;
   movements: Array<{
@@ -107,7 +108,8 @@ export async function getTeamHistoryData(
               'id', id,
               'name', name,
               'sort_order', sort_order,
-              'rule_type', rule_type
+              'rule_type', rule_type,
+              'params', params
             )
             ORDER BY sort_order ASC
           ),

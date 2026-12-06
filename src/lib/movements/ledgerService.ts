@@ -1,4 +1,5 @@
 import "server-only";
+import { isActivityHidden } from "@/lib/activities/customValidation";
 import { teamLedgerReadCache } from "@/lib/cache/serverCache";
 import { withPgQuery } from "@/lib/db/pg";
 import { toNullableSafeInt, toSafeInt } from "@/lib/validation/ids";
@@ -166,7 +167,7 @@ export async function getCorrectionsBootstrapData(): Promise<CorrectionsBootstra
   const { rows } = await withPgQuery((client) =>
     client.query<{
       teams: Array<{ number: number; name: string }> | null;
-      activities: Array<{ id: string; name: string }> | null;
+      activities: Array<{ id: string; name: string; params?: unknown }> | null;
       first_total: {
         team_number: number | string;
         name: string;
@@ -185,7 +186,7 @@ export async function getCorrectionsBootstrapData(): Promise<CorrectionsBootstra
         SELECT number FROM t LIMIT 1
       ),
       a AS (
-        SELECT id, name
+        SELECT id, name, params
         FROM activities
         ORDER BY sort_order ASC
       ),
@@ -238,10 +239,12 @@ export async function getCorrectionsBootstrapData(): Promise<CorrectionsBootstra
     number: toSafeInt(t.number),
     name: t.name,
   }));
-  const activities = (row?.activities ?? []).map((a) => ({
-    id: a.id,
-    name: a.name,
-  }));
+  const activities = (row?.activities ?? [])
+    .filter((a) => !isActivityHidden(a.params))
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+    }));
 
   let initialLedger: TeamMovementsLedger | null = null;
   if (row?.first_total) {

@@ -60,7 +60,25 @@ function formatLedgerEntryTitle(row: LedgerMovement): string {
       return `${base} · ${formatOrdinalPlace(row.result.place)} place`;
     }
     if (row.result.status === "pitched") {
-      return `${base} · Pitched`;
+      const action =
+        typeof row.result.actionLabel === "string" && row.result.actionLabel.trim()
+          ? row.result.actionLabel.trim()
+          : "Pitched";
+      return `${base} · ${action}`;
+    }
+    if (row.result.targeted === false) {
+      const count =
+        typeof row.result.count === "number"
+          ? row.result.count
+          : typeof row.result.totalDigits === "number"
+            ? row.result.totalDigits
+            : null;
+      if (count !== null) {
+        if (row.result.unitLabel === "completion") {
+          return `${base} · Done`;
+        }
+        return `${base} · ${count} ${count === 1 ? "time" : "times"}`;
+      }
     }
     const rawDigits =
       typeof row.result.totalDigits === "number"
@@ -82,6 +100,14 @@ function getLedgerTechBreakdown(
   teamNamesByNumber: Map<number, string>,
 ): string | null {
   if (row.kind !== "activity" || !row.result) return null;
+  if (row.result.targeted === false) {
+    return formatTechMovementBreakdown(
+      "ranking",
+      row.result,
+      row.points,
+      teamNamesByNumber,
+    );
+  }
   if ("digitsByTarget" in row.result || "unassignedDigits" in row.result || "digits" in row.result || "count" in row.result) {
     return formatTechMovementBreakdown(
       "capped_counter",

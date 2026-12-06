@@ -65,6 +65,7 @@ export {
   boundsCappedCounter,
   computeCappedCounter,
   computeTargetedCounter,
+  isTargetedCappedCounter,
   type TargetedCounterEntry,
   type TargetedCounterResult,
 } from "./cappedCounter";

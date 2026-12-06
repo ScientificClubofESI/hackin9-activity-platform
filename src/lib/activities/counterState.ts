@@ -4,7 +4,9 @@ import { syncTeamActivityMovementInTx } from "@/lib/movements/liveSync";
 import { MovementError } from "@/lib/movements/errors";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import {
+  computeCappedCounter,
   computeTargetedCounter,
+  isTargetedCappedCounter,
   type CappedCounterParams,
   type RuleType,
 } from "@/lib/rules";
@@ -24,6 +26,7 @@ export interface CounterTeamRow {
   teamName: string;
   targets: Record<number, number>;
   legacyCount: number;
+  simpleCount?: number;
   perTarget: CounterTargetBreakdown[];
   totalDigits: number;
   points: number;
@@ -152,6 +155,35 @@ export function extractCounterTargetsAndLegacy(
   return { targets: {}, legacyCount };
 }
 
+export function extractSimpleCounterCount(
+  maxUnits: number,
+  stateData: unknown,
+  activeMovResult: unknown,
+): number {
+  const dataObj =
+    stateData && typeof stateData === "object"
+      ? (stateData as Record<string, unknown>)
+      : null;
+  const movObj =
+    activeMovResult && typeof activeMovResult === "object"
+      ? (activeMovResult as Record<string, unknown>)
+      : null;
+
+  const raw =
+    dataObj && typeof dataObj.count === "number"
+      ? dataObj.count
+      : movObj && typeof movObj.count === "number"
+        ? movObj.count
+        : movObj && typeof movObj.totalDigits === "number"
+          ? movObj.totalDigits
+          : movObj && typeof movObj.digits === "number"
+            ? movObj.digits
+            : 0;
+
+  if (!Number.isInteger(raw) || raw <= 0) return 0;
+  return Math.min(maxUnits, raw);
+}
+
 /**
  * Computes activity-level score (pre-global ceiling) combining targeted entries
  * and any remaining legacy unassigned count under either `per_target` or `per_team` scope.
@@ -227,18 +259,35 @@ function buildCounterRow(input: {
   teamNamesByNumber: Map<number, string>;
   targets: Record<number, number>;
   legacyCount: number;
+  simpleCount?: number;
   activeMov: { points: number | string; result: unknown } | null | undefined;
   stateData: unknown;
   totalHp: number;
   earnedActivityHp: number;
   earnedCeiling: number | null;
 }): CounterTeamRow {
-  const scored = computeCounterScoreWithLegacy(
-    input.params,
-    input.teamNumber,
-    input.targets,
-    input.legacyCount,
-  );
+  const isTargeted = isTargetedCappedCounter(input.params);
+  const simpleCount = isTargeted ? 0 : (input.simpleCount ?? 0);
+  const scored = isTargeted
+    ? computeCounterScoreWithLegacy(
+        input.params,
+        input.teamNumber,
+        input.targets,
+        input.legacyCount,
+      )
+    : (() => {
+        const simpleRes = computeCappedCounter(input.params, {
+          count: simpleCount,
+        });
+        const rawPoints = simpleCount * input.params.points_per_unit;
+        return {
+          points: simpleRes.value,
+          totalDigits: simpleCount,
+          rawPoints,
+          activityCapped: rawPoints > input.params.cap_points,
+          perTarget: [],
+        };
+      })();
   const storedPoints = input.activeMov ? toSafeInt(input.activeMov.points) : 0;
   const movResult =
     input.activeMov?.result && typeof input.activeMov.result === "object"
@@ -256,12 +305,13 @@ function buildCounterRow(input: {
         ? dataObj.computedPoints
         : scored.points;
 
+  const hasUnits = isTargeted ? scored.totalDigits > 0 : simpleCount > 0;
   const ceilingCapped =
     Boolean(movResult?.ceilingCapped) ||
     Boolean(dataObj?.ceilingReached) ||
     (input.earnedCeiling !== null &&
       computedPoints > storedPoints &&
-      scored.totalDigits > 0);
+      hasUnits);
   const ceilingReached =
     Boolean(dataObj?.ceilingReached) ||
     (input.earnedCeiling !== null &&
@@ -273,6 +323,7 @@ function buildCounterRow(input: {
     teamName: input.teamName,
     targets: input.targets,
     legacyCount: input.legacyCount,
+    simpleCount,
     perTarget: scored.perTarget.map((e) => ({
       ...e,
       targetName:
@@ -429,69 +480,105 @@ export async function setTeamTargetDigitsInTx(
       activeMov?.result,
     );
 
-  const nextTargets: Record<number, number> = { ...currentTargets };
-  let nextLegacyCount = currentLegacyCount;
+  const isTargeted = isTargetedCappedCounter(params);
 
-  if (targetTeam === null) {
-    if (currentLegacyCount <= 0 || count > currentLegacyCount) {
-      throw new MovementError("VALIDATION", 400, "Select a target team.");
+  let nextTargets: Record<number, number> = {};
+  let nextLegacyCount = 0;
+  let nextSimpleCount = 0;
+  let scoredPoints = 0;
+  let baseResult: Record<string, unknown>;
+  let atsData: Record<string, unknown>;
+  let hasRecordedUnits = false;
+
+  if (!isTargeted) {
+    if (targetTeam !== null) {
+      throw new MovementError(
+        "VALIDATION",
+        400,
+        "This activity does not use target teams.",
+      );
     }
-    nextLegacyCount = count;
-  } else if (count === 0) {
-    delete nextTargets[targetTeam];
+    nextSimpleCount = count;
+    const simpleRes = computeCappedCounter(params, { count: nextSimpleCount });
+    scoredPoints = simpleRes.value;
+    const rawPoints = nextSimpleCount * params.points_per_unit;
+    const activityCapped = rawPoints > params.cap_points;
+    hasRecordedUnits = nextSimpleCount > 0;
+    baseResult = {
+      count: nextSimpleCount,
+      totalDigits: nextSimpleCount,
+      unitLabel: params.unit_label,
+      targeted: false,
+      rawPoints,
+      activityCapped,
+      computedPoints: scoredPoints,
+    };
+    atsData = {
+      count: nextSimpleCount,
+      computedPoints: scoredPoints,
+    };
   } else {
-    nextTargets[targetTeam] = count;
+    nextTargets = { ...currentTargets };
+    nextLegacyCount = currentLegacyCount;
+
+    if (targetTeam === null) {
+      if (currentLegacyCount <= 0 || count > currentLegacyCount) {
+        throw new MovementError("VALIDATION", 400, "Select a target team.");
+      }
+      nextLegacyCount = count;
+    } else if (count === 0) {
+      delete nextTargets[targetTeam];
+    } else {
+      nextTargets[targetTeam] = count;
+    }
+
+    const scored = computeCounterScoreWithLegacy(
+      params,
+      canonicalTeamNumber,
+      nextTargets,
+      nextLegacyCount,
+    );
+    scoredPoints = scored.points;
+    hasRecordedUnits = scored.totalDigits > 0;
+
+    const digitsByTarget: Record<string, number> = {};
+    for (const entry of scored.perTarget) {
+      digitsByTarget[String(entry.targetTeam)] = entry.digits;
+    }
+
+    baseResult = {
+      digitsByTarget,
+      ...(nextLegacyCount > 0 ? { unassignedDigits: nextLegacyCount } : {}),
+      totalDigits: scored.totalDigits,
+      unitLabel: params.unit_label,
+      rawPoints: scored.rawPoints,
+      activityCapped: scored.activityCapped,
+      computedPoints: scored.points,
+    };
+    atsData = {
+      targets: digitsByTarget,
+      ...(nextLegacyCount > 0 ? { legacyCount: nextLegacyCount } : {}),
+      computedPoints: scored.points,
+    };
   }
-
-  // 4. Recompute activity score server-side and enforce global earned ceiling
-  const scored = computeCounterScoreWithLegacy(
-    params,
-    canonicalTeamNumber,
-    nextTargets,
-    nextLegacyCount,
-  );
-
-  const digitsByTarget: Record<string, number> = {};
-  for (const entry of scored.perTarget) {
-    digitsByTarget[String(entry.targetTeam)] = entry.digits;
-  }
-
-  const baseResult: Record<string, unknown> = {
-    digitsByTarget,
-    ...(nextLegacyCount > 0 ? { unassignedDigits: nextLegacyCount } : {}),
-    totalDigits: scored.totalDigits,
-    unitLabel: params.unit_label,
-    rawPoints: scored.rawPoints,
-    activityCapped: scored.activityCapped,
-    computedPoints: scored.points,
-  };
 
   const { decision, storedPoints } = await syncTeamActivityMovementInTx(tx, {
     activityId,
     teamNumber: canonicalTeamNumber,
-    computedPoints: scored.points,
+    computedPoints: scoredPoints,
     result: baseResult,
     ruleSnapshot: buildRuleSnapshot("capped_counter", params),
     organizerName,
     ceilingOverride: options?.ceilingOverride,
     activeMovement: activeMov,
   });
-  // Note: when storedPoints === currentStoredPoints (> 0) and activeMov exists,
-  // we intentionally leave point_movements untouched while still syncing activity_team_state below.
 
-  const atsStatus = scored.totalDigits > 0 ? "scored" : "none";
-  const atsData = {
-    targets: digitsByTarget,
-    ...(nextLegacyCount > 0 ? { legacyCount: nextLegacyCount } : {}),
-    computedPoints: scored.points,
-    ...(decision.ceilingCapped
-      ? {
-          capped: true,
-          ceilingReached: decision.ceilingReached,
-          earnedCeiling: decision.ceiling,
-        }
-      : {}),
-  };
+  const atsStatus = hasRecordedUnits ? "scored" : "none";
+  if (decision.ceilingCapped) {
+    atsData.capped = true;
+    atsData.ceilingReached = decision.ceilingReached;
+    atsData.earnedCeiling = decision.ceiling;
+  }
 
   await tx.query(
     `INSERT INTO activity_team_state (activity_id, team_number, status, data)
@@ -533,6 +620,7 @@ export async function setTeamTargetDigitsInTx(
     teamNamesByNumber,
     targets: nextTargets,
     legacyCount: nextLegacyCount,
+    simpleCount: nextSimpleCount,
     activeMov: storedPoints > 0 ? { points: storedPoints, result: decision.result } : null,
     stateData: atsData,
     totalHp,
@@ -688,9 +776,31 @@ export async function loadCounterSnapshotFast(
 
   const earnedCeiling = options?.ceilingOverride ?? null;
 
+  const isTargeted = isTargetedCappedCounter(params);
   const rows: CounterTeamRow[] = teams.map((team) => {
     const activeMov = movByTeam.get(team.number);
     const stateData = stateByTeam.get(team.number) ?? null;
+    if (!isTargeted) {
+      const simpleCount = extractSimpleCounterCount(
+        params.max_units,
+        stateData,
+        activeMov?.result,
+      );
+      return buildCounterRow({
+        params,
+        teamNumber: team.number,
+        teamName: team.name,
+        teamNamesByNumber,
+        targets: {},
+        legacyCount: 0,
+        simpleCount,
+        activeMov,
+        stateData,
+        totalHp: totalByTeam.get(team.number) ?? 0,
+        earnedActivityHp: earnedByTeam.get(team.number) ?? 0,
+        earnedCeiling,
+      });
+    }
     const { targets, legacyCount } = extractCounterTargetsAndLegacy(
       params,
       team.number,

@@ -32,32 +32,39 @@ const lettersWordsCounterParamsSchema = z
     path: ["cap_points"],
   });
 
-export const rankingParamsSchema = z
-  .object({
-    podium_points: z.array(nonNegativeInt).min(1, "At least one podium place is required"),
-    participation_points: nonNegativeInt,
-    participation_default: z.enum(["absent", "present"]),
-    absence_points: nonNegativeInt,
-  })
-  .superRefine((p, ctx) => {
-    for (let i = 1; i < p.podium_points.length; i++) {
-      if (p.podium_points[i] > p.podium_points[i - 1]) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "podium_points must be ordered from highest to lowest",
-          path: ["podium_points", i],
-        });
-      }
-    }
-    const lowestPodium = p.podium_points[p.podium_points.length - 1];
-    if (lowestPodium < p.participation_points) {
+export const rankingParamsSchema = z.object({
+  podium_points: z
+    .array(nonNegativeInt)
+    .min(1, "At least one podium place is required"),
+  participation_points: nonNegativeInt,
+  participation_default: z.enum(["absent", "present"]),
+  absence_points: nonNegativeInt,
+  action_label: z.string().trim().min(2).max(16).optional(),
+  custom: z.boolean().optional(),
+  created_by: z.string().optional(),
+  created_at: z.string().optional(),
+  hidden: z.boolean().optional(),
+});
+
+const configRankingParamsSchema = rankingParamsSchema.superRefine((p, ctx) => {
+  for (let i = 1; i < p.podium_points.length; i++) {
+    if (p.podium_points[i] > p.podium_points[i - 1]) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Lowest podium score must be >= participation_points",
-        path: ["podium_points"],
+        message: "podium_points must be ordered from highest to lowest",
+        path: ["podium_points", i],
       });
     }
-  });
+  }
+  const lowestPodium = p.podium_points[p.podium_points.length - 1];
+  if (lowestPodium < p.participation_points) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Lowest podium score must be >= participation_points",
+      path: ["podium_points"],
+    });
+  }
+});
 
 export const cappedCounterParamsSchema = z
   .object({
@@ -67,6 +74,11 @@ export const cappedCounterParamsSchema = z
     cap_scope: z.enum(["per_target", "per_team"]).default("per_team"),
     cap_points: nonNegativeInt,
     floor_points: nonNegativeInt,
+    targeted: z.boolean().optional(),
+    custom: z.boolean().optional(),
+    created_by: z.string().optional(),
+    created_at: z.string().optional(),
+    hidden: z.boolean().optional(),
   })
   .superRefine((p, ctx) => {
     if (p.cap_points < p.floor_points) {
@@ -109,7 +121,7 @@ const activitySchema = z
     }),
     activityBaseSchema.extend({
       rule_type: z.literal("ranking"),
-      params: rankingParamsSchema,
+      params: configRankingParamsSchema,
     }),
     activityBaseSchema.extend({
       rule_type: z.literal("capped_counter"),

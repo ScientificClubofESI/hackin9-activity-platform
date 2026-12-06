@@ -1,43 +1,41 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight, Clock } from "lucide-react";
 import {
-  Badge,
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
+  ActivitiesHubView,
+  type HubActivityItem,
+} from "@/components/tech/ActivitiesHubView";
+import {
+  isActivityHidden,
+  isActivityScreenReady,
+  isCustomActivityRecord,
+} from "@/lib/activities/customValidation";
 import { getConfig } from "@/lib/config/loader";
-import { UI_TEXT } from "@/lib/i18n";
-import { RULE_TYPE_LABELS } from "@/lib/rules/format";
+import type { RuleType } from "@/lib/rules/types";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Activities",
 };
-import type { RuleType } from "@/lib/rules/types";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-const IMPLEMENTED_ACTIVITY_IDS = new Set([
-  "on_time_checkin",
-  "find_the_word",
-  "shark_tank_pitch",
-  "random_object_game",
-  "secret_card_deduction",
-]);
 
 export default async function TechActivitiesPage() {
   const config = getConfig();
   const admin = getSupabaseAdminClient();
   const currencyShort = config.settings.labels.currency_short;
 
-  const [activitiesRes, teamsRes, movementsRes, statesRes] = await Promise.all([
+  const [
+    activitiesRes,
+    teamsRes,
+    movementsRes,
+    statesRes,
+    allMovActsRes,
+    allStateActsRes,
+    allCheckinActsRes,
+  ] = await Promise.all([
     admin
       .from("activities")
       .select(
-        "id, name, sort_order, rule_type, min_points, max_points, status",
+        "id, name, sort_order, rule_type, input_mode, params, min_points, max_points, status",
       )
       .order("sort_order", { ascending: true }),
     admin.from("teams").select("number", { count: "exact", head: true }),
@@ -50,6 +48,9 @@ export default async function TechActivitiesPage() {
       .from("activity_team_state")
       .select("activity_id, team_number")
       .in("status", ["scored", "pitched", "present", "absent"]),
+    admin.from("point_movements").select("activity_id"),
+    admin.from("activity_team_state").select("activity_id"),
+    admin.from("checkin_validations").select("activity_id"),
   ]);
 
   const recordedByActivity = new Map<string, Set<number>>();
@@ -71,70 +72,52 @@ export default async function TechActivitiesPage() {
     set.add(row.team_number as number);
   }
 
+  const activitiesWithRecords = new Set<string>();
+  for (const r of allMovActsRes.data ?? []) {
+    if (typeof r.activity_id === "string") {
+      activitiesWithRecords.add(r.activity_id);
+    }
+  }
+  for (const r of allStateActsRes.data ?? []) {
+    if (typeof r.activity_id === "string") {
+      activitiesWithRecords.add(r.activity_id);
+    }
+  }
+  for (const r of allCheckinActsRes.data ?? []) {
+    if (typeof r.activity_id === "string") {
+      activitiesWithRecords.add(r.activity_id);
+    }
+  }
+
   const totalTeams = teamsRes.count ?? 0;
+  const initialActivities: HubActivityItem[] = (activitiesRes.data ?? []).map(
+    (act) => ({
+      id: act.id,
+      name: act.name,
+      sort_order: act.sort_order,
+      rule_type: act.rule_type as RuleType,
+      input_mode: act.input_mode,
+      params:
+        act.params && typeof act.params === "object" && !Array.isArray(act.params)
+          ? (act.params as Record<string, unknown>)
+          : {},
+      min_points: act.min_points,
+      max_points: act.max_points,
+      status: "open",
+      custom: isCustomActivityRecord(act.id, act.params),
+      hidden: isActivityHidden(act.params),
+      hasRecords: activitiesWithRecords.has(act.id),
+      recordedCount: recordedByActivity.get(act.id)?.size ?? 0,
+      totalTeams,
+      screenReady: isActivityScreenReady(act.rule_type as RuleType, act.params),
+    }),
+  );
 
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <CardTitle>{UI_TEXT.tech.activities.hubTitle}</CardTitle>
-          <CardDescription>{UI_TEXT.tech.activities.hubSubtitle}</CardDescription>
-        </CardHeader>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(activitiesRes.data ?? []).map((act) => {
-            const screenReady = IMPLEMENTED_ACTIVITY_IDS.has(act.id);
-            const recordedCount = recordedByActivity.get(act.id)?.size ?? 0;
-            const ruleLabel =
-              RULE_TYPE_LABELS[act.rule_type as RuleType] ?? act.rule_type;
-            const progressText = `${recordedCount}/${totalTeams} teams scored`;
-
-            return (
-              <div
-                key={act.id}
-                className="flex flex-col justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4"
-              >
-                <div className="space-y-2">
-                  <h3 className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
-                    {`${act.sort_order}. ${act.name}`}
-                  </h3>
-
-                  <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
-                    {ruleLabel}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="cyan" className="tabular-nums">
-                      {progressText}
-                    </Badge>
-                    <Badge variant="neutral" className="tabular-nums">
-                      {`Max ${act.max_points} ${currencyShort}`}
-                    </Badge>
-                  </div>
-                </div>
-
-                {screenReady ? (
-                  <Link
-                    href={`/tech/activities/${act.id}`}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] hover:brightness-95"
-                  >
-                    <span>{UI_TEXT.tech.activities.openActivity}</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <div className="inline-flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] opacity-75">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{UI_TEXT.tech.activities.comingSoonBadge}</span>
-                    </span>
-                    <span>{UI_TEXT.tech.activities.comingSoonNote}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-    </div>
+    <ActivitiesHubView
+      currencyShort={currencyShort}
+      initialActivities={initialActivities}
+      totalTeams={totalTeams}
+    />
   );
 }

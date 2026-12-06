@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { NO_STORE_HEADERS } from "@/lib/api/noStore";
 import { requireTechSession } from "@/lib/auth/session";
+import {
+  deleteCustomActivity,
+  updateCustomActivity,
+} from "@/lib/activities/customService";
+import { patchCustomActivityPayloadSchema } from "@/lib/activities/customValidation";
 import { getEffectiveTeamStatus } from "@/lib/activities/rankingState";
 import { getConfig } from "@/lib/config/loader";
 import { rankingParamsSchema } from "@/lib/config/schema";
@@ -235,6 +240,90 @@ export async function POST(
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("[POST /api/tech/activities/[id]]", err);
+    return NextResponse.json(
+      { error: UI_TEXT.common.unexpectedError },
+      { status: 500 },
+    );
+  }
+}
+
+const deleteActivityBodySchema = z.object({
+  organizer: z.string().trim().min(1, UI_TEXT.tech.organizerRequired),
+});
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireTechSession();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = patchCustomActivityPayloadSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues.map((i) => i.message).join("; ") },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const activity = await updateCustomActivity(id, parsed.data);
+    return NextResponse.json({ activity });
+  } catch (err) {
+    if (err instanceof MovementError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status },
+      );
+    }
+    return NextResponse.json(
+      { error: UI_TEXT.common.unexpectedError },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireTechSession();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = deleteActivityBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues.map((i) => i.message).join("; ") },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const result = await deleteCustomActivity(id, parsed.data.organizer);
+    return NextResponse.json(result);
+  } catch (err) {
+    if (err instanceof MovementError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status },
+      );
+    }
     return NextResponse.json(
       { error: UI_TEXT.common.unexpectedError },
       { status: 500 },

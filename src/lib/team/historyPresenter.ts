@@ -1,12 +1,14 @@
 import { formatOrdinalPlace } from "@/lib/activities/rankingState";
 import { formatMovementDisplayTitle } from "@/lib/purchases/formatters";
-import type { RuleType } from "@/lib/rules/types";
+import { isTargetedCappedCounter } from "@/lib/rules/cappedCounter";
+import type { CappedCounterParams, RankingParams, RuleType } from "@/lib/rules/types";
 
 export interface TeamHistoryActivityDef {
   id: string;
   name: string;
   sort_order: number;
   rule_type: RuleType;
+  params?: unknown;
 }
 
 export interface RawTeamMovementRow {
@@ -79,6 +81,7 @@ export interface TeamHistoryViewModel {
 export function formatActivityResultText(
   ruleType: RuleType,
   result: Record<string, unknown> | null | undefined,
+  params?: unknown,
 ): string | null {
   if (!result || Object.keys(result).length === 0) return null;
 
@@ -130,8 +133,19 @@ export function formatActivityResultText(
       if (typeof result.place === "number") {
         return `${formatOrdinalPlace(result.place)} place`;
       }
+      const rParams =
+        params && typeof params === "object"
+          ? (params as Partial<RankingParams>)
+          : null;
       if (result.status === "pitched") {
-        return "Pitched";
+        const label =
+          typeof result.actionLabel === "string" && result.actionLabel.trim()
+            ? result.actionLabel.trim()
+            : typeof rParams?.action_label === "string" &&
+                rParams.action_label.trim()
+              ? rParams.action_label.trim()
+              : "Pitched";
+        return label;
       }
       if (result.participated !== false) {
         return "Participated";
@@ -140,7 +154,20 @@ export function formatActivityResultText(
     }
 
     case "capped_counter": {
-      const digits =
+      const cParams =
+        params && typeof params === "object"
+          ? (params as Partial<CappedCounterParams>)
+          : null;
+      const isTargeted =
+        "digitsByTarget" in result ||
+        "unassignedDigits" in result ||
+        result.targeted === true ||
+        (result.targeted !== false &&
+          (cParams
+            ? isTargetedCappedCounter(cParams as CappedCounterParams)
+            : true));
+
+      const count =
         typeof result.totalDigits === "number"
           ? result.totalDigits
           : typeof result.digits === "number"
@@ -148,9 +175,16 @@ export function formatActivityResultText(
             : typeof result.count === "number"
               ? result.count
               : null;
-      if (digits !== null) {
-        const unit = digits === 1 ? "digit" : "digits";
-        return `${digits} ${unit} found`;
+
+      if (count !== null) {
+        if (isTargeted && result.targeted !== false) {
+          const unit = count === 1 ? "digit" : "digits";
+          return `${count} ${unit} found`;
+        }
+        if (cParams?.max_units === 1 || result.unitLabel === "completion") {
+          return "Done";
+        }
+        return `${count} ${count === 1 ? "time" : "times"}`;
       }
       return null;
     }
@@ -272,7 +306,7 @@ export function buildTeamHistoryViewModel(input: {
         primaryActive ?? linked.find((m) => m.kind === "activity") ?? linked[0];
 
       const formattedResult = primaryActive
-        ? formatActivityResultText(act.rule_type, primaryActive.result)
+        ? formatActivityResultText(act.rule_type, primaryActive.result, act.params)
         : null;
 
       const done = activeLinked.length > 0;
@@ -297,7 +331,7 @@ export function buildTeamHistoryViewModel(input: {
             : act.name,
         resultText:
           m.kind === "activity"
-            ? formatActivityResultText(act.rule_type, m.result)
+            ? formatActivityResultText(act.rule_type, m.result, act.params)
             : null,
         ...(includeTechDetails && m.kind === "activity"
           ? {

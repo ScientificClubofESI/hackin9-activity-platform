@@ -298,12 +298,41 @@ describe("table-driven route access control audit", () => {
         (await import("@/app/api/tech/activities/route")).GET(),
     },
     {
+      routePath: "POST /api/tech/activities",
+      apiFile: "src/app/api/tech/activities/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/activities/route")).POST(
+          jsonReq("/api/tech/activities", {}),
+        ),
+    },
+    {
       routePath: "GET /api/tech/activities/[id]",
       apiFile: "src/app/api/tech/activities/[id]/route.ts",
       tier: "tech",
       invoke: async () =>
         (await import("@/app/api/tech/activities/[id]/route")).GET(
           new Request("http://localhost:3000/api/tech/activities/a1"),
+          dummyCtx({ id: "a1" }),
+        ),
+    },
+    {
+      routePath: "PATCH /api/tech/activities/[id]",
+      apiFile: "src/app/api/tech/activities/[id]/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/activities/[id]/route")).PATCH(
+          jsonReq("/api/tech/activities/a1", {}),
+          dummyCtx({ id: "a1" }),
+        ),
+    },
+    {
+      routePath: "DELETE /api/tech/activities/[id]",
+      apiFile: "src/app/api/tech/activities/[id]/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/activities/[id]/route")).DELETE(
+          jsonReq("/api/tech/activities/a1", {}),
           dummyCtx({ id: "a1" }),
         ),
     },

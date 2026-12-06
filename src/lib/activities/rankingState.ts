@@ -605,6 +605,9 @@ export async function setTeamPitchStateInTx(
         participated: true,
         place: targetPlace,
         tier: targetPlace !== null ? "podium" : "participation",
+        ...(params.action_label?.trim()
+          ? { actionLabel: params.action_label.trim() }
+          : {}),
       }
     : {};
 

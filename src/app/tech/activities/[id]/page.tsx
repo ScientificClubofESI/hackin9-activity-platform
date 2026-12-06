@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Clock } from "lucide-react";
 import {
   ActivityHeader,
@@ -9,6 +9,7 @@ import {
   PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
+import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { getCheckinStandings } from "@/lib/activities/checkinService";
 import { getCounterSnapshot } from "@/lib/activities/counterService";
@@ -16,7 +17,7 @@ import { getConfig } from "@/lib/config/loader";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
 import { rankingParamsSchema } from "@/lib/config/schema";
-import type { RuleType } from "@/lib/rules/types";
+import type { LettersWordsCounterParams, RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +32,6 @@ export default async function ActivityDetailPlaceholderPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  if (id === "find_the_word") {
-    redirect("/tech/activities/find_the_word");
-  }
 
   const config = getConfig();
   const admin = getSupabaseAdminClient();
@@ -54,10 +52,11 @@ export default async function ActivityDetailPlaceholderPage({
         .order("number", { ascending: true }),
       admin
         .from("point_movements")
-        .select("team_number, points, result, entered_by")
+        .select("id, team_number, points, result, entered_by, created_at")
         .eq("activity_id", id)
         .eq("kind", "activity")
-        .eq("status", "active"),
+        .eq("status", "active")
+        .order("team_number", { ascending: true }),
       admin
         .from("activity_team_state")
         .select("team_number, status, place, data")
@@ -71,6 +70,33 @@ export default async function ActivityDetailPlaceholderPage({
 
   const act = activityRes.data;
   const teams = teamsRes.data ?? [];
+
+  if (act.rule_type === "letters_words_counter") {
+    const initialMovements = (movementsRes.data ?? []).map((m) => ({
+      id: Number(m.id),
+      team_number: Number(m.team_number),
+      points: Number(m.points),
+      result: (m.result ?? {}) as Record<string, unknown>,
+      entered_by: String(m.entered_by ?? ""),
+      created_at: String(m.created_at ?? ""),
+    }));
+    return (
+      <FindTheWordView
+        currencyShort={currencyShort}
+        activity={{
+          id: act.id,
+          name: act.name,
+          min_points: act.min_points,
+          max_points: act.max_points,
+          status: "open",
+          params: act.params as LettersWordsCounterParams,
+        }}
+        teams={teams}
+        initialMovements={initialMovements}
+        earnedCeiling={config.scoring.team_earned_ceiling ?? null}
+      />
+    );
+  }
 
   if (act.rule_type === "member_validation") {
     const initialSnapshot = await getCheckinStandings(act.id);

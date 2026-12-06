@@ -11,6 +11,7 @@ import {
   PodiumRanking,
   TeamActivityTable,
 } from "@/components/activity";
+import { ActivitiesHubView } from "@/components/tech/ActivitiesHubView";
 import { FindTheWordView } from "@/components/tech/FindTheWordView";
 import { PurchasesView } from "@/components/tech/PurchasesView";
 import { TransfersView } from "@/components/tech/TransfersView";
@@ -1082,6 +1083,7 @@ export function DesignShowcase() {
                   teamName: "Team Alpha",
                   targets: { 4: 2, 6: 1 },
                   legacyCount: 0,
+                  simpleCount: 0,
                   perTarget: [
                     {
                       targetTeam: 4,
@@ -1115,6 +1117,7 @@ export function DesignShowcase() {
                   teamName: "Team Beta",
                   targets: { 1: 4 },
                   legacyCount: 0,
+                  simpleCount: 0,
                   perTarget: [
                     {
                       targetTeam: 1,
@@ -1140,6 +1143,7 @@ export function DesignShowcase() {
                   teamName: "Team Gamma",
                   targets: {},
                   legacyCount: 0,
+                  simpleCount: 0,
                   perTarget: [],
                   totalDigits: 0,
                   points: 0,
@@ -1150,6 +1154,159 @@ export function DesignShowcase() {
                   ceilingReached: false,
                   totalHp: 20,
                   earnedActivityHp: 20,
+                },
+              ],
+            }}
+          />
+
+          <ActivitiesHubView
+            previewOnly
+            currencyShort="HP"
+            totalTeams={8}
+            initialActivities={[
+              {
+                id: "shark_tank_pitch",
+                name: "Shark Tank Pitch",
+                sort_order: 3,
+                rule_type: "ranking",
+                input_mode: "ranking_podium",
+                params: {
+                  podium_points: [34, 24, 14],
+                  participation_points: 4,
+                  participation_default: "absent",
+                  absence_points: 0,
+                },
+                min_points: 0,
+                max_points: 34,
+                status: "open",
+                custom: false,
+                hidden: false,
+                hasRecords: true,
+                recordedCount: 5,
+                totalTeams: 8,
+                screenReady: true,
+              },
+              {
+                id: "custom_lightning01",
+                name: "Lightning Pitch",
+                sort_order: 6,
+                rule_type: "ranking",
+                input_mode: "ranking_podium",
+                params: {
+                  podium_points: [20, 15, 10],
+                  participation_points: 5,
+                  participation_default: "absent",
+                  absence_points: 0,
+                  action_label: "Participated",
+                  custom: true,
+                  created_by: "Hamza",
+                  created_at: "2026-12-06T12:00:00Z",
+                  hidden: false,
+                },
+                min_points: 0,
+                max_points: 20,
+                status: "open",
+                custom: true,
+                hidden: false,
+                hasRecords: false,
+                recordedCount: 0,
+                totalTeams: 8,
+                screenReady: true,
+              },
+              {
+                id: "custom_bonus02",
+                name: "Stage Quiz Bonus",
+                sort_order: 7,
+                rule_type: "capped_counter",
+                input_mode: "counter",
+                params: {
+                  points_per_unit: 5,
+                  unit_label: "completion",
+                  max_units: 1,
+                  cap_scope: "per_team",
+                  cap_points: 5,
+                  floor_points: 0,
+                  targeted: false,
+                  custom: true,
+                  created_by: "Hamza",
+                  created_at: "2026-12-06T12:05:00Z",
+                  hidden: true,
+                },
+                min_points: 0,
+                max_points: 5,
+                status: "open",
+                custom: true,
+                hidden: true,
+                hasRecords: true,
+                recordedCount: 2,
+                totalTeams: 8,
+                screenReady: true,
+              },
+            ]}
+          />
+
+          <CounterTable
+            previewOnly
+            currencyShort="HP"
+            initialSnapshot={{
+              activity: {
+                id: "custom_toggle_preview",
+                name: "Custom Simple Points — Toggle Preview",
+                rule_type: "capped_counter",
+                params: {
+                  points_per_unit: 5,
+                  unit_label: "completion",
+                  max_units: 1,
+                  cap_scope: "per_team",
+                  cap_points: 5,
+                  floor_points: 0,
+                  targeted: false,
+                  custom: true,
+                },
+                min_points: 0,
+                max_points: 5,
+                status: "open",
+                finished_at: null,
+              },
+              teams: [
+                { number: 1, name: "Team Alpha" },
+                { number: 2, name: "Team Beta" },
+              ],
+              earnedCeiling: 100,
+              rows: [
+                {
+                  teamNumber: 1,
+                  teamName: "Team Alpha",
+                  targets: {},
+                  legacyCount: 0,
+                  simpleCount: 1,
+                  perTarget: [],
+                  totalDigits: 1,
+                  points: 5,
+                  computedPoints: 5,
+                  rawPoints: 5,
+                  activityCapped: false,
+                  ceilingCapped: false,
+                  ceilingReached: false,
+                  totalHp: 25,
+                  earnedActivityHp: 25,
+                },
+                {
+                  teamNumber: 2,
+                  teamName: "Team Beta",
+                  targets: {},
+                  legacyCount: 0,
+                  simpleCount: 0,
+                  perTarget: [],
+                  totalDigits: 0,
+                  points: 0,
+                  computedPoints: 0,
+                  rawPoints: 0,
+                  activityCapped: false,
+                  ceilingCapped: false,
+                  ceilingReached: false,
+                  totalHp: 12,
+                  earnedActivityHp: 12,
                 },
               ],
             }}

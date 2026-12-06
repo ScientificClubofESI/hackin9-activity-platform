@@ -1,57 +1,17 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { FindTheWordView } from "@/components/tech/FindTheWordView";
-import { getConfig } from "@/lib/config/loader";
-import type { LettersWordsCounterParams } from "@/lib/rules";
+import { redirect } from "next/navigation";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Find the Word",
-};
-
-export default async function FindTheWordPage() {
-  const config = getConfig();
+export default async function FindTheWordAliasPage() {
   const admin = getSupabaseAdminClient();
+  const { data } = await admin
+    .from("activities")
+    .select("id")
+    .eq("rule_type", "letters_words_counter")
+    .order("sort_order", { ascending: true })
+    .limit(1)
+    .maybeSingle();
 
-  const [activityRes, teamsRes, movementsRes] = await Promise.all([
-    admin
-      .from("activities")
-      .select("id, name, min_points, max_points, params")
-      .eq("id", "find_the_word")
-      .maybeSingle(),
-    admin
-      .from("teams")
-      .select("number, name")
-      .order("number", { ascending: true }),
-    admin
-      .from("point_movements")
-      .select("id, team_number, points, result, entered_by, created_at")
-      .eq("activity_id", "find_the_word")
-      .eq("kind", "activity")
-      .eq("status", "active")
-      .order("team_number", { ascending: true }),
-  ]);
-
-  if (!activityRes.data) {
-    notFound();
-  }
-
-  return (
-    <FindTheWordView
-      currencyShort={config.settings.labels.currency_short}
-      activity={{
-        id: activityRes.data.id,
-        name: activityRes.data.name,
-        min_points: activityRes.data.min_points,
-        max_points: activityRes.data.max_points,
-        status: "open",
-        params: activityRes.data.params as LettersWordsCounterParams,
-      }}
-      teams={teamsRes.data ?? []}
-      initialMovements={movementsRes.data ?? []}
-      earnedCeiling={config.scoring.team_earned_ceiling ?? null}
-    />
-  );
+  redirect(data ? `/tech/activities/${data.id}` : "/tech/activities");
 }

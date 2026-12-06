@@ -12,6 +12,7 @@ import {
   type RankingDraftAction,
 } from "@/lib/activities/rankingState";
 import {
+  computeCappedCounter,
   computeCheckinStandings,
   computeRanking,
   type CheckinValidationRecord,
@@ -266,6 +267,55 @@ export function applyOptimisticTargetCounterChange(
         computedPoints: scored.points,
         rawPoints: scored.rawPoints,
         activityCapped: scored.activityCapped,
+        ceilingCapped,
+        ceilingReached,
+        totalHp: row.totalHp + delta,
+        earnedActivityHp: earnedWithoutThis + nextPoints,
+      };
+    }),
+  };
+}
+
+export function applyOptimisticSimpleCounterChange(
+  snapshot: CounterSnapshot,
+  teamNumber: number,
+  nextCount: number,
+): CounterSnapshot {
+  const params = snapshot.activity.params;
+  const clampedCount = Math.max(0, Math.min(params.max_units, nextCount));
+
+  return {
+    ...snapshot,
+    rows: snapshot.rows.map((row): CounterTeamRow => {
+      if (row.teamNumber !== teamNumber) return row;
+
+      const computed = computeCappedCounter(params, { count: clampedCount });
+      const rawPoints = clampedCount * params.points_per_unit;
+      const earnedWithoutThis = Math.max(0, row.earnedActivityHp - row.points);
+      const headroom =
+        snapshot.earnedCeiling !== null
+          ? Math.max(0, snapshot.earnedCeiling - earnedWithoutThis)
+          : computed.value;
+      const nextPoints =
+        snapshot.earnedCeiling !== null
+          ? Math.min(computed.value, headroom)
+          : computed.value;
+      const delta = nextPoints - row.points;
+      const ceilingCapped =
+        snapshot.earnedCeiling !== null && nextPoints < computed.value;
+      const ceilingReached = ceilingCapped && nextPoints === 0;
+
+      return {
+        ...row,
+        targets: {},
+        legacyCount: 0,
+        simpleCount: clampedCount,
+        perTarget: [],
+        totalDigits: clampedCount,
+        points: nextPoints,
+        computedPoints: computed.value,
+        rawPoints,
+        activityCapped: rawPoints > params.cap_points,
         ceilingCapped,
         ceilingReached,
         totalHp: row.totalHp + delta,

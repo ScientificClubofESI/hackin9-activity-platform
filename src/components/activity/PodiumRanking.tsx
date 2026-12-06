@@ -274,6 +274,8 @@ export function PodiumRanking({
 
   const params = activity.params;
   const isPresentByDefault = params.participation_default === "present";
+  const customActionLabel = params.action_label?.trim() || null;
+  const actionLabel = customActionLabel ?? "Pitched";
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
@@ -746,7 +748,9 @@ export function PodiumRanking({
 
   const progressLabel = isPresentByDefault
     ? `${participatingCount}/${teams.length} teams present`
-    : `${participatingCount}/${teams.length} teams pitched`;
+    : customActionLabel
+      ? `${participatingCount}/${teams.length} teams scored`
+      : `${participatingCount}/${teams.length} teams pitched`;
 
   const columns: TableColumn<RankingTableRow>[] = isPresentByDefault
     ? [
@@ -836,7 +840,7 @@ export function PodiumRanking({
           header: "Status",
           cell: (row) => (
             <Badge variant={row.participating ? "open" : "muted"}>
-              {row.participating ? "Pitched" : "Upcoming"}
+              {row.participating ? actionLabel : "Upcoming"}
             </Badge>
           ),
         },
@@ -869,7 +873,7 @@ export function PodiumRanking({
                 }
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>Pitched</span>
+                <span>{actionLabel}</span>
               </Button>
             );
           },
