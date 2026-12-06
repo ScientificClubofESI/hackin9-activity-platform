@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Inbox, LogOut, Play, Trash2 } from "lucide-react";
+import { Check, Inbox, LogOut, Play, Star, Trash2 } from "lucide-react";
 import { HeaderMenu } from "@/components/shells";
 import {
   ActivityHeader,
@@ -18,6 +18,7 @@ import { TeamSetupForm } from "@/components/team/TeamSetupForm";
 import { EvaluateTopBar, EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
 import { CurrentTeamButton } from "@/components/evaluations/LiveEvaluationsView";
+import { TechEvaluateView } from "@/components/evaluations/TechEvaluateView";
 import { WheelView } from "@/components/evaluations/WheelView";
 import { WinnerPopup } from "@/components/evaluations/WinnerPopup";
 import {
@@ -1615,6 +1616,45 @@ export function DesignShowcase() {
                       }}
                       previewSent
                     />
+                  ),
+                },
+                {
+                  id: "eval-tech-tab",
+                  label: "Tech Evaluate Tab & Shortcut",
+                  content: (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+                        <div className="space-y-1">
+                          <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                            Now presenting shortcut
+                          </p>
+                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                            2 · Team Beta
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="secondary" size="lg">
+                            <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Rate this team</span>
+                          </Button>
+                          <Button variant="primary" size="lg">
+                            Finish presentation
+                          </Button>
+                        </div>
+                      </div>
+                      <TechEvaluateView
+                        config={{
+                          enabled: true,
+                          scale: { min: 1, max: 5 },
+                          justification: { min_length: 10, max_length: 500 },
+                          oneSubmissionPerDevice: true,
+                        }}
+                        previewState={{
+                          state: "open",
+                          team: { number: 2, name: "Team Beta" },
+                        }}
+                      />
+                    </div>
                   ),
                 },
               ]}

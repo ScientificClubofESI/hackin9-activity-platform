@@ -9,6 +9,7 @@ import {
   Radio,
   RotateCcw,
   SkipForward,
+  Star,
   Undo2,
 } from "lucide-react";
 import {
@@ -385,16 +386,25 @@ export function PresentationControlView({
 
             <div className="flex flex-wrap items-center gap-2">
               {currentTeam ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="lg"
-                  disabled={submitting}
-                  onClick={() => requestFinish(currentTeam)}
-                >
-                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>Finish presentation</span>
-                </Button>
+                <>
+                  <Link
+                    href="/tech/evaluations/rate"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                  >
+                    <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Rate this team</span>
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="lg"
+                    disabled={submitting}
+                    onClick={() => requestFinish(currentTeam)}
+                  >
+                    <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>Finish presentation</span>
+                  </Button>
+                </>
               ) : (
                 <Button
                   type="button"

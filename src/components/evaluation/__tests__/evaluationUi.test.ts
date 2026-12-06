@@ -120,7 +120,11 @@ vi.mock("@/components/tech/OrganizerTopBarSelect", () => ({
 import { AccessForm } from "@/components/access/AccessForm";
 import { EvaluateTopBar, EvaluateView } from "@/components/evaluation/EvaluateView";
 import { EvaluationBar } from "@/components/evaluation/EvaluationBar";
+import { EvaluationForm } from "@/components/evaluation/EvaluationForm";
 import { EVAL_SENT_STORAGE_PREFIX } from "@/components/evaluation/shared";
+import { EvaluationsNav } from "@/components/evaluations/EvaluationsNav";
+import { PresentationControlView } from "@/components/evaluations/PresentationControlView";
+import { TechEvaluateView } from "@/components/evaluations/TechEvaluateView";
 import { PublicShell } from "@/components/shells/PublicShell";
 import { TeamShell } from "@/components/shells/TeamShell";
 import { TechShell } from "@/components/shells/TechShell";
@@ -379,15 +383,24 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     expect(link?.props?.disabled).toBeUndefined();
   });
 
-  it("renders EmptyState alone when closed on /evaluate and switches to open form via Realtime, preserving input on failure and blocking duplicate send after success", async () => {
+  it("renders shared EvaluationForm closed when inactive, switches to open via Realtime, sends with credentials omit & strict body, and prevents duplicate send", async () => {
     let currentPayload: Record<string, unknown> = { state: "closed" };
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
       json: async () => currentPayload,
     })) as unknown as typeof fetch;
 
-    // 1. Closed state -> only EmptyState title, no score/textarea form
-    let tree = renderWithHooks(EvaluateView, {
+    // 1. Both EvaluateView (/evaluate) and TechEvaluateView (/tech/evaluations/rate) delegate to shared EvaluationForm
+    const publicShellTree = renderWithHooks(EvaluateView, { config: EVAL_CONFIG });
+    expect(findElements(publicShellTree, (el) => el.type === EvaluationForm)).toHaveLength(1);
+    const techTabTree = TechEvaluateView({ config: EVAL_CONFIG });
+    expect(findElements(techTabTree, (el) => el.type === EvaluationForm)).toHaveLength(1);
+    expect(findElements(techTabTree, (el) => el.type === EvaluationsNav)).toHaveLength(1);
+
+    resetHookRuntime();
+
+    // 2. Closed state -> only EmptyState title, no score/textarea form
+    let tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("It's not yet time to evaluate.");
@@ -396,12 +409,12 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     flushEffects();
     await flushMicrotasks();
 
-    // 2. Presentation window opens via Realtime
+    // 3. Presentation window opens via Realtime
     currentPayload = { state: "open", team: { number: 2, name: "Team Beta" } };
     for (const handler of realtimeHandlers) handler();
     await flushMicrotasks();
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     flushEffects();
@@ -415,7 +428,7 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     expect(scoreFour).toBeDefined();
     scoreFour?.props?.onClick?.();
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     const textarea = findElements(
@@ -427,12 +440,12 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       target: { value: "Clear architecture and very responsive demo!" },
     });
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("44 / 500 characters (min 10)");
 
-    // 3. Failed submit preserves score + text, offers Retry, and writes nothing to localStorage
+    // 4. Failed submit preserves score + text, offers Retry, and writes nothing to localStorage
     mockApiFetch.mockResolvedValueOnce({
       ok: false,
       json: async () => ({ error: "Temporary server glitch" }),
@@ -445,7 +458,7 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     await form?.props?.onSubmit?.({ preventDefault: vi.fn() });
     await flushMicrotasks();
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     expect(extractText(tree)).toContain("Temporary server glitch");
@@ -470,7 +483,7 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     )[0];
     expect(preservedScoreFour?.props?.["aria-checked"]).toBe(true);
 
-    // 4. Retry succeeds -> writes localStorage and closes the form for repeat prevention
+    // 5. Retry succeeds -> sends ONLY {teamNumber, score, justification} with credentials: "omit", writes localStorage
     mockApiFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ ok: true }),
@@ -480,9 +493,27 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     await flushMicrotasks();
 
     expect(mockApiFetch).toHaveBeenCalledTimes(2);
+    const [fetchUrl, fetchInit] = mockApiFetch.mock.calls[1] as [
+      string,
+      RequestInit,
+    ];
+    expect(fetchUrl).toBe("/api/evaluations");
+    expect(fetchInit.method).toBe("POST");
+    expect(fetchInit.credentials).toBe("omit");
+    const sentBody = JSON.parse(String(fetchInit.body)) as Record<string, unknown>;
+    expect(Object.keys(sentBody).sort()).toEqual([
+      "justification",
+      "score",
+      "teamNumber",
+    ]);
+    expect(sentBody).toEqual({
+      teamNumber: 2,
+      score: 4,
+      justification: "Clear architecture and very responsive demo!",
+    });
     expect(storageMap.get(`${EVAL_SENT_STORAGE_PREFIX}2`)).toBe("1");
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     flushEffects();
@@ -491,36 +522,36 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     );
     expect(findElements(tree, (el) => el.props?.role === "radiogroup")).toHaveLength(0);
 
-    // 5. Closing the evaluation window resets back to EmptyState ("It's not yet time to evaluate.")
+    // 6. Closing the evaluation window resets back to EmptyState ("It's not yet time to evaluate.")
     currentPayload = { state: "closed" };
     for (const handler of realtimeHandlers) handler();
     await flushMicrotasks();
 
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     flushEffects();
     expect(extractText(tree)).toContain("It's not yet time to evaluate.");
   });
 
-  it("blocks duplicate evaluation on the same device when localStorage flag already exists", async () => {
+  it("blocks duplicate evaluation on the same device via current and legacy localStorage keys", async () => {
     storageMap.set(`${EVAL_SENT_STORAGE_PREFIX}2`, "1");
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({ state: "open", team: { number: 2, name: "Team Beta" } }),
     })) as unknown as typeof fetch;
 
-    renderWithHooks(EvaluateView, {
+    renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     flushEffects();
     await flushMicrotasks();
 
-    let tree = renderWithHooks(EvaluateView, {
+    let tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
     flushEffects();
-    tree = renderWithHooks(EvaluateView, {
+    tree = renderWithHooks(EvaluationForm, {
       config: EVAL_CONFIG,
     });
 
@@ -528,6 +559,111 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       "You have already submitted an evaluation for 2 · Team Beta.",
     );
     expect(findElements(tree, (el) => el.props?.role === "radiogroup")).toHaveLength(0);
+
+    // Legacy key also blocks repeat evaluation on the same device
+    resetHookRuntime();
+    storageMap.clear();
+    storageMap.set("hackin_eval_sent_2", "1");
+    renderWithHooks(EvaluationForm, { config: EVAL_CONFIG });
+    flushEffects();
+    await flushMicrotasks();
+    tree = renderWithHooks(EvaluationForm, { config: EVAL_CONFIG });
+    expect(extractText(tree)).toContain(
+      "You have already submitted an evaluation for 2 · Team Beta.",
+    );
+  });
+
+  it("places Evaluate tab after Presentation Control in EvaluationsNav and renders Rate this team shortcut when presenting", () => {
+    mockPathname = "/tech/evaluations/rate";
+    const navHtml = renderToStaticMarkup(React.createElement(EvaluationsNav));
+    const ctrlIdx = navHtml.indexOf("Presentation Control");
+    const evalIdx = navHtml.indexOf(">Evaluate<");
+    const liveIdx = navHtml.indexOf("Received Evaluations");
+    const jurorIdx = navHtml.indexOf("Juror Mode");
+    expect(ctrlIdx).toBeGreaterThan(-1);
+    expect(evalIdx).toBeGreaterThan(ctrlIdx);
+    expect(liveIdx).toBeGreaterThan(evalIdx);
+    expect(jurorIdx).toBeGreaterThan(liveIdx);
+    expect(navHtml).toContain('href="/tech/evaluations/rate"');
+
+    // TechEvaluateView renders both closed and open shared forms cleanly
+    const techClosedHtml = renderToStaticMarkup(
+      React.createElement(TechEvaluateView, {
+        config: EVAL_CONFIG,
+        previewState: { state: "closed" },
+      }),
+    );
+    expect(techClosedHtml).toContain("It&#x27;s not yet time to evaluate.");
+
+    const techOpenHtml = renderToStaticMarkup(
+      React.createElement(TechEvaluateView, {
+        config: EVAL_CONFIG,
+        previewState: { state: "open", team: { number: 2, name: "Team Beta" } },
+      }),
+    );
+    expect(techOpenHtml).toContain("2 · Team Beta is presenting");
+
+    // PresentationControlView renders "Rate this team" shortcut only while a team is presenting
+    const wheelPayload = {
+      slots: [],
+      remainingTeams: [],
+      remainingSlotsCount: 0,
+      totalSlotsCount: 2,
+      slotPurchasesStatus: "closed" as const,
+      slotDrawDone: true,
+      baseDurationMinutes: 5,
+    };
+    const closedCtrlHtml = renderToStaticMarkup(
+      React.createElement(PresentationControlView, {
+        initialPresentations: [
+          {
+            teamNumber: 2,
+            teamName: "Team Beta",
+            position: 1,
+            slotNumber: 1,
+            slotLabel: "Slot 1",
+            slotStartTime: "10:00",
+            extraSeconds: 0,
+            grantedTimeLabel: "5 min",
+            status: "upcoming",
+            windowOpen: false,
+            openedAt: null,
+            closedAt: null,
+            evaluationCount: 0,
+          },
+        ],
+        initialWheel: wheelPayload,
+        baseDurationMinutes: 5,
+      }),
+    );
+    expect(closedCtrlHtml).not.toContain("Rate this team");
+
+    resetHookRuntime();
+    const openCtrlHtml = renderToStaticMarkup(
+      React.createElement(PresentationControlView, {
+        initialPresentations: [
+          {
+            teamNumber: 2,
+            teamName: "Team Beta",
+            position: 1,
+            slotNumber: 1,
+            slotLabel: "Slot 1",
+            slotStartTime: "10:00",
+            extraSeconds: 0,
+            grantedTimeLabel: "5 min",
+            status: "current",
+            windowOpen: true,
+            openedAt: "2026-12-06T10:00:00Z",
+            closedAt: null,
+            evaluationCount: 1,
+          },
+        ],
+        initialWheel: wheelPayload,
+        baseDurationMinutes: 5,
+      }),
+    );
+    expect(openCtrlHtml).toContain("Rate this team");
+    expect(openCtrlHtml).toContain('href="/tech/evaluations/rate"');
   });
 
   it("renders centered 3-zone /evaluate top bar without HackPoints/HackIn9 text and handles Back history + / fallback", () => {
@@ -592,12 +728,14 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
     expect(mockRouterPush).toHaveBeenCalledWith("/");
   });
 
-  it("never reads cookies, headers, session helpers, or TeamShell/TechShell in evaluation entry points", () => {
+  it("never reads cookies, headers, session helpers, OrganizerContext, or TeamShell/TechShell in evaluation entry points", () => {
     const filesToCheck = [
       "src/app/evaluate/page.tsx",
+      "src/components/evaluation/EvaluationForm.tsx",
       "src/components/evaluation/EvaluateView.tsx",
       "src/components/evaluation/EvaluationBar.tsx",
       "src/components/evaluation/shared.ts",
+      "src/components/evaluations/TechEvaluateView.tsx",
     ];
     const forbiddenTokens = [
       "next/headers",
@@ -607,6 +745,8 @@ describe("Evaluation button placement, live status, and anonymous /evaluate flow
       "getSession",
       "requireTeamSession",
       "requireTechSession",
+      "useOrganizer",
+      "OrganizerContext",
       "TeamShell",
       "TechShell",
     ];

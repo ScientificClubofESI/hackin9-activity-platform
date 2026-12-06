@@ -2,13 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageSquare, Presentation, SlidersHorizontal } from "lucide-react";
+import {
+  MessageSquare,
+  Presentation,
+  SlidersHorizontal,
+  Star,
+} from "lucide-react";
 
 const NAV_ITEMS = [
   {
     href: "/tech/evaluations",
     label: "Presentation Control",
     icon: SlidersHorizontal,
+  },
+  {
+    href: "/tech/evaluations/rate",
+    label: "Evaluate",
+    icon: Star,
   },
   {
     href: "/tech/evaluations/live",
@@ -37,7 +47,7 @@ export function EvaluationsNav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors ${
               active
                 ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
                 : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
