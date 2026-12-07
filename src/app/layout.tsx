@@ -38,7 +38,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: introBootScript }} />
       </head>
-      <body className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased">
+      <body className="min-h-screen bg-transparent text-[var(--color-text-primary)] antialiased">
         <IntroScreen>
           <Suspense fallback={null}>
             <NavigationProgress />

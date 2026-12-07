@@ -19,7 +19,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`rounded-[var(--radius-lg)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] ${PADDING_CLASSES[padding]} ${className}`}
+      className={`rounded-[var(--radius-lg)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] shadow-[var(--shadow-card)] backdrop-blur-md ${PADDING_CLASSES[padding]} ${className}`}
       {...rest}
     >
       {children}

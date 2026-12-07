@@ -15,7 +15,7 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-dark)] bg-[var(--color-background)] px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-6 py-10 text-center">
       <div className="mb-3 text-[var(--color-brand-cyan)]">
         {icon ?? <Inbox className="h-7 w-7" aria-hidden="true" />}
       </div>

@@ -42,8 +42,9 @@ export function WheelConfetti({
 
     const styles = getComputedStyle(document.documentElement);
     const palette = [
-      styles.getPropertyValue("--color-brand-cyan").trim() || "#1ffaee",
-      styles.getPropertyValue("--color-brand-blue").trim() || "#2568ff",
+      styles.getPropertyValue("--color-brand-cyan").trim() || "#1eebf1",
+      styles.getPropertyValue("--color-brand-sky").trim() || "#22b1ff",
+      styles.getPropertyValue("--color-brand-blue").trim() || "#1476d1",
       styles.getPropertyValue("--color-brand-white").trim() || "#ffffff",
     ];
 

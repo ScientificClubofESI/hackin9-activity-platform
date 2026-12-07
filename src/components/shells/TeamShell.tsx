@@ -21,7 +21,7 @@ export function TeamShell({
   children,
 }: TeamShellProps) {
   return (
-    <div className="min-h-screen bg-[var(--color-background)]">
+    <div className="min-h-screen bg-transparent">
       <ShellTopBar
         homeHref="/team"
         containerVariant="fluid"

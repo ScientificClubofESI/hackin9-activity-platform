@@ -162,8 +162,8 @@ export function DesignShowcase() {
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)]">
-      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
+    <div className="min-h-screen bg-transparent">
+      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)] backdrop-blur-md">
         <PageContainer
           variant="fluid"
           className="flex items-center justify-between gap-3 py-4"
@@ -182,36 +182,38 @@ export function DesignShowcase() {
         {/* Brand Logos & Tokens */}
         <Card>
           <CardHeader>
-            <CardTitle>Brand Logos & Surface Tokens</CardTitle>
+            <CardTitle>Brand Logos &amp; Official Blue/Cyan Palette</CardTitle>
             <CardDescription>
-              Unmodified brand marks on navy canvas and dark surface tokens.
+              Brand marks over translucent deep-blue glass and official gradient identity tokens (#1EEBF1, #22B1FF, #1476D1, #0539A1).
             </CardDescription>
           </CardHeader>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] [background-image:var(--gradient-canvas)] p-4">
               <BrandLogo variant="textual" height={36} />
               <Badge variant="muted">TextualLogo.svg</Badge>
             </div>
-            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-dark)] [background-image:var(--gradient-canvas)] p-4">
               <BrandLogo variant="mark" height={44} />
               <Badge variant="muted">MainLogo.svg</Badge>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
             {[
-              { label: "Background", token: "--color-background" },
-              { label: "Surface", token: "--color-surface-dark" },
-              { label: "Cyan", token: "--color-brand-cyan" },
-              { label: "Blue", token: "--color-brand-blue" },
+              { label: "Cyan (#1EEBF1)", token: "--color-brand-cyan" },
+              { label: "Sky Blue (#22B1FF)", token: "--color-brand-sky" },
+              { label: "Blue (#1476D1)", token: "--color-brand-blue" },
+              { label: "Deep Blue (#0539A1)", token: "--color-brand-deep" },
+              { label: "Deep Ink (#032263)", token: "--color-brand-dark" },
+              { label: "Surface Glass", token: "--color-surface-dark" },
+              { label: "Control Well", token: "--color-surface-control" },
               { label: "Success", token: "--color-success" },
               { label: "Warning", token: "--color-warning" },
               { label: "Danger", token: "--color-danger" },
-              { label: "Muted Text", token: "--color-text-muted" },
             ].map((swatch) => (
               <div
                 key={swatch.token}
-                className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-2.5"
+                className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-2.5"
               >
                 <span
                   aria-hidden="true"
@@ -228,6 +230,25 @@ export function DesignShowcase() {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--color-border-dark)] [background-image:var(--gradient-canvas)] px-4 py-3">
+              <span className="text-[var(--text-xs)] font-bold text-[var(--color-text-primary)]">
+                Atmospheric Canvas Gradient
+              </span>
+              <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                --gradient-canvas
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--color-brand-cyan)]/40 [background-image:var(--gradient-cta)] px-4 py-3 shadow-[var(--shadow-cyan-glow)]">
+              <span className="text-[var(--text-xs)] font-bold text-[var(--color-text-dark)]">
+                Primary CTA Gradient
+              </span>
+              <span className="text-[var(--text-xs)] font-bold text-[var(--color-text-dark)]">
+                --gradient-cta
+              </span>
+            </div>
           </div>
         </Card>
 
@@ -259,7 +280,7 @@ export function DesignShowcase() {
             ).map((entry) => (
               <div
                 key={entry.variant}
-                className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] py-3"
+                className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] py-3"
               >
                 <PageContainer variant={entry.variant}>
                   <div className="rounded-[var(--radius-sm)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)] font-bold text-[var(--color-brand-cyan)]">
@@ -625,7 +646,7 @@ export function DesignShowcase() {
               ].map((item) => (
                 <div
                   key={item.token}
-                  className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-2.5"
+                  className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-2.5"
                 >
                   <span
                     aria-hidden="true"
@@ -656,7 +677,7 @@ export function DesignShowcase() {
                 <div
                   tabIndex={0}
                   aria-label="Page-level scrollbar preview"
-                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3 scrollbar-default"
+                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-3 scrollbar-default"
                 >
                   <ul className="space-y-2 text-[var(--text-sm)] text-[var(--color-text-muted)]">
                     {Array.from({ length: 14 }, (_, idx) => (
@@ -686,7 +707,7 @@ export function DesignShowcase() {
                 <div
                   tabIndex={0}
                   aria-label="Inner panel thin scrollbar preview"
-                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3 scrollbar-thin"
+                  className="h-44 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-3 scrollbar-thin"
                 >
                   <ul className="space-y-2 text-[var(--text-sm)] text-[var(--color-text-muted)]">
                     {extendedScrollbarOptions.map((team, idx) => (
@@ -1538,8 +1559,8 @@ export function DesignShowcase() {
             </CardDescription>
           </CardHeader>
 
-          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
-            <div className="border-b border-[var(--color-border-dark)]">
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] [background-image:var(--gradient-canvas)]">
+            <div className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)]">
               <PageContainer
                 variant="narrow"
                 className="flex items-center justify-center py-[var(--space-4)]"
@@ -1585,8 +1606,8 @@ export function DesignShowcase() {
             </CardDescription>
           </CardHeader>
 
-          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
-            <div className="border-b border-[var(--color-border-dark)]">
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] [background-image:var(--gradient-canvas)]">
+            <div className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)]">
               <PageContainer
                 variant="narrow"
                 className="flex items-center justify-center py-[var(--space-4)]"
@@ -1614,7 +1635,7 @@ export function DesignShowcase() {
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Desktop — Tech Shell (balanced top bar + live Evaluations tab)
               </p>
-              <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
+              <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)]">
                 <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)] border-b border-[var(--color-border-dark)] px-[var(--space-4)] py-[var(--space-3)]">
                   <div className="flex shrink-0 items-center gap-[var(--space-3)]">
                     <BrandLogo variant="textual" height={24} />
@@ -1675,7 +1696,7 @@ export function DesignShowcase() {
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Desktop — Team Shell
               </p>
-              <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
+              <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-[var(--space-4)] py-[var(--space-3)]">
                 <div className="flex flex-nowrap items-center justify-between gap-[var(--space-5)]">
                   <div className="flex shrink-0 items-center gap-[var(--space-3)]">
                     <BrandLogo variant="textual" height={24} />
@@ -1709,7 +1730,7 @@ export function DesignShowcase() {
                 <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                   Narrow (360px) — Tech Shell + Compact Menu
                 </p>
-                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)] pb-56">
+                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-[var(--space-4)] py-[var(--space-3)] pb-56">
                   <div className="flex items-center justify-between gap-[var(--space-2)]">
                     <BrandLogo variant="textual" height={24} />
                     <HeaderMenu
@@ -1745,7 +1766,7 @@ export function DesignShowcase() {
                 <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                   Narrow (360px) — Team Shell
                 </p>
-                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
+                <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-[var(--space-4)] py-[var(--space-3)]">
                   <div className="flex items-center justify-between gap-[var(--space-2)]">
                     <BrandLogo variant="textual" height={24} />
                     <EvaluationBar
@@ -1793,7 +1814,7 @@ export function DesignShowcase() {
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Top Bar Button States
               </p>
-              <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+              <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-4">
                 <EvaluationBar
                   href="/evaluate"
                   config={{
@@ -1824,7 +1845,7 @@ export function DesignShowcase() {
               <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Evaluate Top Bar (/evaluate — centered logo, Back, Live)
               </p>
-              <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-4">
                 <EvaluateTopBar connectionState="live" />
                 <div className="mx-auto w-[360px] max-w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)]">
                   <EvaluateTopBar connectionState="reconnecting" />
@@ -1891,7 +1912,7 @@ export function DesignShowcase() {
                   label: "Tech Evaluate Tab & Shortcut",
                   content: (
                     <div className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-4">
                         <div className="space-y-1">
                           <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                             Now presenting shortcut
@@ -2108,7 +2129,7 @@ export function DesignShowcase() {
                       >
                         Open Confirm Dialog
                       </Button>
-                      <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3 py-2">
+                      <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-3 py-2">
                         <Spinner size="sm" />
                         <Spinner size="md" />
                         <Spinner size="lg" />
@@ -2117,7 +2138,7 @@ export function DesignShowcase() {
                         </span>
                       </div>
                     </div>
-                    <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3">
+                    <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-3">
                       <p className="text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
                         Top Progress Bar (all navigations & actions — 3px solid accent)
                       </p>

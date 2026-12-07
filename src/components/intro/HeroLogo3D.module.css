@@ -34,7 +34,7 @@
 .depthLayerBack {
   transform: translateZ(-28px) scale(0.99);
   opacity: 0;
-  filter: brightness(0.38) saturate(1.45) drop-shadow(0 0 18px rgba(12, 86, 246, 0.5));
+  filter: brightness(0.38) saturate(1.45) drop-shadow(0 0 18px rgba(20, 118, 209, 0.55));
   pointer-events: none;
   animation: logo3dDepthReveal 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -42,7 +42,7 @@
 .depthLayerMid {
   transform: translateZ(-14px) scale(0.995);
   opacity: 0;
-  filter: brightness(0.62) saturate(1.25) drop-shadow(0 0 12px rgba(34, 229, 255, 0.35));
+  filter: brightness(0.62) saturate(1.25) drop-shadow(0 0 12px rgba(30, 235, 241, 0.38));
   pointer-events: none;
   animation: logo3dDepthReveal 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -106,7 +106,7 @@
   height: 100%;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 24px 40px rgba(0, 8, 30, 0.55));
+  filter: drop-shadow(0 24px 40px rgba(3, 34, 99, 0.58));
 }
 
 .logo3dShadow {
@@ -117,8 +117,8 @@
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(34, 229, 255, 0.28) 0%,
-    rgba(2, 10, 32, 0.6) 55%,
+    rgba(30, 235, 241, 0.32) 0%,
+    rgba(5, 57, 161, 0.62) 55%,
     transparent 78%
   );
   filter: blur(10px);

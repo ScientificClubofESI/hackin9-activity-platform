@@ -54,7 +54,7 @@ export function TopProgressBar({
       }`}
     >
       <div
-        className="h-full bg-[var(--color-brand-cyan)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+        className="h-full bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] shadow-[var(--shadow-brand-glow)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
         style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
       />
     </div>

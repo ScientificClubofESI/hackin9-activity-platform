@@ -25,42 +25,87 @@
 }
 
 :root {
-  /* Brand palette (source: docs/design/design-tokens.md) */
-  --color-brand-dark: #02153b;
-  --color-brand-cyan: #1ffaee;
+  /* Official palette (source: docs/design/design-tokens.md) */
+  --color-brand-cyan: #1eebf1;
+  --color-brand-sky: #22b1ff;
+  --color-brand-blue: #1476d1;
+  --color-brand-deep: #0539a1;
+  --color-brand-dark: #032263;
   --color-brand-white: #ffffff;
-  --color-brand-blue: #2568ff;
+
+  /* Atmospheric & accent gradients */
+  --gradient-canvas:
+    radial-gradient(
+      ellipse 68% 85% at -4% 38%,
+      rgba(30, 235, 241, 0.28) 0%,
+      rgba(34, 177, 255, 0.16) 36%,
+      rgba(20, 118, 209, 0) 72%
+    ),
+    radial-gradient(
+      ellipse 58% 70% at 50% 8%,
+      rgba(34, 177, 255, 0.18) 0%,
+      rgba(20, 118, 209, 0.06) 52%,
+      transparent 78%
+    ),
+    linear-gradient(122deg, #0b52ad 0%, #1476d1 32%, #0a4ab8 66%, #0539a1 100%);
+  --gradient-brand: linear-gradient(
+    135deg,
+    #1eebf1 0%,
+    #22b1ff 48%,
+    #1476d1 100%
+  );
+  --gradient-cta: linear-gradient(135deg, #1eebf1 0%, #22b1ff 100%);
+  --gradient-surface: linear-gradient(
+    160deg,
+    rgba(20, 118, 209, 0.24) 0%,
+    rgba(5, 57, 161, 0.72) 55%,
+    rgba(3, 34, 99, 0.86) 100%
+  );
 
   /* Surfaces */
-  --color-background: #02153b;
+  --color-background: #0539a1;
   --color-background-light: #ffffff;
-  --color-surface-dark: #071d49;
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
-  --color-backdrop: rgba(2, 21, 59, 0.8);
+  --color-surface-dark: rgba(5, 44, 126, 0.68);
+  --color-surface-elevated: rgba(6, 42, 118, 0.92);
+  --color-surface-header: rgba(4, 38, 112, 0.74);
+  --color-surface-control: rgba(3, 32, 94, 0.78);
+  --color-surface-hover: rgba(34, 177, 255, 0.15);
+  --color-backdrop: rgba(3, 28, 86, 0.78);
 
   /* Text */
   --color-text-primary: #ffffff;
-  --color-text-dark: #02153b;
-  --color-text-muted: #b8c7dd;
-  --color-disabled: #718096;
+  --color-text-dark: #032263;
+  --color-text-muted: #d0e5ff;
+  --color-disabled: #8db3e2;
 
   /* Borders */
-  --color-border-dark: rgba(255, 255, 255, 0.14);
-  --color-border-strong: rgba(255, 255, 255, 0.28);
-  --color-border-light: rgba(2, 21, 59, 0.14);
+  --color-border-dark: rgba(145, 212, 255, 0.22);
+  --color-border-strong: rgba(34, 177, 255, 0.42);
+  --color-border-light: rgba(5, 57, 161, 0.16);
 
   /* Interactive & semantic states */
-  --color-focus: #1ffaee;
-  --color-cyan-tint: rgba(31, 250, 238, 0.12);
-  --color-blue-tint: rgba(37, 104, 255, 0.2);
+  --color-focus: #1eebf1;
+  --color-cyan-tint: rgba(30, 235, 241, 0.15);
+  --color-sky-tint: rgba(34, 177, 255, 0.2);
+  --color-blue-tint: rgba(20, 118, 209, 0.28);
 
-  --color-success: #1ffaee;
-  --color-success-tint: rgba(31, 250, 238, 0.12);
+  --color-success: #22e58b;
+  --color-success-tint: rgba(34, 229, 139, 0.16);
   --color-warning: #f59e0b;
-  --color-warning-tint: rgba(245, 158, 11, 0.14);
+  --color-warning-tint: rgba(245, 158, 11, 0.16);
   --color-danger: #dc2626;
   --color-danger-border: #f87171;
-  --color-danger-tint: rgba(220, 38, 38, 0.16);
+  --color-danger-tint: rgba(220, 38, 38, 0.18);
+
+  /* Elevation & controlled glow */
+  --shadow-card:
+    0 10px 30px rgba(2, 18, 62, 0.34),
+    inset 0 1px 0 rgba(160, 232, 255, 0.12);
+  --shadow-elevated:
+    0 18px 46px rgba(2, 16, 56, 0.52), 0 0 28px rgba(34, 177, 255, 0.16);
+  --shadow-cyan-glow:
+    0 0 20px rgba(30, 235, 241, 0.28), 0 4px 14px rgba(5, 57, 161, 0.35);
+  --shadow-brand-glow: 0 0 24px rgba(30, 235, 241, 0.34);
 
   /* Typography */
   --font-brand: "Satoshi", "Noto Sans Arabic", sans-serif;
@@ -102,8 +147,8 @@
 
   /* Native dark controls & scrollbars */
   color-scheme: dark;
-  --scrollbar-track: #031842;
-  --scrollbar-thumb: #617493;
+  --scrollbar-track: #042c82;
+  --scrollbar-thumb: rgba(34, 177, 255, 0.52);
   --scrollbar-thumb-hover: var(--color-brand-cyan);
   --scrollbar-thumb-active: var(--color-brand-cyan);
   --scrollbar-radius: var(--radius-pill);
@@ -114,10 +159,12 @@
 }
 
 @theme inline {
-  --color-brand-dark: var(--color-brand-dark);
   --color-brand-cyan: var(--color-brand-cyan);
-  --color-brand-white: var(--color-brand-white);
+  --color-brand-sky: var(--color-brand-sky);
   --color-brand-blue: var(--color-brand-blue);
+  --color-brand-deep: var(--color-brand-deep);
+  --color-brand-dark: var(--color-brand-dark);
+  --color-brand-white: var(--color-brand-white);
   --color-background: var(--color-background);
   --color-surface-dark: var(--color-surface-dark);
   --color-text-primary: var(--color-text-primary);
@@ -192,12 +239,14 @@
 @layer utilities {
   /* Stage-only spotlight, burst, and glow allowed exclusively on /tech/evaluations/wheel */
   .wheel-stage-spotlight {
-    background: radial-gradient(
-      circle at 50% 50%,
-      var(--color-blue-tint) 0%,
-      var(--color-cyan-tint) 22%,
-      var(--color-background) 72%
-    );
+    background:
+      radial-gradient(
+        circle at 50% 48%,
+        var(--color-cyan-tint) 0%,
+        var(--color-sky-tint) 24%,
+        transparent 64%
+      ),
+      var(--gradient-canvas);
   }
 
   .wheel-stage-glow {

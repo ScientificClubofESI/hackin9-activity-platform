@@ -31,7 +31,7 @@ export function EvaluateTopBar({
   showConnectionStatus = true,
 }: EvaluateTopBarProps) {
   return (
-    <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
+    <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)] backdrop-blur-md">
       <PageContainer
         variant="form"
         className="grid grid-cols-[1fr_auto_1fr] items-center gap-[var(--space-2)] py-[var(--space-4)] sm:gap-[var(--space-4)]"
@@ -99,7 +99,7 @@ export function EvaluateView({
   }
 
   return (
-    <div className={isPreview ? "" : "min-h-screen bg-[var(--color-background)]"}>
+    <div className={isPreview ? "" : "min-h-screen bg-transparent"}>
       {!isPreview ? (
         <EvaluateTopBar
           onBack={handleBack}

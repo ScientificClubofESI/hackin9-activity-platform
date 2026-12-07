@@ -172,7 +172,7 @@ export function RankingView({
     const isDense = data.standings.length > 8;
 
     return (
-      <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto scrollbar-default bg-[var(--color-background)] p-4 sm:p-8">
+      <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto scrollbar-default bg-[var(--color-background)] [background-image:var(--gradient-canvas)] p-4 sm:p-8">
         <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">

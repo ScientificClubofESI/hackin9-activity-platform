@@ -23,7 +23,7 @@ export function Switch({
   const switchId = id ?? generatedId;
 
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3.5 py-2.5">
+    <div className="flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-3.5 py-2.5">
       <label
         htmlFor={switchId}
         className={`min-w-0 flex-1 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
@@ -47,7 +47,7 @@ export function Switch({
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
           checked
-            ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)]"
+            ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] shadow-[var(--shadow-cyan-glow)]"
             : "border-[var(--color-border-strong)] bg-[var(--color-surface-dark)]"
         }`}
       >

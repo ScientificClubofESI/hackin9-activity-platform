@@ -120,7 +120,7 @@ export function HeaderMenu({
           id={panelId}
           role="region"
           aria-label={ariaLabel}
-          className="absolute right-0 top-full z-50 mt-[var(--space-2)] w-72 max-w-[calc(100vw-var(--space-6))] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] p-[var(--space-4)]"
+          className="absolute right-0 top-full z-50 mt-[var(--space-2)] w-72 max-w-[calc(100vw-var(--space-6))] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] p-[var(--space-4)] shadow-[var(--shadow-elevated)] backdrop-blur-xl"
         >
           {children}
         </div>

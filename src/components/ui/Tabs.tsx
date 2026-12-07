@@ -35,7 +35,7 @@ export function Tabs({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex flex-wrap gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-1.5"
+        className="flex flex-wrap gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-1.5"
       >
         {items.map((item) => {
           const selected = item.id === activeItem?.id;
@@ -48,7 +48,7 @@ export function Tabs({
               onClick={() => selectTab(item.id)}
               className={`min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors cursor-pointer ${
                 selected
-                  ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
+                  ? "bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] text-[var(--color-text-dark)] shadow-[var(--shadow-cyan-glow)]"
                   : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
               }`}
             >

@@ -680,7 +680,7 @@ export function ActivitiesHubView({
         className={`relative flex flex-col justify-between gap-4 rounded-[var(--radius-md)] border p-4 transition-colors ${
           isHighlighted
             ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)]"
-            : "border-[var(--color-border-dark)] bg-[var(--color-background)]"
+            : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)]"
         }`}
       >
         <div className="space-y-2">
@@ -961,7 +961,7 @@ export function ActivitiesHubView({
                   className={`flex min-h-11 flex-col items-start gap-1 rounded-[var(--radius-md)] border p-3.5 text-left transition-colors cursor-pointer ${
                     draft.kind === "ranking"
                       ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-text-primary)]"
-                      : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
+                      : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
                   <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
@@ -980,7 +980,7 @@ export function ActivitiesHubView({
                   className={`flex min-h-11 flex-col items-start gap-1 rounded-[var(--radius-md)] border p-3.5 text-left transition-colors cursor-pointer ${
                     draft.kind === "simple"
                       ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-text-primary)]"
-                      : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
+                      : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
                   <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
@@ -1095,7 +1095,7 @@ export function ActivitiesHubView({
             </div>
           )}
 
-          <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3.5">
+          <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Live preview

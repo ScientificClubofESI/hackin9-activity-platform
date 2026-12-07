@@ -67,7 +67,7 @@ export function JurorPresentView({
     <div
       className={
         isFullscreen
-          ? "fixed inset-0 z-50 overflow-y-auto scrollbar-default bg-[var(--color-background)] p-6 sm:p-10"
+          ? "fixed inset-0 z-50 overflow-y-auto scrollbar-default bg-[var(--color-background)] [background-image:var(--gradient-canvas)] p-6 sm:p-10"
           : "space-y-5"
       }
     >

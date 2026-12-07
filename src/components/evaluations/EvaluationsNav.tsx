@@ -38,7 +38,7 @@ export function EvaluationsNav() {
   return (
     <nav
       aria-label="Evaluation views"
-      className="flex flex-wrap gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-1.5"
+      className="flex flex-wrap gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-1.5"
     >
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
@@ -49,7 +49,7 @@ export function EvaluationsNav() {
             href={item.href}
             className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors ${
               active
-                ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
+                ? "bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] text-[var(--color-text-dark)] shadow-[var(--shadow-cyan-glow)]"
                 : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
             }`}
           >

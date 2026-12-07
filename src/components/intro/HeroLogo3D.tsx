@@ -22,7 +22,7 @@ export const H_PATHS = [
   {
     id: "accent",
     d: "M46.3685 15.6744V0H59.7162V7.6514L46.3685 15.6744Z",
-    stroke: "#1FFAFE",
+    stroke: "#1EEBF1",
     delayClass: "strokeAccent",
   },
   {
@@ -34,16 +34,16 @@ export const H_PATHS = [
 ] as const;
 
 export const DEPTH_EDGES = [
-  { x1: 13.9, y1: 0, x2: 21.9, y2: 1.2, stroke: "#8aa8d6" },
-  { x1: 13.9, y1: 44.4, x2: 21.9, y2: 45.6, stroke: "#8aa8d6" },
-  { x1: 59.7, y1: 0, x2: 67.7, y2: 1.2, stroke: "#18b8c4" },
-  { x1: 59.7, y1: 7.65, x2: 67.7, y2: 8.85, stroke: "#18b8c4" },
-  { x1: 46.4, y1: 15.67, x2: 54.4, y2: 16.87, stroke: "#18b8c4" },
-  { x1: 60.2, y1: 11.8, x2: 68.2, y2: 13.0, stroke: "#8aa8d6" },
-  { x1: 59.4, y1: 37.3, x2: 67.4, y2: 38.5, stroke: "#8aa8d6" },
-  { x1: 13.9, y1: 93.2, x2: 21.9, y2: 94.4, stroke: "#8aa8d6" },
-  { x1: 60.0, y1: 41.9, x2: 68.0, y2: 43.1, stroke: "#2568ff" },
-  { x1: 60.0, y1: 93.2, x2: 68.0, y2: 94.4, stroke: "#2568ff" },
+  { x1: 13.9, y1: 0, x2: 21.9, y2: 1.2, stroke: "#A9D5FF" },
+  { x1: 13.9, y1: 44.4, x2: 21.9, y2: 45.6, stroke: "#A9D5FF" },
+  { x1: 59.7, y1: 0, x2: 67.7, y2: 1.2, stroke: "#1EEBF1" },
+  { x1: 59.7, y1: 7.65, x2: 67.7, y2: 8.85, stroke: "#1EEBF1" },
+  { x1: 46.4, y1: 15.67, x2: 54.4, y2: 16.87, stroke: "#1EEBF1" },
+  { x1: 60.2, y1: 11.8, x2: 68.2, y2: 13.0, stroke: "#A9D5FF" },
+  { x1: 59.4, y1: 37.3, x2: 67.4, y2: 38.5, stroke: "#A9D5FF" },
+  { x1: 13.9, y1: 93.2, x2: 21.9, y2: 94.4, stroke: "#A9D5FF" },
+  { x1: 60.0, y1: 41.9, x2: 68.0, y2: 43.1, stroke: "#1476D1" },
+  { x1: 60.0, y1: 93.2, x2: 68.0, y2: 94.4, stroke: "#1476D1" },
 ] as const;
 
 export interface HeroLogo3DProps {
