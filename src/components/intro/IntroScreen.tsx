@@ -2,6 +2,7 @@
 
 import type { TransitionEvent } from "react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import HeroLogo3D from "./HeroLogo3D";
 import {
   INTRO_ANIMATION_FALLBACK_MS,
@@ -69,19 +70,31 @@ export function IntroScreenView({
 }
 
 export function IntroScreen({ children }: IntroScreenProps) {
+  const router = useRouter();
   const phase = useSyncExternalStore(
     introPhaseStore.subscribe,
     () => introPhaseStore.getSnapshot(),
     introPhaseStore.getServerSnapshot,
   );
 
+  const ensureIntendedDestination = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const intended = introPhaseStore.getIntendedDestination();
+    const current = `${window.location.pathname || "/"}${window.location.search || ""}${window.location.hash || ""}`;
+    if (intended && intended !== current) {
+      router.replace(intended);
+    }
+  }, [router]);
+
   const handleRevealComplete = useCallback(() => {
+    ensureIntendedDestination();
     introPhaseStore.beginExit();
-  }, []);
+  }, [ensureIntendedDestination]);
 
   const handleAssetError = useCallback(() => {
+    ensureIntendedDestination();
     introPhaseStore.complete();
-  }, []);
+  }, [ensureIntendedDestination]);
 
   function handleOverlayTransitionEnd(event: TransitionEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return;
@@ -102,6 +115,7 @@ export function IntroScreen({ children }: IntroScreenProps) {
       document.body.style.overflow = "hidden";
 
       const animationTimeout = window.setTimeout(() => {
+        ensureIntendedDestination();
         introPhaseStore.beginExit();
       }, INTRO_ANIMATION_FALLBACK_MS);
 
@@ -120,7 +134,7 @@ export function IntroScreen({ children }: IntroScreenProps) {
         window.clearTimeout(exitTimeout);
       };
     }
-  }, [phase]);
+  }, [phase, ensureIntendedDestination]);
 
   return (
     <IntroScreenView

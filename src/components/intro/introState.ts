@@ -13,6 +13,40 @@ export interface IntroRuntimeEnv {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
   prefersReducedMotion: () => boolean;
+  getPathname: () => string;
+  getDestination: () => string;
+  isReloadNavigation: () => boolean;
+}
+
+/**
+ * In HackPoints, "/" (AccessPage) is the login/access entry route.
+ * "/access" is also accepted for path robustness.
+ */
+export function isAccessRoute(pathname: string): boolean {
+  const normalized = pathname.trim() || "/";
+  return normalized === "/" || normalized === "/access";
+}
+
+function detectBrowserReloadNavigation(): boolean {
+  try {
+    if (typeof window === "undefined") return false;
+    if (
+      typeof performance !== "undefined" &&
+      typeof performance.getEntriesByType === "function"
+    ) {
+      const entries = performance.getEntriesByType("navigation");
+      const first = entries?.[0] as PerformanceNavigationTiming | undefined;
+      if (first && typeof first.type === "string") {
+        return first.type === "reload";
+      }
+    }
+    const legacyNav = (
+      performance as Performance & { navigation?: { type?: number } }
+    )?.navigation;
+    return legacyNav?.type === 1;
+  } catch {
+    return false;
+  }
 }
 
 function getBrowserEnv(): IntroRuntimeEnv | null {
@@ -42,15 +76,31 @@ function getBrowserEnv(): IntroRuntimeEnv | null {
         return false;
       }
     },
+    getPathname: () => {
+      try {
+        return window.location.pathname || "/";
+      } catch {
+        return "/";
+      }
+    },
+    getDestination: () => {
+      try {
+        return `${window.location.pathname || "/"}${window.location.search || ""}${window.location.hash || ""}`;
+      } catch {
+        return "/";
+      }
+    },
+    isReloadNavigation: detectBrowserReloadNavigation,
   };
 }
 
 /**
- * Resolves the initial client phase before rendering the intro:
- * - Already seen in this browser session -> "done" (never replays on nav/reload)
+ * Resolves the initial client phase when a document loads:
  * - Reduced motion preference -> marks seen and returns "done" immediately
- * - First visit with normal motion -> "playing"
- * - Storage error -> fails safely ("playing" or "done" depending on session read; never blocks access)
+ * - First visit in session -> "playing"
+ * - Reload while on the Access page ("/" or "/access") -> "playing"
+ * - Navigating normally to Access or reloading other pages in same session -> "done"
+ * - Storage error -> fails safely to "done" (never blocks website access)
  */
 export function resolveInitialClientPhase(
   env: IntroRuntimeEnv | null = getBrowserEnv(),
@@ -58,13 +108,19 @@ export function resolveInitialClientPhase(
   if (!env) return "done";
 
   try {
-    if (env.getItem(INTRO_STORAGE_KEY) === "1") {
-      return "done";
-    }
     if (env.prefersReducedMotion()) {
       env.setItem(INTRO_STORAGE_KEY, "1");
       return "done";
     }
+
+    const alreadySeen = env.getItem(INTRO_STORAGE_KEY) === "1";
+    const replayOnAccessReload =
+      isAccessRoute(env.getPathname()) && env.isReloadNavigation();
+
+    if (alreadySeen && !replayOnAccessReload) {
+      return "done";
+    }
+
     return "playing";
   } catch {
     return "done";
@@ -84,6 +140,7 @@ export function markIntroSeen(
 
 class IntroPhaseStore {
   private phase: Exclude<IntroPhase, "server"> | null = null;
+  private intendedDestination: string | null = null;
   private listeners = new Set<() => void>();
 
   subscribe = (listener: () => void): (() => void) => {
@@ -100,9 +157,16 @@ class IntroPhaseStore {
   ): IntroPhase => {
     if (this.phase === null) {
       this.phase = resolveInitialClientPhase(env);
+      if (this.phase === "playing" && env) {
+        this.intendedDestination = env.getDestination();
+      }
     }
     return this.phase;
   };
+
+  getIntendedDestination(): string | null {
+    return this.intendedDestination;
+  }
 
   beginExit = (
     env: Pick<IntroRuntimeEnv, "setItem"> | null = getBrowserEnv(),
@@ -125,6 +189,7 @@ class IntroPhaseStore {
   /** Test helper to reset store between unit test cases. */
   resetForTests(initialPhase: Exclude<IntroPhase, "server"> | null = null): void {
     this.phase = initialPhase;
+    this.intendedDestination = null;
     this.emit();
   }
 

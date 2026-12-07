@@ -4,6 +4,15 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
 vi.mock("next/image", () => ({
   default: ({
     src,
@@ -33,6 +42,7 @@ import { IntroScreen, IntroScreenView } from "../IntroScreen";
 import {
   INTRO_STORAGE_KEY,
   introPhaseStore,
+  isAccessRoute,
   resolveInitialClientPhase,
   type IntroRuntimeEnv,
 } from "../introState";
@@ -41,6 +51,9 @@ function createMockEnv(opts?: {
   stored?: string | null;
   reducedMotion?: boolean;
   throwStorage?: boolean;
+  pathname?: string;
+  destination?: string;
+  isReload?: boolean;
 }): {
   env: IntroRuntimeEnv;
   storage: Map<string, string>;
@@ -50,6 +63,7 @@ function createMockEnv(opts?: {
     storage.set(INTRO_STORAGE_KEY, opts.stored);
   }
 
+  const pathname = opts?.pathname ?? "/";
   const env: IntroRuntimeEnv = {
     getItem: (key) => {
       if (opts?.throwStorage) throw new Error("Storage blocked");
@@ -60,6 +74,9 @@ function createMockEnv(opts?: {
       storage.set(key, value);
     },
     prefersReducedMotion: () => opts?.reducedMotion ?? false,
+    getPathname: () => pathname,
+    getDestination: () => opts?.destination ?? pathname,
+    isReloadNavigation: () => opts?.isReload ?? false,
   };
 
   return { env, storage };
@@ -160,14 +177,66 @@ describe("HackIn 9.0 IntroScreen & HeroLogo3D", () => {
     expect(doneHtml).not.toContain(LOGO_3D_ASSET_SRC);
   });
 
-  it("never replays when sessionStorage already marks the intro as seen", () => {
-    const { env } = createMockEnv({ stored: "1", reducedMotion: false });
+  it("never replays on normal navigation to the Access page within the same session", () => {
+    const { env } = createMockEnv({
+      stored: "1",
+      reducedMotion: false,
+      pathname: "/",
+      isReload: false,
+    });
     expect(resolveInitialClientPhase(env)).toBe("done");
     expect(introPhaseStore.getSnapshot(env)).toBe("done");
   });
 
-  it("respects prefers-reduced-motion by bypassing the 3D animation cleanly", () => {
-    const { env, storage } = createMockEnv({ stored: null, reducedMotion: true });
+  it("replays the intro when reloading on the Access page and preserves the Access destination", () => {
+    expect(isAccessRoute("/")).toBe(true);
+    expect(isAccessRoute("/access")).toBe(true);
+    expect(isAccessRoute("/evaluate")).toBe(false);
+
+    const { env } = createMockEnv({
+      stored: "1",
+      reducedMotion: false,
+      pathname: "/",
+      destination: "/?team=3",
+      isReload: true,
+    });
+    expect(resolveInitialClientPhase(env)).toBe("playing");
+    expect(introPhaseStore.getSnapshot(env)).toBe("playing");
+    expect(introPhaseStore.getIntendedDestination()).toBe("/?team=3");
+
+    introPhaseStore.resetForTests(null);
+    const { env: accessAliasEnv } = createMockEnv({
+      stored: "1",
+      reducedMotion: false,
+      pathname: "/access",
+      destination: "/access?from=nav",
+      isReload: true,
+    });
+    expect(introPhaseStore.getSnapshot(accessAliasEnv)).toBe("playing");
+    expect(introPhaseStore.getIntendedDestination()).toBe("/access?from=nav");
+  });
+
+  it("keeps existing session-based behavior when reloading other pages", () => {
+    for (const pathname of ["/evaluate", "/team", "/tech/activities", "/tech/ranking"]) {
+      introPhaseStore.resetForTests(null);
+      const { env } = createMockEnv({
+        stored: "1",
+        reducedMotion: false,
+        pathname,
+        isReload: true,
+      });
+      expect(resolveInitialClientPhase(env)).toBe("done");
+      expect(introPhaseStore.getSnapshot(env)).toBe("done");
+    }
+  });
+
+  it("respects prefers-reduced-motion even when reloading the Access page", () => {
+    const { env, storage } = createMockEnv({
+      stored: null,
+      reducedMotion: true,
+      pathname: "/",
+      isReload: true,
+    });
     expect(resolveInitialClientPhase(env)).toBe("done");
     expect(storage.get(INTRO_STORAGE_KEY)).toBe("1");
   });
