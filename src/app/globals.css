@@ -17,3 +17,10 @@
     outline-offset: 2px;
   }
 }
+
+/* Pre-hydration intro curtain: hides underlying route content on the visitor's first
+   load of a session before JS mounts IntroScreen, while remaining visible with JS off. */
+html[data-intro-pending="1"] [data-intro-app] {
+  opacity: 0;
+  pointer-events: none;
+}

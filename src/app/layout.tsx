@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { IntroScreen } from "@/components/intro/IntroScreen";
+import { INTRO_STORAGE_KEY } from "@/components/intro/introState";
 import { NavigationProgress } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { getConfig } from "@/lib/config/loader";
@@ -24,18 +26,25 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+const introBootScript = `(function(){try{if(sessionStorage.getItem(${JSON.stringify(INTRO_STORAGE_KEY)})!=="1"&&!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)){document.documentElement.dataset.introPending="1";}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scrollbar-default">
+    <html lang="en" className="scrollbar-default" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: introBootScript }} />
+      </head>
       <body className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased">
-        <Suspense fallback={null}>
-          <NavigationProgress />
-        </Suspense>
-        {children}
+        <IntroScreen>
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
+          {children}
+        </IntroScreen>
       </body>
     </html>
   );

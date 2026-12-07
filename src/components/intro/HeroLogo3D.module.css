@@ -1,0 +1,239 @@
+/* =========================================================
+   3D WIREFRAME DRAW & REVEAL INTRO LOGO (HeroLogo3D)
+   Preserves the downloaded HeroLogo3D 3D animation styles
+   as a single-shot opening sequence for HackIn 9.0.
+   ========================================================= */
+
+.logo3dStage {
+  position: relative;
+  width: clamp(260px, 34vw, 480px);
+  aspect-ratio: 581 / 649;
+  perspective: 1100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: heroLogoIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.logo3dRig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: logo3dOrbit 7s ease-in-out infinite;
+}
+
+.depthLayerBack,
+.depthLayerMid,
+.logoFrontPlane {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.depthLayerBack {
+  transform: translateZ(-28px) scale(0.99);
+  opacity: 0;
+  filter: brightness(0.38) saturate(1.45) drop-shadow(0 0 18px rgba(12, 86, 246, 0.5));
+  pointer-events: none;
+  animation: logo3dDepthReveal 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.depthLayerMid {
+  transform: translateZ(-14px) scale(0.995);
+  opacity: 0;
+  filter: brightness(0.62) saturate(1.25) drop-shadow(0 0 12px rgba(34, 229, 255, 0.35));
+  pointer-events: none;
+  animation: logo3dDepthReveal 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.logoFrontPlane {
+  transform: translateZ(16px);
+  opacity: 0;
+  animation: logo3dFrontReveal 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.logo3dStrokeOverlay {
+  position: absolute;
+  left: 30.5%;
+  top: 15.7%;
+  width: 48.2%;
+  height: 55.4%;
+  transform: translateZ(20px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.logo3dStrokeBack {
+  transform: translateZ(-18px);
+  opacity: 0.65;
+}
+
+.strokeBackPath {
+  opacity: 0.65;
+}
+
+.strokeDepthEdge {
+  animation-delay: 0.14s;
+  opacity: 0.75;
+}
+
+.strokeDrawPath {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  stroke-opacity: 0;
+  animation: logo3dStrokeDraw 4.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.strokeLeft {
+  animation-delay: 0s;
+}
+
+.strokePrimary {
+  animation-delay: 0.06s;
+}
+
+.strokeAccent {
+  animation-delay: 0.12s;
+}
+
+.strokePillar {
+  animation-delay: 0.18s;
+}
+
+.logoBaseImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 24px 40px rgba(0, 8, 30, 0.55));
+}
+
+.logo3dShadow {
+  position: absolute;
+  bottom: 2%;
+  width: 56%;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(34, 229, 255, 0.28) 0%,
+    rgba(2, 10, 32, 0.6) 55%,
+    transparent 78%
+  );
+  filter: blur(10px);
+  pointer-events: none;
+  animation: logoShadowPulse 7s ease-in-out infinite;
+}
+
+@keyframes heroLogoIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes logo3dStrokeDraw {
+  0% {
+    stroke-dashoffset: 1;
+    stroke-opacity: 0;
+  }
+  7% {
+    stroke-dashoffset: 1;
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-dashoffset: 0;
+    stroke-opacity: 1;
+  }
+  72%,
+  100% {
+    stroke-dashoffset: 0;
+    stroke-opacity: 0;
+  }
+}
+
+@keyframes logo3dFrontReveal {
+  0%,
+  53% {
+    opacity: 0;
+  }
+  75%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes logo3dDepthReveal {
+  0%,
+  56% {
+    opacity: 0;
+  }
+  78%,
+  100% {
+    opacity: 0.58;
+  }
+}
+
+@keyframes logo3dOrbit {
+  0%,
+  100% {
+    transform: translateY(0px) rotateX(4deg) rotateY(-10deg);
+  }
+  25% {
+    transform: translateY(-10px) rotateX(-3deg) rotateY(4deg);
+  }
+  50% {
+    transform: translateY(-14px) rotateX(-5deg) rotateY(12deg);
+  }
+  75% {
+    transform: translateY(-6px) rotateX(3deg) rotateY(-2deg);
+  }
+}
+
+@keyframes logoShadowPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(0.84);
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo3dStage,
+  .logo3dRig,
+  .logo3dShadow,
+  .depthLayerBack,
+  .depthLayerMid,
+  .logoFrontPlane,
+  .strokeDrawPath {
+    animation: none;
+  }
+
+  .logoFrontPlane {
+    opacity: 1;
+  }
+
+  .depthLayerBack,
+  .depthLayerMid {
+    opacity: 0.58;
+  }
+
+  .logo3dStrokeOverlay {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .logo3dStage {
+    width: min(68vw, 270px);
+  }
+}
