@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock, History, Lock, Pencil, RotateCcw, Users } from "lucide-react";
+import { ArrowLeft, Clock, History, ListOrdered, Lock, Pencil, RotateCcw, Users } from "lucide-react";
 import {
   Alert,
   Badge,
@@ -223,7 +223,11 @@ export function TeamDashboard({
 
   const connectionState = useRealtimeChannel({
     enabled: !previewOnly,
-    events: ["ranking_updated"],
+    events: [
+      "ranking_updated",
+      "activity_state_updated",
+      "evaluation_window_updated",
+    ],
     onEvent: () => {
       void refresh();
     },
@@ -461,6 +465,84 @@ export function TeamDashboard({
               : "No members configured"}
           </span>
         </div>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ListOrdered
+                className="h-4 w-4 text-[var(--color-brand-cyan)]"
+                aria-hidden="true"
+              />
+              <CardTitle>Presentation order</CardTitle>
+            </div>
+            {data.presentationOrder ? (
+              <Badge
+                variant={
+                  data.presentationOrder.status === "current"
+                    ? "open"
+                    : data.presentationOrder.status === "finished"
+                      ? "muted"
+                      : "cyan"
+                }
+              >
+                {data.presentationOrder.status === "current"
+                  ? "Now presenting"
+                  : data.presentationOrder.status === "finished"
+                    ? "Finished"
+                    : "Upcoming"}
+              </Badge>
+            ) : (
+              <Badge variant="muted">Pending</Badge>
+            )}
+          </div>
+          <CardDescription>
+            Assigned by organizers. Updates automatically when the schedule
+            changes.
+          </CardDescription>
+        </CardHeader>
+
+        {data.presentationOrder ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-[var(--text-lg)] font-bold text-[var(--color-text-primary)]">
+                {readOnlyTechView
+                  ? "Presentation order: "
+                  : "Your presentation order: "}
+                <span className="tabular-nums text-[var(--color-brand-cyan)]">
+                  #{data.presentationOrder.position}
+                </span>
+              </p>
+              <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
+                {readOnlyTechView
+                  ? `Scheduled to present ${data.presentationOrder.ordinal} (slot ${data.presentationOrder.position} of ${data.presentationOrder.totalSlots}).`
+                  : `Your team is scheduled to present ${data.presentationOrder.ordinal}.`}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[var(--text-xs)] text-[var(--color-text-muted)]">
+              <Badge variant="muted" className="tabular-nums">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                <span>{`Start ${data.presentationOrder.startTime}`}</span>
+              </Badge>
+              <Badge variant="muted" className="tabular-nums">
+                <span>{`Duration ${data.presentationOrder.grantedTimeLabel}`}</span>
+              </Badge>
+              {data.presentationOrder.origin ? (
+                <Badge variant="muted">
+                  {data.presentationOrder.origin === "purchase"
+                    ? "Purchased slot"
+                    : "Random draw"}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <Alert variant="info">
+            The presentation order has not been announced yet.
+          </Alert>
+        )}
       </Card>
 
       {!hasAnyMovement ? (

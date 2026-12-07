@@ -3,6 +3,11 @@ import { teamHistoryReadCache } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
 import { withPgQuery } from "@/lib/db/pg";
 import type { RuleType } from "@/lib/rules/types";
+import {
+  resolveTeamPresentationOrder,
+  type RawSlotOrderRow,
+  type TeamPresentationOrder,
+} from "@/lib/evaluations/presentationOrder";
 import { toSafeInt } from "@/lib/validation/ids";
 import {
   buildTeamHistoryViewModel,
@@ -26,6 +31,7 @@ export interface TeamDashboardPayload {
   total: number;
   activities: TeamActivitySummaryRow[];
   otherEntries: TeamOtherEntryRow[];
+  presentationOrder?: TeamPresentationOrder | null;
   loginStatus?: {
     failedAttempts: number;
     lockedUntil: string | null;
@@ -64,6 +70,11 @@ interface TeamHistoryAggregateRow {
     cancelled_at: string | null;
     replaces_id: number | null;
   }> | null;
+  team_presentation?: {
+    status: "upcoming" | "current" | "finished" | null;
+    extra_seconds: number | string | null;
+  } | null;
+  all_slots?: RawSlotOrderRow[] | null;
 }
 
 export async function getTeamHistoryData(
@@ -141,6 +152,26 @@ export async function getTeamHistoryData(
         ) AS list
         FROM point_movements
         WHERE team_number = $1
+      ),
+      pres AS (
+        SELECT status, extra_seconds
+        FROM presentations
+        WHERE team_number = $1
+      ),
+      slots_all AS (
+        SELECT COALESCE(
+          json_agg(
+            json_build_object(
+              'number', number,
+              'start_time', to_char(start_time, 'HH24:MI'),
+              'team_number', team_number,
+              'origin', origin
+            )
+            ORDER BY start_time ASC, number ASC
+          ),
+          '[]'::json
+        ) AS list
+        FROM slots
       )
       SELECT
         (SELECT row_to_json(t) FROM t) AS team_row,
@@ -148,7 +179,9 @@ export async function getTeamHistoryData(
         (SELECT list FROM mem) AS members,
         (SELECT list FROM act) AS activities,
         (SELECT COALESCE(json_agg(json_build_object('number', number, 'name', name)), '[]'::json) FROM teams) AS all_teams,
-        (SELECT list FROM mov) AS movements
+        (SELECT list FROM mov) AS movements,
+        (SELECT row_to_json(pres) FROM pres) AS team_presentation,
+        (SELECT list FROM slots_all) AS all_slots
       `,
       [teamNumber],
     ),
@@ -215,6 +248,13 @@ export async function getTeamHistoryData(
         : config.scoring.starting_points,
     activities: viewModel.activities,
     otherEntries: viewModel.otherEntries,
+    presentationOrder: resolveTeamPresentationOrder({
+      teamNumber: toSafeInt(row.team_row.number),
+      slots: row.all_slots ?? [],
+      baseDurationMinutes:
+        config.offers?.presentation_slot?.base_duration_minutes ?? 5,
+      presentation: row.team_presentation ?? null,
+    }),
     ...(options.includeLoginStatus
       ? {
           loginStatus: {

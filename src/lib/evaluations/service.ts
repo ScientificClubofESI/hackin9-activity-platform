@@ -1,4 +1,5 @@
 import "server-only";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
 import { withPgTransaction } from "@/lib/db/pg";
 import { MovementError, mapPgError } from "@/lib/movements";
@@ -102,6 +103,7 @@ export async function executePresentationAction(
       return { presentations, wheel };
     });
 
+    invalidateScoreCaches(teamNumber ? [teamNumber] : undefined);
     // Broadcast event name with zero payload data.
     await broadcastRealtimeEvent("evaluation_window_updated");
     return result;

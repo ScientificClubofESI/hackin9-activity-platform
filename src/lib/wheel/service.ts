@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { verifyOrganizerCached } from "@/lib/activities/organizersCache";
+import { invalidateScoreCaches } from "@/lib/cache/serverCache";
 import { getConfig } from "@/lib/config/loader";
 import { withPgQuery, withPgTransaction } from "@/lib/db/pg";
 import { UI_TEXT } from "@/lib/i18n";
@@ -50,6 +51,7 @@ export async function spinWheel(organizer: string): Promise<WheelSpinResult> {
       }),
     );
 
+    invalidateScoreCaches();
     void broadcastRealtimeEvent("ranking_updated", {
       kind: "wheel_spin",
       slotNumber: result.slot.slotNumber,
