@@ -15,6 +15,19 @@ const mockClaimTeamName = vi.fn(
     team: { number: teamNumber, name: rawName.trim() },
   }),
 );
+const mockUpdateOwnTeamName = vi.fn(
+  async (
+    teamNumber: number,
+    rawName: string,
+    _expectedCurrentName?: string,
+  ) => {
+    void _expectedCurrentName;
+    return {
+      ok: true as const,
+      team: { number: teamNumber, name: rawName.trim() },
+    };
+  },
+);
 const mockTechRenameTeam = vi.fn(
   async (teamNumber: number, rawName: string) => ({
     ok: true as const,
@@ -69,6 +82,8 @@ vi.mock("@/lib/auth/session", () => ({
 
 vi.mock("@/lib/teams/nameService", () => ({
   claimTeamName: (...args: [number, string]) => mockClaimTeamName(...args),
+  updateOwnTeamName: (...args: [number, string, string?]) =>
+    mockUpdateOwnTeamName(...args),
   techRenameTeam: (...args: [number, string]) => mockTechRenameTeam(...args),
   techResetTeamName: (...args: [number]) => mockTechResetTeamName(...args),
 }));
@@ -97,12 +112,13 @@ describe("team naming API route handlers", () => {
     currentSession = null;
     mockNeedsSetup = true;
     mockClaimTeamName.mockClear();
+    mockUpdateOwnTeamName.mockClear();
     mockTechRenameTeam.mockClear();
     mockTechResetTeamName.mockClear();
   });
 
-  it("POST /api/team/name ignores forged teamNumber and uses the session team number", async () => {
-    const { POST } = await import("@/app/api/team/name/route");
+  it("POST and PATCH /api/team/name ignore forged teamNumber, enforce team session, and pass expectedCurrentName", async () => {
+    const { POST, PATCH } = await import("@/app/api/team/name/route");
 
     currentSession = { role: "team", teamNumber: 3 };
     const req = new Request("http://localhost:3000/api/team/name", {
@@ -115,6 +131,48 @@ describe("team naming API route handlers", () => {
     expect(res.status).toBe(200);
     expect(mockClaimTeamName).toHaveBeenCalledTimes(1);
     expect(mockClaimTeamName).toHaveBeenCalledWith(3, "Pioneers");
+
+    // Unauthenticated & tech users cannot call PATCH /api/team/name
+    currentSession = null;
+    const unauthPatch = await PATCH(
+      new Request("http://localhost:3000/api/team/name", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Orion" }),
+      }),
+    );
+    expect(unauthPatch.status).toBe(401);
+
+    currentSession = { role: "tech", teamNumber: null };
+    const techPatch = await PATCH(
+      new Request("http://localhost:3000/api/team/name", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teamNumber: 3, name: "Orion" }),
+      }),
+    );
+    expect(techPatch.status).toBe(403);
+
+    // Authenticated team 3 updates only team 3 even if body attempts to forge teamNumber: 1
+    currentSession = { role: "team", teamNumber: 3 };
+    const teamPatch = await PATCH(
+      new Request("http://localhost:3000/api/team/name", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teamNumber: 1,
+          name: "Orion",
+          expectedCurrentName: "Pioneers",
+        }),
+      }),
+    );
+    expect(teamPatch.status).toBe(200);
+    expect(mockUpdateOwnTeamName).toHaveBeenCalledTimes(1);
+    expect(mockUpdateOwnTeamName).toHaveBeenCalledWith(
+      3,
+      "Orion",
+      "Pioneers",
+    );
   });
 
   it("POST /api/auth/login and GET /api/auth/me expose needsSetup according to team DB status", async () => {

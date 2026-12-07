@@ -119,7 +119,12 @@ async function lockAllTeams(
 }
 
 async function applyValidatedTeamNameWithDeps(
-  params: { teamNumber: number; rawName: string; requireUnnamed: boolean },
+  params: {
+    teamNumber: number;
+    rawName: string;
+    requireUnnamed: boolean;
+    expectedCurrentName?: string;
+  },
   deps: TeamNameServiceDeps,
 ): Promise<TeamNameMutationOutcome> {
   const formatCheck = validateTeamNameFormat(params.rawName);
@@ -146,6 +151,17 @@ async function applyValidatedTeamNameWithDeps(
           ok: false,
           status: 409,
           error: "Your team name is already set",
+        };
+      }
+
+      if (
+        params.expectedCurrentName !== undefined &&
+        current.name !== params.expectedCurrentName
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Your team name was just updated to "${current.name}". Review the updated name before saving again.`,
         };
       }
 
@@ -231,6 +247,37 @@ export async function claimTeamNameWithDeps(
 }
 
 /**
+ * Allows an authenticated team to change its own name after initial setup
+ * inside the serialized team transaction, guarding against stale concurrent writes
+ * via optional `expectedCurrentName`, duplicate names, reserved names, and rate limits.
+ */
+export async function updateOwnTeamNameWithDeps(
+  params: {
+    teamNumber: number;
+    rawName: string;
+    expectedCurrentName?: string;
+  },
+  deps: TeamNameServiceDeps,
+): Promise<TeamNameMutationOutcome> {
+  const rateCheck = consumeTeamNameRateLimit(
+    params.teamNumber,
+    deps.now ? deps.now() : Date.now(),
+  );
+  if (!rateCheck.allowed) {
+    return {
+      ok: false,
+      status: 429,
+      error: "Too many attempts. Please wait a minute before trying again.",
+    };
+  }
+
+  return applyValidatedTeamNameWithDeps(
+    { ...params, requireUnnamed: false },
+    deps,
+  );
+}
+
+/**
  * Allows the technical team to rename any team inside a serialized transaction,
  * enforcing identical format, reserved-name, and case/accent-insensitive uniqueness rules.
  */
@@ -291,6 +338,17 @@ export async function claimTeamName(
   rawName: string,
 ): Promise<TeamNameMutationOutcome> {
   return claimTeamNameWithDeps({ teamNumber, rawName }, getDefaultDeps());
+}
+
+export async function updateOwnTeamName(
+  teamNumber: number,
+  rawName: string,
+  expectedCurrentName?: string,
+): Promise<TeamNameMutationOutcome> {
+  return updateOwnTeamNameWithDeps(
+    { teamNumber, rawName, expectedCurrentName },
+    getDefaultDeps(),
+  );
 }
 
 export async function techRenameTeam(

@@ -7,6 +7,7 @@ import {
   resetTeamNameRateLimiterForTests,
   techRenameTeamWithDeps,
   techResetTeamNameWithDeps,
+  updateOwnTeamNameWithDeps,
   type TeamNameServiceDeps,
   type TeamNameTxClient,
 } from "@/lib/teams/nameService";
@@ -267,5 +268,65 @@ describe("team name validation and service", () => {
     expect(store.rows[0].name).toBe("Team 1");
     expect(store.invalidateCaches).toHaveBeenCalledTimes(2);
     expect(store.broadcastUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows an authenticated team to update its own name, enforces uniqueness/validation, and prevents stale concurrent overwrites", async () => {
+    const store = createFakeTeamStore([
+      { number: 1, name: "Alpha" },
+      { number: 2, name: "Bravo" },
+    ]);
+
+    // Empty, too short, and duplicate names fail
+    const emptyRes = await updateOwnTeamNameWithDeps(
+      { teamNumber: 1, rawName: "   ", expectedCurrentName: "Alpha" },
+      store.deps,
+    );
+    expect(emptyRes).toMatchObject({ ok: false, status: 400 });
+
+    const dupRes = await updateOwnTeamNameWithDeps(
+      { teamNumber: 1, rawName: "BRAVO", expectedCurrentName: "Alpha" },
+      store.deps,
+    );
+    expect(dupRes).toEqual({
+      ok: false,
+      status: 409,
+      error: "This name is already taken.",
+    });
+
+    // Two concurrent updates from two tabs of Team 1 expecting "Alpha":
+    // First commits "Orion", second gets 409 instead of silently overwriting "Orion".
+    const [tab1, tab2] = await Promise.all([
+      updateOwnTeamNameWithDeps(
+        {
+          teamNumber: 1,
+          rawName: "  Orion  ",
+          expectedCurrentName: "Alpha",
+        },
+        store.deps,
+      ),
+      updateOwnTeamNameWithDeps(
+        {
+          teamNumber: 1,
+          rawName: "Nova",
+          expectedCurrentName: "Alpha",
+        },
+        store.deps,
+      ),
+    ]);
+
+    expect([tab1.ok, tab2.ok].filter(Boolean)).toHaveLength(1);
+    const winner = tab1.ok ? tab1 : tab2;
+    const stale = tab1.ok ? tab2 : tab1;
+    expect(winner).toEqual({
+      ok: true,
+      team: { number: 1, name: "Orion" },
+    });
+    expect(stale).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(store.rows[0]).toEqual({ number: 1, name: "Orion" });
+    expect(store.invalidateCaches).toHaveBeenCalledTimes(1);
+    expect(store.broadcastUpdate).toHaveBeenCalledTimes(1);
   });
 });

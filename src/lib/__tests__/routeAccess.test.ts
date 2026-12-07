@@ -157,6 +157,10 @@ vi.mock("@/lib/teams/nameService", () => ({
     ok: true as const,
     team: { number: teamNumber, name: rawName.trim() },
   }),
+  updateOwnTeamName: async (teamNumber: number, rawName: string) => ({
+    ok: true as const,
+    team: { number: teamNumber, name: rawName.trim() },
+  }),
   techRenameTeam: async (teamNumber: number, rawName: string) => ({
     ok: true as const,
     team: { number: teamNumber, name: rawName.trim() },
@@ -289,6 +293,15 @@ describe("table-driven route access control audit", () => {
       tier: "team",
       invoke: async () =>
         (await import("@/app/api/team/name/route")).POST(
+          jsonReq("/api/team/name", { name: "Alpha Squad" }),
+        ),
+    },
+    {
+      routePath: "PATCH /api/team/name",
+      apiFile: "src/app/api/team/name/route.ts",
+      tier: "team",
+      invoke: async () =>
+        (await import("@/app/api/team/name/route")).PATCH(
           jsonReq("/api/team/name", { name: "Alpha Squad" }),
         ),
     },

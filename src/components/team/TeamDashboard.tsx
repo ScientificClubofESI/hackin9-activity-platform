@@ -71,11 +71,20 @@ export function TeamDashboard({
   const [resetNameOpen, setResetNameOpen] = useState(false);
   const [resettingName, setResettingName] = useState(false);
 
+  const [inlineEditing, setInlineEditing] = useState(false);
+  const [inlineValue, setInlineValue] = useState("");
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [savingInlineRename, setSavingInlineRename] = useState(false);
+  const [inlineSuccess, setInlineSuccess] = useState<string | null>(null);
+
   const currencyShort = data.labels.currency_short;
   const teamIsUnnamed = isDefaultTeamName(data.team, defaultNameTemplate);
   const normalizedRename = normalizeTeamName(renameValue);
   const renameCharCount = unicodeCodePointLength(normalizedRename);
   const renameOverLimit = renameCharCount > TEAM_NAME_MAX_LENGTH;
+  const normalizedInline = normalizeTeamName(inlineValue);
+  const inlineCharCount = unicodeCodePointLength(normalizedInline);
+  const inlineOverLimit = inlineCharCount > TEAM_NAME_MAX_LENGTH;
 
   const refresh = useCallback(async () => {
     if (previewOnly) return;
@@ -103,6 +112,73 @@ export function TeamDashboard({
       setError(UI_TEXT.common.unexpectedError);
     }
   }, [data.team.number, defaultNameTemplate, previewOnly, readOnlyTechView, router]);
+
+  function startInlineRename() {
+    if (readOnlyTechView || previewOnly || savingInlineRename) return;
+    setInlineValue(teamIsUnnamed ? "" : data.team.name);
+    setInlineError(null);
+    setInlineSuccess(null);
+    setInlineEditing(true);
+  }
+
+  function cancelInlineRename() {
+    if (savingInlineRename) return;
+    setInlineEditing(false);
+    setInlineValue(data.team.name);
+    setInlineError(null);
+  }
+
+  async function handleInlineRenameSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (readOnlyTechView || previewOnly || savingInlineRename) return;
+    setInlineError(null);
+    setInlineSuccess(null);
+
+    const check = validateTeamNameFormat(inlineValue);
+    if (!check.ok) {
+      setInlineError(check.error);
+      return;
+    }
+
+    if (check.normalizedName === data.team.name) {
+      setInlineEditing(false);
+      return;
+    }
+
+    setSavingInlineRename(true);
+    try {
+      const res = await apiFetch("/api/team/name", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: check.normalizedName,
+          expectedCurrentName: data.team.name,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        team?: { number: number; name: string };
+      };
+      if (!res.ok) {
+        setInlineError(payload.error ?? UI_TEXT.common.unexpectedError);
+        return;
+      }
+      const nextName = payload.team?.name ?? check.normalizedName;
+      setData((prev) => ({
+        ...prev,
+        team: { ...prev.team, name: nextName },
+      }));
+      setInlineEditing(false);
+      setInlineError(null);
+      setError(null);
+      setInlineSuccess(`Team name updated to "${nextName}".`);
+      router.refresh();
+    } catch {
+      setInlineError(UI_TEXT.common.unexpectedError);
+    } finally {
+      setSavingInlineRename(false);
+    }
+  }
 
   function openRenameModal() {
     setRenameValue(teamIsUnnamed ? "" : data.team.name);
@@ -370,20 +446,108 @@ export function TeamDashboard({
   return (
     <div className="space-y-5 pb-4">
       {error ? <Alert variant="error">{error}</Alert> : null}
+      {inlineSuccess ? <Alert variant="success">{inlineSuccess}</Alert> : null}
       {resetSuccess ? <Alert variant="success">{resetSuccess}</Alert> : null}
 
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle dir="auto">
-                {formatTeamLabel(
-                  data.team.number,
-                  data.team.name,
-                  defaultNameTemplate,
-                )}
-              </CardTitle>
-              <LiveConnectionBadge state={connectionState} />
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {!readOnlyTechView && !previewOnly && inlineEditing ? (
+                <form
+                  onSubmit={(e) => void handleInlineRenameSubmit(e)}
+                  className="w-full max-w-[var(--layout-max-width-form)] space-y-[var(--space-2)]"
+                >
+                  <Input
+                    label="Team name"
+                    labelAddon={
+                      <span
+                        aria-live="polite"
+                        className={`text-[var(--text-xs)] tabular-nums ${
+                          inlineOverLimit
+                            ? "font-bold text-[var(--color-danger-border)]"
+                            : "text-[var(--color-text-muted)]"
+                        }`}
+                      >
+                        {inlineCharCount}/{TEAM_NAME_MAX_LENGTH}
+                      </span>
+                    }
+                    dir="auto"
+                    autoFocus
+                    placeholder="e.g. Pioneers"
+                    value={inlineValue}
+                    disabled={savingInlineRename}
+                    onChange={(e) => {
+                      setInlineValue(e.target.value);
+                      if (inlineError) setInlineError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelInlineRename();
+                      }
+                    }}
+                    error={inlineError ?? undefined}
+                    hint="2–30 characters using letters, numbers, spaces, or - _ . ' & !."
+                  />
+                  <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={savingInlineRename}
+                    >
+                      {UI_TEXT.common.save}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={savingInlineRename}
+                      onClick={cancelInlineRename}
+                    >
+                      {UI_TEXT.common.cancel}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <CardTitle dir="auto">
+                    {!readOnlyTechView && !previewOnly ? (
+                      <button
+                        type="button"
+                        onClick={startInlineRename}
+                        aria-label={`Change team name: ${formatTeamLabel(
+                          data.team.number,
+                          data.team.name,
+                          defaultNameTemplate,
+                        )}`}
+                        title="Click to change team name"
+                        className="group inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] text-left text-[var(--color-text-primary)] transition-colors hover:text-[var(--color-brand-cyan)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] cursor-pointer"
+                      >
+                        <span dir="auto">
+                          {formatTeamLabel(
+                            data.team.number,
+                            data.team.name,
+                            defaultNameTemplate,
+                          )}
+                        </span>
+                        <Pencil
+                          className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-colors group-hover:text-[var(--color-brand-cyan)]"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    ) : (
+                      formatTeamLabel(
+                        data.team.number,
+                        data.team.name,
+                        defaultNameTemplate,
+                      )
+                    )}
+                  </CardTitle>
+                  <LiveConnectionBadge state={connectionState} />
+                </>
+              )}
               {readOnlyTechView ? (
                 <Badge variant="cyan">
                   <Lock className="h-3 w-3" aria-hidden="true" />
