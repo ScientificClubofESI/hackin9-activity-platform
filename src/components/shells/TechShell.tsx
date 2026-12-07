@@ -22,6 +22,7 @@ import { ShellTopBar } from "./ShellTopBar";
 
 const TECH_NAV_ITEMS = [
   { href: "/tech/activities", label: UI_TEXT.tech.nav.activities },
+  { href: "/tech/teams", label: UI_TEXT.tech.nav.teams },
   { href: "/tech/purchases", label: UI_TEXT.tech.nav.purchases },
   { href: "/tech/transfers", label: UI_TEXT.tech.nav.transfers },
   { href: "/tech/ranking", label: UI_TEXT.tech.nav.ranking },

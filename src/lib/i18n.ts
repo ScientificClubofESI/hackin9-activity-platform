@@ -61,6 +61,7 @@ export const UI_TEXT = {
       "Select your organizer name in the top bar before recording or modifying points.",
     nav: {
       ranking: "Ranking",
+      teams: "Team Management",
       activities: "Activities",
       purchases: "Purchases",
       transfers: "Transfers",

@@ -585,6 +585,13 @@ describe("table-driven route access control audit", () => {
         (await import("@/app/api/tech/ranking/route")).GET(),
     },
     {
+      routePath: "GET /api/tech/teams",
+      apiFile: "src/app/api/tech/teams/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/teams/route")).GET(),
+    },
+    {
       routePath: "GET /api/tech/teams/[number]",
       apiFile: "src/app/api/tech/teams/[number]/route.ts",
       tier: "tech",
@@ -592,6 +599,50 @@ describe("table-driven route access control audit", () => {
         (await import("@/app/api/tech/teams/[number]/route")).GET(
           new Request("http://localhost:3000/api/tech/teams/1"),
           dummyCtx({ number: "1" }),
+        ),
+    },
+    {
+      routePath: "POST /api/tech/teams/[number]/members",
+      apiFile: "src/app/api/tech/teams/[number]/members/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/teams/[number]/members/route")).POST(
+          jsonReq("/api/tech/teams/1/members", { name: "New Member" }),
+          dummyCtx({ number: "1" }),
+        ),
+    },
+    {
+      routePath: "PATCH /api/tech/teams/[number]/members/[memberId]",
+      apiFile: "src/app/api/tech/teams/[number]/members/[memberId]/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (
+          await import(
+            "@/app/api/tech/teams/[number]/members/[memberId]/route"
+          )
+        ).PATCH(
+          new Request("http://localhost:3000/api/tech/teams/1/members/1", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: "Updated Member" }),
+          }),
+          dummyCtx({ number: "1", memberId: "1" }),
+        ),
+    },
+    {
+      routePath: "DELETE /api/tech/teams/[number]/members/[memberId]",
+      apiFile: "src/app/api/tech/teams/[number]/members/[memberId]/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (
+          await import(
+            "@/app/api/tech/teams/[number]/members/[memberId]/route"
+          )
+        ).DELETE(
+          new Request("http://localhost:3000/api/tech/teams/1/members/1", {
+            method: "DELETE",
+          }),
+          dummyCtx({ number: "1", memberId: "1" }),
         ),
     },
     {
