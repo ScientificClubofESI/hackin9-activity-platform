@@ -6,23 +6,40 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import type { SelectOtherValue } from "@/components/ui";
 import { validateFreeOrganizerName } from "@/lib/activities/organizerValidation";
-import { setActiveOrganizerKind } from "@/lib/api/client";
+import { apiFetch, setActiveOrganizerKind } from "@/lib/api/client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { REALTIME_CHANNEL } from "@/lib/supabase/realtimeChannel";
 
 export const ORGANIZER_STORAGE_KEY = "hackin_organizer";
 export const ORGANIZER_KIND_STORAGE_KEY = "hackin_organizer_kind";
 
 export type OrganizerSelectionKind = "listed" | "other";
 
-interface OrganizerContextValue {
+export interface OrganizerFeedback {
+  variant: "success" | "error";
+  message: string;
+}
+
+interface SaveOrganizerResponse {
+  organizer: string;
+  created: boolean;
+  organizers: string[];
+}
+
+export interface OrganizerContextValue {
   organizer: string;
   organizerKind: OrganizerSelectionKind;
   organizers: string[];
   selectValue: SelectOtherValue;
+  savingOrganizer: boolean;
+  feedback: OrganizerFeedback | null;
+  clearFeedback: () => void;
   setOrganizer: (name: string) => void;
   setOrganizerSelection: (selection: SelectOtherValue) => void;
 }
@@ -67,15 +84,25 @@ export function OrganizerProvider({
   organizers,
   initialOrganizer,
   initialOrganizerKind = "listed",
+  onOrganizersUpdated,
   children,
 }: {
   organizers: string[];
   initialOrganizer: string;
   initialOrganizerKind?: OrganizerSelectionKind;
+  onOrganizersUpdated?: (nextOrganizers: string[]) => void;
   children: ReactNode;
 }) {
+  const [syncedOrganizers, setSyncedOrganizers] = useState<string[] | null>(
+    null,
+  );
+  const activeOrganizers = useMemo(
+    () => syncedOrganizers ?? organizers,
+    [syncedOrganizers, organizers],
+  );
+
   const resolvedInit = resolveInitialSelection(
-    organizers,
+    activeOrganizers,
     initialOrganizer,
     initialOrganizerKind,
   );
@@ -84,6 +111,13 @@ export function OrganizerProvider({
   const [organizer, setOrganizerState] = useState<string>(resolvedInit.name);
   const [organizerKind, setOrganizerKindState] =
     useState<OrganizerSelectionKind>(resolvedInit.kind);
+  const [savingOrganizer, setSavingOrganizer] = useState<boolean>(false);
+  const [feedback, setFeedback] = useState<OrganizerFeedback | null>(null);
+  const inFlightSaveRef = useRef<Promise<void> | null>(null);
+
+  const clearFeedback = useCallback(() => {
+    setFeedback(null);
+  }, []);
 
   const persistOrganizer = useCallback(
     (next: string, kind: OrganizerSelectionKind) => {
@@ -109,34 +143,153 @@ export function OrganizerProvider({
   );
 
   useEffect(() => {
-    setActiveOrganizerKind(organizer && organizerKind === "other" ? "other" : "listed");
+    setActiveOrganizerKind(
+      organizer && organizerKind === "other" ? "other" : "listed",
+    );
   }, [organizer, organizerKind]);
+
+  // Listen for shared organizer additions from other sessions/browsers in real time
+  useEffect(() => {
+    let cancelled = false;
+    let client: ReturnType<typeof getSupabaseBrowserClient> | null = null;
+    let channel: ReturnType<
+      ReturnType<typeof getSupabaseBrowserClient>["channel"]
+    > | null = null;
+
+    try {
+      client = getSupabaseBrowserClient();
+      channel = client
+        .channel(REALTIME_CHANNEL)
+        .on("broadcast", { event: "organizers_updated" }, async () => {
+          try {
+            const res = await fetch("/api/tech/organizers", {
+              cache: "no-store",
+            });
+            if (!res.ok || cancelled) return;
+            const data = (await res.json()) as { organizers?: string[] };
+            if (!cancelled && Array.isArray(data.organizers)) {
+              setSyncedOrganizers(data.organizers);
+            }
+          } catch {
+            // Silent background refresh fallback
+          }
+        })
+        .subscribe();
+    } catch {
+      // Realtime unavailable in isolated tests or offline environments
+    }
+
+    return () => {
+      cancelled = true;
+      if (client && channel) {
+        try {
+          client.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    };
+  }, []);
 
   const setOrganizerSelection = useCallback(
     (selection: SelectOtherValue) => {
       if (selection.kind === "other") {
-        const check = validateFreeOrganizerName(selection.text);
-        if (!check.ok) {
+        // Empty "other" text happens when switching into input mode before submit
+        if (!selection.text.trim()) {
+          setFeedback(null);
           setOrganizerState("");
           setOrganizerKindState("other");
           setActiveOrganizerKind("other");
           persistOrganizer("", "listed");
           return;
         }
-        setOrganizerState(check.normalized);
-        setOrganizerKindState("other");
-        setActiveOrganizerKind("other");
-        persistOrganizer(check.normalized, "other");
+
+        const check = validateFreeOrganizerName(selection.text);
+        if (!check.ok) {
+          setFeedback({ variant: "error", message: check.error });
+          setOrganizerState("");
+          setOrganizerKindState("listed");
+          setActiveOrganizerKind("listed");
+          persistOrganizer("", "listed");
+          return;
+        }
+
+        // Guard against duplicate concurrent submissions (e.g. Enter + blur race)
+        if (inFlightSaveRef.current) {
+          return;
+        }
+
+        const savePromise = (async () => {
+          setSavingOrganizer(true);
+          setFeedback(null);
+          try {
+            const response = await apiFetch("/api/tech/organizers", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: check.normalized }),
+            });
+            const data = (await response
+              .json()
+              .catch(() => ({}))) as Partial<SaveOrganizerResponse> & {
+              error?: string;
+            };
+            if (!response.ok || !data.organizer) {
+              throw new Error(
+                data.error || "Could not save organizer. Please try again.",
+              );
+            }
+
+            const savedName = data.organizer;
+            const nextList = Array.isArray(data.organizers)
+              ? data.organizers
+              : activeOrganizers.includes(savedName)
+                ? activeOrganizers
+                : [...activeOrganizers, savedName].sort((a, b) =>
+                    a.localeCompare(b),
+                  );
+
+            setSyncedOrganizers(nextList);
+            setOrganizerState(savedName);
+            setOrganizerKindState("listed");
+            setActiveOrganizerKind("listed");
+            persistOrganizer(savedName, "listed");
+            setFeedback({
+              variant: "success",
+              message: data.created
+                ? `Added "${savedName}" to the shared organizers list.`
+                : `Selected existing organizer "${savedName}".`,
+            });
+            onOrganizersUpdated?.(nextList);
+          } catch (err) {
+            const message =
+              err instanceof Error && err.message
+                ? err.message
+                : "Could not save organizer. Please try again.";
+            setOrganizerState("");
+            setOrganizerKindState("listed");
+            setActiveOrganizerKind("listed");
+            persistOrganizer("", "listed");
+            setFeedback({ variant: "error", message });
+          } finally {
+            inFlightSaveRef.current = null;
+            setSavingOrganizer(false);
+          }
+        })();
+
+        inFlightSaveRef.current = savePromise;
         return;
       }
 
-      const next = organizers.includes(selection.value) ? selection.value : "";
+      setFeedback(null);
+      const next = activeOrganizers.includes(selection.value)
+        ? selection.value
+        : "";
       setOrganizerState(next);
       setOrganizerKindState("listed");
       setActiveOrganizerKind("listed");
       persistOrganizer(next, "listed");
     },
-    [organizers, persistOrganizer],
+    [activeOrganizers, onOrganizersUpdated, persistOrganizer],
   );
 
   const setOrganizer = useCallback(
@@ -148,7 +301,7 @@ export function OrganizerProvider({
 
   useEffect(() => {
     if (organizer) return;
-    const saved = readClientStoredOrganizer(organizers);
+    const saved = readClientStoredOrganizer(activeOrganizers);
     if (!saved.name) return;
     const timer = setTimeout(() => {
       setOrganizerState(saved.name);
@@ -157,7 +310,7 @@ export function OrganizerProvider({
       persistOrganizer(saved.name, saved.kind);
     }, 0);
     return () => clearTimeout(timer);
-  }, [organizer, organizers, persistOrganizer]);
+  }, [organizer, activeOrganizers, persistOrganizer]);
 
   const selectValue: SelectOtherValue = useMemo(
     () =>
@@ -171,16 +324,22 @@ export function OrganizerProvider({
     () => ({
       organizer,
       organizerKind,
-      organizers,
+      organizers: activeOrganizers,
       selectValue,
+      savingOrganizer,
+      feedback,
+      clearFeedback,
       setOrganizer,
       setOrganizerSelection,
     }),
     [
       organizer,
       organizerKind,
-      organizers,
+      activeOrganizers,
       selectValue,
+      savingOrganizer,
+      feedback,
+      clearFeedback,
       setOrganizer,
       setOrganizerSelection,
     ],
@@ -201,6 +360,9 @@ export function useOrganizer(): OrganizerContextValue {
       organizerKind: "listed",
       organizers: [],
       selectValue: { kind: "option", value: "" },
+      savingOrganizer: false,
+      feedback: null,
+      clearFeedback: () => undefined,
       setOrganizer: () => undefined,
       setOrganizerSelection: () => undefined,
     };

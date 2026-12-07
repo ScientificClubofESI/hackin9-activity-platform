@@ -105,6 +105,10 @@ vi.mock("@/lib/db/pg", () => ({
       release: () => undefined,
     }),
   }),
+  withPgQuery: async (fn: (client: unknown) => Promise<unknown>) =>
+    fn({
+      query: async () => ({ rows: [] }),
+    }),
   withPgTransaction: async (fn: (client: unknown) => Promise<unknown>) =>
     fn({
       query: async () => ({ rows: [] }),
@@ -290,6 +294,22 @@ describe("table-driven route access control audit", () => {
     },
 
     // Tech-only routes
+    {
+      routePath: "GET /api/tech/organizers",
+      apiFile: "src/app/api/tech/organizers/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/organizers/route")).GET(),
+    },
+    {
+      routePath: "POST /api/tech/organizers",
+      apiFile: "src/app/api/tech/organizers/route.ts",
+      tier: "tech",
+      invoke: async () =>
+        (await import("@/app/api/tech/organizers/route")).POST(
+          jsonReq("/api/tech/organizers", { name: "Alice" }),
+        ),
+    },
     {
       routePath: "GET /api/tech/activities",
       apiFile: "src/app/api/tech/activities/route.ts",

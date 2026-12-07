@@ -3,11 +3,12 @@
 import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import {
   useEvaluationWindow,
   type CurrentEvaluationResponse,
 } from "@/components/evaluation/shared";
-import { Badge, PageContainer, Select } from "@/components/ui";
+import { Alert, Badge, PageContainer, Select } from "@/components/ui";
 import { validateFreeOrganizerName } from "@/lib/activities/organizerValidation";
 import {
   OrganizerProvider,
@@ -37,8 +38,14 @@ export function OrganizerTopBarSelect({
   selectId = "topbar-organizer-select",
   fullWidth = false,
 }: OrganizerTopBarSelectProps) {
-  const { organizer, organizers, selectValue, setOrganizerSelection } =
-    useOrganizer();
+  const {
+    organizer,
+    organizers,
+    selectValue,
+    savingOrganizer,
+    feedback,
+    setOrganizerSelection,
+  } = useOrganizer();
 
   return (
     <div
@@ -62,6 +69,7 @@ export function OrganizerTopBarSelect({
           label={UI_TEXT.tech.organizerLabel}
           hideLabel
           compact
+          disabled={savingOrganizer}
           allowOther
           otherLabel="Other..."
           otherPlaceholder="Organizer name"
@@ -74,9 +82,11 @@ export function OrganizerTopBarSelect({
           value={selectValue}
           onChange={setOrganizerSelection}
           className={
-            organizer
-              ? "border-[var(--color-brand-cyan)]/50 bg-[var(--color-surface-dark)]"
-              : "border-[var(--color-warning)] bg-[var(--color-surface-dark)]"
+            feedback?.variant === "error"
+              ? "border-[var(--color-danger-border)] bg-[var(--color-surface-dark)]"
+              : organizer
+                ? "border-[var(--color-brand-cyan)]/50 bg-[var(--color-surface-dark)]"
+                : "border-[var(--color-warning)] bg-[var(--color-surface-dark)]"
           }
         >
           {organizers.map((name) => (
@@ -221,7 +231,7 @@ function TechShellInner({
   TechShellProps,
   "roleLabel" | "evaluationEnabled" | "previewEvaluationState" | "children"
 >) {
-  const { organizer } = useOrganizer();
+  const { organizer, feedback, clearFeedback } = useOrganizer();
   const resolvedRoleLabel = formatRoleLabel(roleLabel, UI_TEXT.tech.navTitle);
 
   return (
@@ -262,6 +272,24 @@ function TechShellInner({
       />
 
       <PageContainer as="main" variant="fluid" className="py-[var(--space-5)]">
+        {feedback ? (
+          <Alert
+            variant={feedback.variant}
+            className="mb-[var(--space-4)] items-center justify-between"
+          >
+            <div className="flex items-center justify-between gap-[var(--space-3)]">
+              <span dir="auto">{feedback.message}</span>
+              <button
+                type="button"
+                aria-label="Dismiss message"
+                onClick={clearFeedback}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </Alert>
+        ) : null}
         {children}
       </PageContainer>
     </div>
@@ -282,11 +310,14 @@ export function TechShell({
   previewEvaluationState,
   children,
 }: TechShellProps) {
+  const router = useRouter();
+
   return (
     <OrganizerProvider
       organizers={organizers}
       initialOrganizer={initialOrganizer}
       initialOrganizerKind={initialOrganizerKind}
+      onOrganizersUpdated={() => router.refresh()}
     >
       <TechShellInner
         roleLabel={roleLabel}
