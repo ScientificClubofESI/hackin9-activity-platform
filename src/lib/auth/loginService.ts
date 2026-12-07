@@ -1,6 +1,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import type { SessionPayload } from "@/lib/auth/session";
+import { isValidTechnicalLoginInput } from "@/lib/auth/technicalPassword";
 import { getConfig } from "@/lib/config/loader";
 import { UI_TEXT } from "@/lib/i18n";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
@@ -76,15 +77,21 @@ export async function executeLoginAttempt(
   accessConfig: AccessLockConfig,
   store: AccessStore,
 ): Promise<LoginAttemptOutcome> {
+  const isTechTarget = input.target === "tech";
   const trimmedCode = input.code.trim();
-  const isCodeShapeValid =
-    /^\d+$/.test(trimmedCode) && trimmedCode.length === accessConfig.codeLength;
+  const invalidError = isTechTarget
+    ? UI_TEXT.access.invalidPasswordError
+    : UI_TEXT.access.invalidCodeError;
+
+  const isCodeShapeValid = isTechTarget
+    ? isValidTechnicalLoginInput(trimmedCode)
+    : /^\d+$/.test(trimmedCode) && trimmedCode.length === accessConfig.codeLength;
 
   if (!isCodeShapeValid) {
     return {
       ok: false,
       status: 401,
-      error: UI_TEXT.access.invalidCodeError,
+      error: invalidError,
     };
   }
 
@@ -93,7 +100,7 @@ export async function executeLoginAttempt(
     return {
       ok: false,
       status: 401,
-      error: UI_TEXT.access.invalidCodeError,
+      error: invalidError,
     };
   }
 
@@ -130,7 +137,7 @@ export async function executeLoginAttempt(
     return {
       ok: false,
       status: 401,
-      error: UI_TEXT.access.invalidCodeError,
+      error: invalidError,
     };
   }
 

@@ -164,6 +164,11 @@ describe("hackinConfigSchema", () => {
     const cfg = parseAndValidateConfig(buildValidConfig());
     expect(cfg.teams).toHaveLength(2);
     expect(cfg.activities).toHaveLength(5);
+
+    const alphanumericTech = buildValidConfig();
+    alphanumericTech.technical_team.code = "HackIn9-Tech#2026!";
+    const parsedTech = parseAndValidateConfig(alphanumericTech);
+    expect(parsedTech.technical_team.code).toBe("HackIn9-Tech#2026!");
   });
 
   it("rejects duplicate team numbers, duplicate organizers, and invalid 4-digit codes", () => {

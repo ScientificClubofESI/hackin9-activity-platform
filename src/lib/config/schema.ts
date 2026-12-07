@@ -183,7 +183,10 @@ export const hackinConfigSchema = z
       session_duration_hours: positiveInt,
     }),
     technical_team: z.object({
-      code: z.string().trim(),
+      code: nonEmptyTrimmedString.max(
+        72,
+        "Technical team password must be at most 72 characters",
+      ),
     }),
     organizers: z
       .array(nonEmptyTrimmedString)
@@ -267,10 +270,10 @@ export const hackinConfigSchema = z
   .superRefine((cfg, ctx) => {
     const codeRegex = new RegExp(`^\\d{${cfg.access.code_length}}$`);
 
-    if (!codeRegex.test(cfg.technical_team.code)) {
+    if (/[\u0000-\u001F\u007F]/.test(cfg.technical_team.code)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Technical team code must be exactly ${cfg.access.code_length} numeric digits`,
+        message: "Technical team password contains unsupported control characters",
         path: ["technical_team", "code"],
       });
     }

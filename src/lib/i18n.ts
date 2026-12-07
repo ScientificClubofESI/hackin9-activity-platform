@@ -30,9 +30,13 @@ export const UI_TEXT = {
     technicalTeamLabel: "Technical Team",
     codeLabel: "4-digit access code",
     codePlaceholder: "••••",
+    techPasswordLabel: "Password",
+    techPasswordPlaceholder: "Enter password",
     submitButton: "Sign in",
     signingIn: "Signing in...",
     invalidCodeError: "Invalid access code. Please check your code and try again.",
+    invalidPasswordError:
+      "Invalid password. Please check your password and try again.",
     lockedOutError: "Too many failed attempts. Please wait before trying again.",
     teamPrefix: "Team",
   },

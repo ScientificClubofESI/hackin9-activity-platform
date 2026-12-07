@@ -12,6 +12,7 @@ import {
 import { computeBoundsForRule, isCustomActivityRecord } from "../src/lib/activities/customValidation";
 import type { RuleParamsByType } from "../src/lib/rules";
 import { invalidateOrganizersCache } from "../src/lib/activities/organizersCache";
+import { validateTechnicalPasswordPolicy } from "../src/lib/auth/technicalPassword";
 import { invalidateAllTeamCaches } from "../src/lib/cache/serverCache";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -235,8 +236,14 @@ async function main(): Promise<void> {
     `Config valid (${config.settings.event_name}): ${config.teams.length} teams, ${config.activities.length} activities, ${config.organizers.length} organizers.`,
   );
 
-  // Hash technical access code before opening DB writes (never store plaintext codes)
-  const techCodeHash = await bcrypt.hash(config.technical_team.code, BCRYPT_ROUNDS);
+  // Prefer TECHNICAL_TEAM_PASSWORD env var if set; enforce strong 12+ char policy before hashing
+  const rawTechPassword =
+    process.env.TECHNICAL_TEAM_PASSWORD?.trim() || config.technical_team.code;
+  const techPolicy = validateTechnicalPasswordPolicy(rawTechPassword);
+  if (!techPolicy.ok) {
+    throw new Error(`Invalid technical team password: ${techPolicy.error}`);
+  }
+  const techCodeHash = await bcrypt.hash(techPolicy.normalized, BCRYPT_ROUNDS);
 
   const client = new Client({
     connectionString: databaseUrl,
@@ -294,7 +301,7 @@ async function main(): Promise<void> {
       });
     } else if (
       await bcrypt.compare(
-        config.technical_team.code,
+        techPolicy.normalized,
         techExistingRes.rows[0].code_hash,
       )
     ) {

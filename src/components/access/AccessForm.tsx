@@ -12,6 +12,7 @@ import {
   startNavigationProgress,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api/client";
+import { TECHNICAL_PASSWORD_MAX_LENGTH } from "@/lib/auth/technicalPassword";
 import {
   DEFAULT_TEAM_NAME_TEMPLATE,
   formatRoleLabel,
@@ -129,6 +130,7 @@ export function AccessForm({
     }
   }
 
+  const isTechTarget = target === "tech";
   const sortedTeams = [...teams].sort((a, b) => a.number - b.number);
   const resolvedTechLabel = formatRoleLabel(
     technicalTeamLabel,
@@ -149,7 +151,14 @@ export function AccessForm({
             label={UI_TEXT.access.roleSelectLabel}
             placeholder={UI_TEXT.access.roleSelectPlaceholder}
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next !== target) {
+                setTarget(next);
+                setCode("");
+                setError(null);
+              }
+            }}
             disabled={submitting}
             required
           >
@@ -167,16 +176,28 @@ export function AccessForm({
 
           <Input
             ref={codeInputRef}
-            label={UI_TEXT.access.codeLabel}
+            label={
+              isTechTarget
+                ? UI_TEXT.access.techPasswordLabel
+                : UI_TEXT.access.codeLabel
+            }
             type="password"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder={UI_TEXT.access.codePlaceholder}
-            maxLength={codeLength}
+            inputMode={isTechTarget ? "text" : "numeric"}
+            autoComplete={isTechTarget ? "current-password" : "one-time-code"}
+            placeholder={
+              isTechTarget
+                ? UI_TEXT.access.techPasswordPlaceholder
+                : UI_TEXT.access.codePlaceholder
+            }
+            maxLength={isTechTarget ? TECHNICAL_PASSWORD_MAX_LENGTH : codeLength}
             value={code}
             disabled={submitting}
             onChange={(e) =>
-              setCode(e.target.value.replace(/\D/g, "").slice(0, codeLength))
+              setCode(
+                isTechTarget
+                  ? e.target.value
+                  : e.target.value.replace(/\D/g, "").slice(0, codeLength),
+              )
             }
             required
           />

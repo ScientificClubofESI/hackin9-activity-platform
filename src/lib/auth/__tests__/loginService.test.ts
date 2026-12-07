@@ -1,7 +1,9 @@
+import bcrypt from "bcryptjs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import { UI_TEXT } from "@/lib/i18n";
+import { validateTechnicalPasswordPolicy } from "../technicalPassword";
 import {
   evaluateLockState,
   executeLoginAttempt,
@@ -200,5 +202,93 @@ describe("auth lockout and reset service", () => {
     );
     expect(missing).toBe(false);
     expect(vi.isMockFunction(resetTeamLoginAttempts)).toBe(false);
+  });
+
+  it("authenticates Technical Team with bcrypt-hashed alphanumeric/special password, keeps participant codes 4-digit numeric, and isolates roles", async () => {
+    const strongTechPass = "HackIn9-Tech#2026";
+    const participantCode = "4821";
+    const [techHash, teamHash] = await Promise.all([
+      bcrypt.hash(strongTechPass, 4),
+      bcrypt.hash(participantCode, 4),
+    ]);
+
+    const { store } = createInMemoryStore({
+      tech: { code_hash: techHash, failed_attempts: 0, locked_until: null },
+      teams: {
+        1: { code_hash: teamHash, failed_attempts: 0, locked_until: null },
+      },
+    });
+    store.verifyCodeHash = (plain, hash) => bcrypt.compare(plain, hash);
+
+    // 1. Tech authenticates with strong alphanumeric + special password (no numeric-only restriction)
+    const techOk = await executeLoginAttempt(
+      { target: "tech", code: strongTechPass, nowMs: 1_000_000 },
+      cfg,
+      store,
+    );
+    expect(techOk).toEqual({
+      ok: true,
+      session: { role: "tech", teamNumber: null },
+    });
+    expect(JSON.stringify(techOk)).not.toContain(strongTechPass);
+    expect(JSON.stringify(techOk)).not.toContain(techHash);
+
+    // 2. Empty or invalid tech password is rejected cleanly without exposing credentials
+    for (const badTech of ["", "   ", "WrongPass#2026!"]) {
+      const res = await executeLoginAttempt(
+        { target: "tech", code: badTech, nowMs: 1_000_000 },
+        cfg,
+        store,
+      );
+      expect(res).toEqual({
+        ok: false,
+        status: 401,
+        error: UI_TEXT.access.invalidPasswordError,
+      });
+      expect(JSON.stringify(res)).not.toContain(strongTechPass);
+    }
+
+    // 3. Participant credentials cannot authenticate as Technical Team
+    const crossRoleAttempt = await executeLoginAttempt(
+      { target: "tech", code: participantCode, nowMs: 1_000_000 },
+      cfg,
+      store,
+    );
+    expect(crossRoleAttempt).toEqual({
+      ok: false,
+      status: 401,
+      error: UI_TEXT.access.invalidPasswordError,
+    });
+
+    // 4. Participant authentication remains 4-digit numeric and unchanged
+    const teamBadAlpha = await executeLoginAttempt(
+      { target: 1, code: "Ab12", nowMs: 1_000_000 },
+      cfg,
+      store,
+    );
+    expect(teamBadAlpha).toEqual({
+      ok: false,
+      status: 401,
+      error: UI_TEXT.access.invalidCodeError,
+    });
+
+    const teamOk = await executeLoginAttempt(
+      { target: 1, code: participantCode, nowMs: 1_000_000 },
+      cfg,
+      store,
+    );
+    expect(teamOk).toEqual({
+      ok: true,
+      session: { role: "team", teamNumber: 1 },
+    });
+
+    // 5. Provisioning policy requires 12+ non-numeric chars combining letters with digits/symbols
+    expect(validateTechnicalPasswordPolicy("0000").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy("123456789012").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy("Short1!").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy(strongTechPass)).toEqual({
+      ok: true,
+      normalized: strongTechPass,
+    });
   });
 });

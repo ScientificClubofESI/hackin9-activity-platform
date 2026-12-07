@@ -279,4 +279,52 @@ describe("Minimal Access page UI, centered logo, select ordering, and Sign in bu
     );
     expect(formatTeamLabel(1, "Team Alpha")).toBe("1 · Team Alpha");
   });
+
+  it("uses alphanumeric password input for Technical Team while keeping participant 4-digit numeric input unchanged", () => {
+    // When target === "tech" (stateSlots[0]), renders unrestricted alphanumeric/special password field
+    resetHooks();
+    stateSlots[0] = "tech";
+    stateSlots[1] = "";
+    const techTree = AccessForm({
+      technicalTeamLabel: "technical team",
+      codeLength: 4,
+      teams: [{ number: 1, name: "Team Alpha" }],
+    }) as ReactElement;
+
+    const techInput = findElements(
+      techTree,
+      (el) => el.props?.type === "password",
+    )[0];
+    expect(techInput.props?.label).toBe(UI_TEXT.access.techPasswordLabel);
+    expect(techInput.props?.inputMode).toBe("text");
+    expect(techInput.props?.maxLength).toBe(72);
+
+    (techInput.props?.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: "TechPass#2026!" },
+    });
+    expect(stateSlots[1]).toBe("TechPass#2026!");
+
+    // When target === "1" (participant), preserves exact 4-digit numeric code rule
+    resetHooks();
+    stateSlots[0] = "1";
+    stateSlots[1] = "";
+    const teamTree = AccessForm({
+      technicalTeamLabel: "technical team",
+      codeLength: 4,
+      teams: [{ number: 1, name: "Team Alpha" }],
+    }) as ReactElement;
+
+    const teamInput = findElements(
+      teamTree,
+      (el) => el.props?.type === "password",
+    )[0];
+    expect(teamInput.props?.label).toBe(UI_TEXT.access.codeLabel);
+    expect(teamInput.props?.inputMode).toBe("numeric");
+    expect(teamInput.props?.maxLength).toBe(4);
+
+    (teamInput.props?.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: "12ab3456" },
+    });
+    expect(stateSlots[1]).toBe("1234");
+  });
 });
