@@ -1,4 +1,4 @@
-export const TECHNICAL_PASSWORD_MIN_LENGTH = 12;
+export const TECHNICAL_PASSWORD_MIN_LENGTH = 5;
 export const TECHNICAL_PASSWORD_MAX_LENGTH = 72;
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
@@ -28,8 +28,8 @@ export function isValidTechnicalLoginInput(rawPassword: string): boolean {
 }
 
 /**
- * Validates provisioned/rotated Technical Team passwords (12+ chars, non-numeric,
- * supporting uppercase, lowercase, numbers, and special characters).
+ * Validates provisioned/rotated Technical Team passwords (5+ chars, non-numeric,
+ * supporting uppercase and lowercase letters, numbers, and special characters).
  */
 export function validateTechnicalPasswordPolicy(
   rawPassword: string,

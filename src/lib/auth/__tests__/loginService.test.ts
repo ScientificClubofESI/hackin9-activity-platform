@@ -204,10 +204,12 @@ describe("auth lockout and reset service", () => {
     expect(vi.isMockFunction(resetTeamLoginAttempts)).toBe(false);
   });
 
-  it("authenticates Technical Team with bcrypt-hashed alphanumeric/special password, keeps participant codes 4-digit numeric, and isolates roles", async () => {
+  it("authenticates Technical Team with bcrypt-hashed lowercase alphanumeric password 'cse19' and stronger passwords, keeps participant codes 4-digit numeric, and isolates roles", async () => {
+    const techPass = "cse19";
     const strongTechPass = "HackIn9-Tech#2026";
     const participantCode = "4821";
-    const [techHash, teamHash] = await Promise.all([
+    const [techHash, strongHash, teamHash] = await Promise.all([
+      bcrypt.hash(techPass, 4),
       bcrypt.hash(strongTechPass, 4),
       bcrypt.hash(participantCode, 4),
     ]);
@@ -220,9 +222,9 @@ describe("auth lockout and reset service", () => {
     });
     store.verifyCodeHash = (plain, hash) => bcrypt.compare(plain, hash);
 
-    // 1. Tech authenticates with strong alphanumeric + special password (no numeric-only restriction)
+    // 1. Tech authenticates with exact 5-char lowercase alphanumeric password `cse19`
     const techOk = await executeLoginAttempt(
-      { target: "tech", code: strongTechPass, nowMs: 1_000_000 },
+      { target: "tech", code: techPass, nowMs: 1_000_000 },
       cfg,
       store,
     );
@@ -230,8 +232,25 @@ describe("auth lockout and reset service", () => {
       ok: true,
       session: { role: "tech", teamNumber: null },
     });
-    expect(JSON.stringify(techOk)).not.toContain(strongTechPass);
+    expect(JSON.stringify(techOk)).not.toContain(techPass);
     expect(JSON.stringify(techOk)).not.toContain(techHash);
+
+    // Longer passwords with uppercase/lowercase/special chars also continue working
+    const { store: strongStore } = createInMemoryStore({
+      tech: { code_hash: strongHash, failed_attempts: 0, locked_until: null },
+      teams: {},
+    });
+    strongStore.verifyCodeHash = (plain, hash) => bcrypt.compare(plain, hash);
+    await expect(
+      executeLoginAttempt(
+        { target: "tech", code: strongTechPass, nowMs: 1_000_000 },
+        cfg,
+        strongStore,
+      ),
+    ).resolves.toEqual({
+      ok: true,
+      session: { role: "tech", teamNumber: null },
+    });
 
     // 2. Empty or invalid tech password is rejected cleanly without exposing credentials
     for (const badTech of ["", "   ", "WrongPass#2026!"]) {
@@ -245,7 +264,7 @@ describe("auth lockout and reset service", () => {
         status: 401,
         error: UI_TEXT.access.invalidPasswordError,
       });
-      expect(JSON.stringify(res)).not.toContain(strongTechPass);
+      expect(JSON.stringify(res)).not.toContain(techPass);
     }
 
     // 3. Participant credentials cannot authenticate as Technical Team
@@ -282,10 +301,14 @@ describe("auth lockout and reset service", () => {
       session: { role: "team", teamNumber: 1 },
     });
 
-    // 5. Provisioning policy requires 12+ non-numeric chars combining letters with digits/symbols
+    // 5. Provisioning policy requires 5+ non-numeric chars combining letters with digits/symbols
     expect(validateTechnicalPasswordPolicy("0000").ok).toBe(false);
-    expect(validateTechnicalPasswordPolicy("123456789012").ok).toBe(false);
-    expect(validateTechnicalPasswordPolicy("Short1!").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy("12345").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy("cs19").ok).toBe(false);
+    expect(validateTechnicalPasswordPolicy(techPass)).toEqual({
+      ok: true,
+      normalized: techPass,
+    });
     expect(validateTechnicalPasswordPolicy(strongTechPass)).toEqual({
       ok: true,
       normalized: strongTechPass,

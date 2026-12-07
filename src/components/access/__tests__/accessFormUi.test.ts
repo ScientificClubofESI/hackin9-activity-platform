@@ -300,9 +300,9 @@ describe("Minimal Access page UI, centered logo, select ordering, and Sign in bu
     expect(techInput.props?.maxLength).toBe(72);
 
     (techInput.props?.onChange as (e: { target: { value: string } }) => void)({
-      target: { value: "TechPass#2026!" },
+      target: { value: "cse19" },
     });
-    expect(stateSlots[1]).toBe("TechPass#2026!");
+    expect(stateSlots[1]).toBe("cse19");
 
     // When target === "1" (participant), preserves exact 4-digit numeric code rule
     resetHooks();

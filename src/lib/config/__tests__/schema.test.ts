@@ -165,6 +165,10 @@ describe("hackinConfigSchema", () => {
     expect(cfg.teams).toHaveLength(2);
     expect(cfg.activities).toHaveLength(5);
 
+    const techCse = buildValidConfig();
+    techCse.technical_team.code = "cse19";
+    expect(parseAndValidateConfig(techCse).technical_team.code).toBe("cse19");
+
     const alphanumericTech = buildValidConfig();
     alphanumericTech.technical_team.code = "HackIn9-Tech#2026!";
     const parsedTech = parseAndValidateConfig(alphanumericTech);
