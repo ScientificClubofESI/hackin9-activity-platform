@@ -48,7 +48,7 @@ export function Modal({
           <div className="space-y-1">
             <h2
               id="modal-title"
-              className="text-[var(--text-lg)] font-bold text-[var(--color-text-primary)]"
+              className="text-[var(--text-lg)] font-semibold leading-[var(--leading-snug)] tracking-[var(--tracking-heading)] text-[var(--color-text-primary)] sm:text-[var(--text-xl)]"
             >
               {title}
             </h2>

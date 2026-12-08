@@ -30,7 +30,7 @@ export function Textarea({
     <div className="space-y-1.5">
       <label
         htmlFor={textareaId}
-        className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+        className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]"
       >
         {label}
       </label>
@@ -55,7 +55,7 @@ export function Textarea({
         <p
           id={errorId}
           role="alert"
-          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
+          className="text-[var(--text-xs)] font-medium text-[var(--color-danger-border)]"
         >
           {error}
         </p>

@@ -686,7 +686,7 @@ export function ActivitiesHubView({
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h3 className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+              <h3 className="text-[var(--text-base)] font-semibold leading-[var(--leading-snug)] text-[var(--color-text-primary)]">
                 {`${act.sort_order}. ${act.name}`}
               </h3>
               {act.custom ? <Badge variant="blue">Custom</Badge> : null}
@@ -719,7 +719,7 @@ export function ActivitiesHubView({
                       type="button"
                       role="menuitem"
                       onClick={() => openEditModal(act)}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+                      className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
                     >
                       <Edit3 className="h-4 w-4" aria-hidden="true" />
                       <span>Edit</span>
@@ -729,7 +729,7 @@ export function ActivitiesHubView({
                       type="button"
                       role="menuitem"
                       onClick={() => void handleToggleHidden(act, true)}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+                      className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
                     >
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
                       <span>Hide</span>
@@ -743,7 +743,7 @@ export function ActivitiesHubView({
                           setOpenMenuId(null);
                           setDeleteTarget(act);
                         }}
-                        className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-bold text-[var(--color-danger)] hover:bg-[var(--color-danger-tint)] cursor-pointer"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-left text-[var(--text-sm)] font-medium text-[var(--color-danger)] hover:bg-[var(--color-danger-tint)] cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                         <span>Delete</span>
@@ -772,21 +772,21 @@ export function ActivitiesHubView({
         <div className="flex flex-wrap items-center gap-2">
           {act.screenReady ? (
             previewOnly ? (
-              <span className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)]">
+              <span className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-semibold text-[var(--color-text-dark)]">
                 <span>{UI_TEXT.tech.activities.openActivity}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </span>
             ) : (
               <Link
                 href={`/tech/activities/${act.id}`}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] hover:brightness-95"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-4 py-2 text-[var(--text-sm)] font-semibold text-[var(--color-text-dark)] hover:brightness-95"
               >
                 <span>{UI_TEXT.tech.activities.openActivity}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             )
           ) : (
-            <div className="inline-flex min-h-11 flex-1 items-center justify-between gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] opacity-75">
+            <div className="inline-flex min-h-11 flex-1 items-center justify-between gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-muted)] opacity-75">
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{UI_TEXT.tech.activities.comingSoonBadge}</span>
@@ -964,7 +964,7 @@ export function ActivitiesHubView({
                       : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
-                  <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                  <span className="text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)]">
                     Ranking
                   </span>
                   <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -983,7 +983,7 @@ export function ActivitiesHubView({
                       : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
-                  <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                  <span className="text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)]">
                     Simple points
                   </span>
                   <span className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -1097,14 +1097,14 @@ export function ActivitiesHubView({
 
           <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <span className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Live preview
               </span>
               <Badge variant="muted" className="tabular-nums">
                 {`Max ${previewInfo.maxPoints} ${currencyShort}`}
               </Badge>
             </div>
-            <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+            <p className="text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
               {previewInfo.sentence}
             </p>
             <p className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">

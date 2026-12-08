@@ -27,7 +27,7 @@ function renderErrorCard(message: string) {
         <div>
           <Link
             href="/tech/activities"
-            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{UI_TEXT.common.back}</span>
@@ -235,7 +235,7 @@ export async function ActivityDetailServer({ id }: { id: string }) {
         action={
           <Link
             href="/tech/activities"
-            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{UI_TEXT.common.back}</span>
@@ -259,7 +259,7 @@ export async function ActivityDetailServer({ id }: { id: string }) {
               key: "team",
               header: "Team",
               cell: (r) => (
-                <span className="font-bold text-[var(--color-text-primary)]">
+                <span className="font-medium text-[var(--color-text-primary)]">
                   {formatTeamLabel(r.teamNumber, r.teamName)}
                 </span>
               ),
@@ -286,7 +286,7 @@ export async function ActivityDetailServer({ id }: { id: string }) {
               header: currencyShort,
               align: "right",
               cell: (r) => (
-                <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                <span className="font-semibold tabular-nums text-[var(--color-brand-cyan)]">
                   {r.points !== null ? `${r.points} ${currencyShort}` : "—"}
                 </span>
               ),

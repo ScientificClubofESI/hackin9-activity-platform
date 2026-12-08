@@ -55,7 +55,7 @@ export function EvaluationBar({
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
-      className={`inline-flex min-h-11 max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-xs)] font-bold transition-colors sm:px-[var(--space-4)] ${stateClasses}`}
+      className={`inline-flex min-h-11 max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-xs)] font-semibold transition-colors sm:px-[var(--space-4)] ${stateClasses}`}
     >
       {isOpen ? (
         <>

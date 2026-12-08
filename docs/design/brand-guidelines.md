@@ -83,23 +83,24 @@ Avoid applying gradients to every card, button or section.
 
 ## 5. Typography
 
-The official typeface is **Satoshi Variable**.
+The official typeface is **Plus Jakarta Sans** (weights 400, 500, 600, 700, loaded via `next/font/google`), paired with self-hosted **Noto Sans Arabic** for RTL user-generated content (`dir="auto"`).
 
-### Titles
-- Font family: Satoshi Variable
-- Weight: Bold (700)
-- Use for headings, section titles and important labels.
+### Titles & Headings
+- Font family: Plus Jakarta Sans
+- Weight: Semibold (600) with refined tight optical tracking (`-0.015em` to `-0.02em`); reserve Bold (700) strictly for scoreboard metrics and big-screen projection headlines.
+- Maintain clear scale distinction across page titles (H1), section/card headings (H2), and subsection titles (H3).
 
-### Body text
-- Font family: Satoshi Variable
-- Weight: Regular (400)
-- Use for paragraphs, descriptions, forms and general interface text.
+### Labels, Controls & Body Text
+- Body text & descriptions: Regular (400), line-height `1.5`.
+- Form labels, badges, metadata captions & inactive navigation: Medium (500).
+- Buttons & active navigation tabs: Semibold (600).
 
 ### Typography rules
-- Keep titles visually strong and readable.
-- Maintain a clear hierarchy between headings, subtitles and body text.
+- Keep titles clear, natural, and well-proportioned without oversized display bloat.
+- Maintain a restrained weight hierarchy (avoid overusing 700 Bold across labels and prose).
+- Avoid excessive uppercase letter spacing (`0.04em` max on compact section eyebrows and table headers).
 - Avoid introducing additional typefaces without approval.
-- Do not use decorative fonts that conflict with the brand identity.
+- Do not use decorative or overly futuristic fonts that conflict with the refined editorial clarity of the brand identity.
 
 ## 6. Visual Direction
 

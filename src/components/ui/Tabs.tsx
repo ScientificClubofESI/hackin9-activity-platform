@@ -46,10 +46,10 @@ export function Tabs({
               role="tab"
               aria-selected={selected}
               onClick={() => selectTab(item.id)}
-              className={`min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors cursor-pointer ${
+              className={`min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] transition-colors cursor-pointer ${
                 selected
-                  ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
-                  : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+                  ? "bg-[var(--color-brand-cyan)] font-semibold text-[var(--color-text-dark)]"
+                  : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
               }`}
             >
               {item.label}

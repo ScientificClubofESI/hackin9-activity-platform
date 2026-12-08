@@ -46,7 +46,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={`text-[var(--text-lg)] font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[var(--text-xl)] ${className}`}
+      className={`text-[var(--text-lg)] font-semibold leading-[var(--leading-snug)] tracking-[var(--tracking-heading)] text-[var(--color-text-primary)] sm:text-[var(--text-xl)] ${className}`}
       {...rest}
     >
       {children}

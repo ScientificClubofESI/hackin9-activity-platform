@@ -48,7 +48,7 @@ export function Counter({
         className={
           hideLabel
             ? "sr-only"
-            : "block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+            : "block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]"
         }
       >
         {label}
@@ -83,7 +83,7 @@ export function Counter({
             const parsed = Number(e.target.value);
             onChange(Number.isNaN(parsed) ? min : clamp(parsed));
           }}
-          className="min-w-0 flex-1 bg-transparent text-center text-[var(--text-base)] font-bold tabular-nums text-[var(--color-text-primary)] focus:outline-none disabled:opacity-50"
+          className="min-w-0 flex-1 bg-transparent text-center text-[var(--text-base)] font-semibold tabular-nums text-[var(--color-text-primary)] focus:outline-none disabled:opacity-50"
         />
 
         <button
@@ -105,7 +105,7 @@ export function Counter({
       {error ? (
         <p
           role="alert"
-          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
+          className="text-[var(--text-xs)] font-medium text-[var(--color-danger-border)]"
         >
           {error}
         </p>

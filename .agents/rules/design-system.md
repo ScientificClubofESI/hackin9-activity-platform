@@ -1,6 +1,6 @@
 # HackPoints (HackIn9) — Mandatory Design System Rules
 
-Source of truth for all frontend work. Visual direction matches the HackIn9 landing reference (deep navy `#02153B`, bright cyan `#1FFAEE`, crisp white `#FFFFFF`, Satoshi Variable, top-left logo) adapted for a sober, high-contrast operational tool.
+Source of truth for all frontend work. Visual direction matches the HackIn9 landing reference (deep navy `#02153B`, bright cyan `#1FFAEE`, crisp white `#FFFFFF`, Plus Jakarta Sans typography, top-left logo) adapted for a sober, high-contrast operational tool.
 
 ## 1. Workflow
 1. Read `.agents/rules/design-system.md`, `docs/design/brand-guidelines.md`, and `docs/design/design-tokens.md`.
@@ -16,9 +16,11 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 - **Borders:** `--color-border-dark` (`rgba(255, 255, 255, 0.14)`), `--color-border-strong` (`rgba(255, 255, 255, 0.28)`).
 - **Semantic Feedback:** `--color-success` (`#1FFAEE`), `--color-warning` (`#F59E0B`), `--color-danger` (`#DC2626`) with matching tinted surfaces. Never rely on color alone—pair with text and `lucide-react` icons.
 
-## 3. Typography Scale (Satoshi Variable Only)
-- Font family: `--font-brand` (`Satoshi-Variable.woff2`), weights `400` (regular) and `700` (bold).
-- Scale: `xs` (`12px` captions/table headers), `sm` (`14px` body/labels/inputs), `base` (`16px` primary copy), `lg` (`18px` card titles), `xl` (`20px` section titles), `2xl` (`24px` page headings/totals), `big-screen` (`clamp(2.25rem, 4.5vw, 3.75rem)` stage ranking).
+## 3. Typography Scale (Plus Jakarta Sans + Noto Sans Arabic)
+- Font family: `--font-brand` (`Plus Jakarta Sans` via `next/font/google` `--font-jakarta`, paired with self-hosted `Noto Sans Arabic` for `dir="auto"` Arabic script).
+- Intentional weights: `400` Regular (body, descriptions, table cells, hints), `500` Medium (form labels, badges, captions, nav items), `600` Semibold (H1–H3 headings, `CardTitle`, modal titles, buttons, active tabs), `700` Bold (reserved for hero HP totals, scoreboard figures, and stage projection titles).
+- Scale: `xs` (`12px` badges/hints/table headers), `sm` (`14px` labels/descriptions/compact UI), `base` (`16px` primary copy/table rows), `lg` (`18px` subsection titles/H3), `xl` (`clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem)` card titles/H2/dialogs), `2xl` (`clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem)` main page H1/primary totals), `big-screen` (`clamp(2rem, 3.8vw, 3.25rem)` stage ranking).
+- Leading & tracking tokens: `--leading-tight` (`1.2`), `--leading-snug` (`1.3`), `--leading-normal` (`1.5`), `--leading-relaxed` (`1.6`), `--tracking-tight` (`-0.02em`), `--tracking-heading` (`-0.015em`), `--tracking-label` (`0.04em`).
 - Use `tabular-nums` on scores, ranks, counters, and timestamps.
 
 ## 4. Spacing & Radii

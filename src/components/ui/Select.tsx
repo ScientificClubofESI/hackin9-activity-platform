@@ -611,7 +611,7 @@ export function Select(props: SelectProps) {
       : activeOtherValue.value;
 
   const controlSizing = compact
-    ? "min-h-10 px-3 py-1.5 text-[var(--text-xs)] font-bold"
+    ? "min-h-10 px-3 py-1.5 text-[var(--text-xs)] font-medium"
     : "min-h-11 px-3.5 py-2.5 text-[var(--text-sm)]";
 
   return (
@@ -626,7 +626,7 @@ export function Select(props: SelectProps) {
         className={
           hideLabel
             ? "sr-only"
-            : "block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+            : "block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]"
         }
       >
         {label}
@@ -667,7 +667,7 @@ export function Select(props: SelectProps) {
               confirmOtherDraft();
             }}
             className={`min-w-0 flex-1 bg-transparent text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] focus:outline-none ${
-              compact ? "text-[var(--text-xs)] font-bold" : "text-[var(--text-sm)]"
+              compact ? "text-[var(--text-xs)] font-medium" : "text-[var(--text-sm)]"
             }`}
           />
           <button
@@ -677,7 +677,7 @@ export function Select(props: SelectProps) {
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleBackToList}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-2 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-2 text-[var(--text-xs)] font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {!compact ? <span className="hidden sm:inline">Back to list</span> : null}
@@ -697,7 +697,7 @@ export function Select(props: SelectProps) {
             id={triggerId}
             dir="auto"
             className={`min-w-0 flex-1 truncate text-[var(--color-text-primary)] ${
-              compact ? "text-[var(--text-xs)] font-bold" : "text-[var(--text-sm)]"
+              compact ? "text-[var(--text-xs)] font-medium" : "text-[var(--text-sm)]"
             }`}
           >
             {activeOtherValue.kind === "other" ? activeOtherValue.text : ""}
@@ -719,7 +719,7 @@ export function Select(props: SelectProps) {
               title="Back to list"
               disabled={disabled}
               onClick={handleBackToList}
-              className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-2 text-[var(--text-xs)] font-bold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-2 text-[var(--text-xs)] font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               {!compact ? <span className="hidden sm:inline">Back to list</span> : null}
@@ -844,7 +844,7 @@ export function Select(props: SelectProps) {
                               : isHighlighted
                                 ? "cursor-pointer bg-[var(--color-cyan-tint)] text-[var(--color-text-primary)]"
                                 : "cursor-pointer text-[var(--color-text-primary)] hover:bg-[var(--color-cyan-tint)]"
-                          } ${isSelected ? "font-bold text-[var(--color-brand-cyan)]" : ""}`}
+                          } ${isSelected ? "font-semibold text-[var(--color-brand-cyan)]" : ""}`}
                         >
                           <span className="min-w-0 flex-1 truncate">
                             {opt.label}
@@ -878,7 +878,7 @@ export function Select(props: SelectProps) {
         <p
           id={errorId}
           role="alert"
-          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
+          className="text-[var(--text-xs)] font-medium text-[var(--color-danger-border)]"
         >
           {displayedError}
         </p>

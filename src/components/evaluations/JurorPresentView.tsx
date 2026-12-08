@@ -115,7 +115,7 @@ export function JurorPresentView({
                 {!isFullscreen ? (
                   <Link
                     href="/tech/evaluations/live"
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Back</span>
@@ -142,7 +142,7 @@ export function JurorPresentView({
                     <Badge variant="cyan" className="tabular-nums">
                       {`Team ${safeIndex + 1} of ${teams.length}`}
                     </Badge>
-                    <h2 className="text-[var(--text-2xl)] font-bold text-[var(--color-text-primary)] sm:text-[var(--text-big-screen)]">
+                    <h2 className="text-[var(--text-2xl)] font-semibold leading-[var(--leading-tight)] tracking-[var(--tracking-tight)] text-[var(--color-text-primary)] sm:text-[var(--text-big-screen)]">
                       {formatTeamLabel(
                         currentTeam.teamNumber,
                         currentTeam.teamName,
@@ -202,13 +202,13 @@ export function JurorPresentView({
                     <div className="flex items-start gap-4">
                       <Badge
                         variant="cyan"
-                        className="shrink-0 px-3.5 py-2 text-[var(--text-lg)] tabular-nums"
+                        className="shrink-0 px-3.5 py-2 text-[var(--text-lg)] font-bold tabular-nums"
                       >
                         {`${card.score}/${scale.max}`}
                       </Badge>
                       <p
                         dir="auto"
-                        className="max-w-[var(--layout-prose-max)] min-w-0 flex-1 text-[var(--text-xl)] font-regular leading-relaxed text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]"
+                        className="max-w-[var(--layout-prose-max)] min-w-0 flex-1 text-[var(--text-xl)] font-normal leading-[var(--leading-relaxed)] text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]"
                       >
                         {card.justification}
                       </p>

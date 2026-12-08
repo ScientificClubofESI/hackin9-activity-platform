@@ -62,7 +62,7 @@ export function WinnerPopup({
       >
         <p
           dir="auto"
-          className="text-[var(--text-big-screen)] font-bold leading-tight tracking-tight text-[var(--color-text-primary)]"
+          className="text-[var(--text-big-screen)] font-bold leading-[var(--leading-tight)] tracking-[var(--tracking-tight)] text-[var(--color-text-primary)]"
         >
           {reducedMotion ? (
             teamName

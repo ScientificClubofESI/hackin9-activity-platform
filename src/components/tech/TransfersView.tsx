@@ -366,7 +366,7 @@ export function TransfersView({
       header: "Buyer",
       cell: (row) => (
         <span
-          className={`font-bold ${
+          className={`font-medium ${
             row.status === "cancelled"
               ? "line-through text-[var(--color-text-muted)]"
               : "text-[var(--color-text-primary)]"
@@ -381,7 +381,7 @@ export function TransfersView({
       header: "Seller",
       cell: (row) => (
         <span
-          className={`font-bold ${
+          className={`font-medium ${
             row.status === "cancelled"
               ? "line-through text-[var(--color-text-muted)]"
               : "text-[var(--color-text-primary)]"
@@ -535,7 +535,7 @@ export function TransfersView({
               />
 
               <div className="space-y-1.5">
-                <span className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                <span className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
                   Digit position
                 </span>
                 <div className="grid grid-cols-4 gap-2">

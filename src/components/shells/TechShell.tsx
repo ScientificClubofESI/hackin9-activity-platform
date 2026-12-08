@@ -59,7 +59,7 @@ export function OrganizerTopBarSelect({
       <label
         htmlFor={selectId}
         className={`text-[var(--text-xs)] text-[var(--color-text-muted)] ${
-          fullWidth ? "block font-bold" : "shrink-0"
+          fullWidth ? "block font-medium" : "shrink-0"
         }`}
       >
         {UI_TEXT.tech.organizerLabel}
@@ -184,10 +184,10 @@ export function TechNav({
                   ? () => router.prefetch(item.href)
                   : undefined
               }
-              className={`min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold transition-colors ${
+              className={`min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] transition-colors ${
                 active
-                  ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
-                  : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+                  ? "bg-[var(--color-brand-cyan)] font-semibold text-[var(--color-text-dark)]"
+                  : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
               }`}
             >
               <span>{item.label}</span>

@@ -121,7 +121,7 @@ export function TeamSetupForm({
           <form onSubmit={handleContinue} className="space-y-[var(--space-4)]">
             <div className="space-y-[var(--space-2)]">
               <Badge variant="muted">{placeholderBadge}</Badge>
-              <h1 className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+              <h1 className="text-[var(--text-xl)] font-semibold leading-[var(--leading-snug)] tracking-[var(--tracking-heading)] text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]">
                 Choose your team name
               </h1>
               <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
@@ -137,7 +137,7 @@ export function TeamSetupForm({
                   aria-live="polite"
                   className={`text-[var(--text-xs)] tabular-nums ${
                     overLimit
-                      ? "font-bold text-[var(--color-danger-border)]"
+                      ? "font-semibold text-[var(--color-danger-border)]"
                       : "text-[var(--color-text-muted)]"
                   }`}
                 >

@@ -317,7 +317,7 @@ export function TeamDashboard({
       key: "activity",
       header: "Activity",
       cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {row.activityName}
         </span>
       ),
@@ -352,7 +352,7 @@ export function TeamDashboard({
         const sign = row.points > 0 ? "+" : "";
         return (
           <span
-            className={`font-bold tabular-nums ${
+            className={`font-semibold tabular-nums ${
               row.points > 0
                 ? "text-[var(--color-success)]"
                 : row.points < 0
@@ -390,7 +390,7 @@ export function TeamDashboard({
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`font-bold ${
+              className={`font-medium ${
                 row.status === "cancelled"
                   ? "line-through text-[var(--color-text-muted)]"
                   : "text-[var(--color-text-primary)]"
@@ -424,7 +424,7 @@ export function TeamDashboard({
         const sign = row.points > 0 ? "+" : "";
         return (
           <span
-            className={`font-bold tabular-nums ${
+            className={`font-semibold tabular-nums ${
               isCancelled
                 ? "line-through text-[var(--color-text-muted)]"
                 : row.points < 0
@@ -600,7 +600,7 @@ export function TeamDashboard({
                 </Button>
                 <Link
                   href="/tech/ranking"
-                  className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Back to ranking</span>
@@ -620,7 +620,7 @@ export function TeamDashboard({
             className="h-4 w-4 text-[var(--color-brand-cyan)]"
             aria-hidden="true"
           />
-          <span className="font-bold text-[var(--color-text-primary)]">
+          <span className="font-medium text-[var(--color-text-primary)]">
             {UI_TEXT.team.membersLabel}:
           </span>
           <span>
@@ -670,11 +670,11 @@ export function TeamDashboard({
         {data.presentationOrder ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
-              <p className="text-[var(--text-lg)] font-bold text-[var(--color-text-primary)]">
+              <p className="text-[var(--text-lg)] font-semibold text-[var(--color-text-primary)]">
                 {readOnlyTechView
                   ? "Presentation order: "
                   : "Your presentation order: "}
-                <span className="tabular-nums text-[var(--color-brand-cyan)]">
+                <span className="font-bold tabular-nums text-[var(--color-brand-cyan)]">
                   #{data.presentationOrder.position}
                 </span>
               </p>
@@ -764,7 +764,7 @@ export function TeamDashboard({
                           <div className="space-y-0.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <span
-                                className={`font-bold ${
+                                className={`font-medium ${
                                   isCancelled
                                     ? "line-through text-[var(--color-text-muted)]"
                                     : "text-[var(--color-text-primary)]"
@@ -806,7 +806,7 @@ export function TeamDashboard({
                           </div>
 
                           <span
-                            className={`font-bold tabular-nums ${
+                            className={`font-semibold tabular-nums ${
                               isCancelled
                                 ? "line-through text-[var(--color-text-muted)]"
                                 : m.points < 0
@@ -820,7 +820,7 @@ export function TeamDashboard({
 
                         {olderRevisions.length > 0 ? (
                           <details className="border-t border-[var(--color-border-dark)] pt-2">
-                            <summary className="cursor-pointer select-none font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
+                            <summary className="cursor-pointer select-none font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
                               {`Previous revisions (${olderRevisions.length})`}
                             </summary>
                             <div className="mt-2 space-y-1.5 pl-3 border-l border-[var(--color-border-dark)]">
@@ -896,7 +896,7 @@ export function TeamDashboard({
       <div className="sticky bottom-2 z-20 sm:static">
         <Card className="border-[var(--color-brand-cyan)]">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+            <span className="text-[var(--text-base)] font-semibold text-[var(--color-text-primary)]">
               {UI_TEXT.team.totalLabel}
             </span>
             <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">

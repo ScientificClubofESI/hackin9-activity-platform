@@ -47,10 +47,10 @@ export function EvaluationsNav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] font-bold transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-2 text-[var(--text-sm)] transition-colors ${
               active
-                ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
-                : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+                ? "bg-[var(--color-brand-cyan)] font-semibold text-[var(--color-text-dark)]"
+                : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />

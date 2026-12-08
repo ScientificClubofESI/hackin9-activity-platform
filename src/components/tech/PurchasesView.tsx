@@ -390,7 +390,7 @@ export function PurchasesView({
       key: "slot",
       header: "Slot",
       cell: (row) => (
-        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
+        <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
           {`#${row.number}`}
         </span>
       ),
@@ -409,7 +409,7 @@ export function PurchasesView({
       header: "Team",
       cell: (row) =>
         row.teamNumber !== null && row.teamName ? (
-          <span className="font-bold text-[var(--color-text-primary)]">
+          <span className="font-medium text-[var(--color-text-primary)]">
             {formatTeamLabel(row.teamNumber, row.teamName)}
           </span>
         ) : (
@@ -437,7 +437,7 @@ export function PurchasesView({
       key: "team",
       header: "Team",
       cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {formatTeamLabel(row.teamNumber, row.teamName)}
         </span>
       ),
@@ -458,7 +458,7 @@ export function PurchasesView({
       key: "paid",
       header: "Total paid",
       cell: (row) => (
-        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
+        <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
           {`${row.extraTimePaid} ${currencyShort}`}
         </span>
       ),
@@ -518,7 +518,7 @@ export function PurchasesView({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+                        <span className="text-[var(--text-base)] font-semibold text-[var(--color-text-primary)]">
                           Presentation Slots
                         </span>
                         <Badge variant={slotsOpen ? "open" : "closed"}>
@@ -606,7 +606,7 @@ export function PurchasesView({
                     <Card>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-1">
-                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                          <p className="text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)]">
                             Close purchases &amp; order wheel
                           </p>
                           <p className="max-w-[var(--layout-prose-max)] text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -637,7 +637,7 @@ export function PurchasesView({
                           {!slotsOpen ? (
                             <Link
                               href="/tech/evaluations/wheel"
-                              className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-semibold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
                             >
                               <span>Go to the wheel</span>
                             </Link>
@@ -671,7 +671,7 @@ export function PurchasesView({
                         className="h-4 w-4 text-[var(--color-brand-cyan)]"
                         aria-hidden="true"
                       />
-                      <span className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+                      <span className="text-[var(--text-base)] font-semibold text-[var(--color-text-primary)]">
                         Extra Presentation Time
                       </span>
                       <Badge variant={timeOpen ? "open" : "closed"}>
@@ -712,7 +712,7 @@ export function PurchasesView({
                           />
 
                           <div className="space-y-2">
-                            <span className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                            <span className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
                               Select tier
                             </span>
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -793,7 +793,7 @@ export function PurchasesView({
                     <Card>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-1">
-                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                          <p className="text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)]">
                             Close extra time purchases
                           </p>
                           <p className="max-w-[var(--layout-prose-max)] text-[var(--text-xs)] text-[var(--color-text-muted)]">

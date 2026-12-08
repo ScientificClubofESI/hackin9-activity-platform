@@ -219,7 +219,7 @@ export function DesignShowcase() {
                   style={{ backgroundColor: `var(${swatch.token})` }}
                 />
                 <div className="min-w-0">
-                  <p className="truncate text-[var(--text-xs)] font-bold text-[var(--color-text-primary)]">
+                  <p className="truncate text-[var(--text-xs)] font-medium text-[var(--color-text-primary)]">
                     {swatch.label}
                   </p>
                   <p className="truncate text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -228,6 +228,69 @@ export function DesignShowcase() {
                 </div>
               </div>
             ))}
+          </div>
+        </Card>
+
+        {/* Typography Hierarchy */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Typography Hierarchy (Plus Jakarta Sans)</CardTitle>
+            <CardDescription>
+              Humanist-geometric primary typeface paired with Noto Sans Arabic for RTL user content, structured across four intentional weights: Regular (400), Medium (500), Semibold (600), and Bold (700) reserved for key metrics.
+            </CardDescription>
+          </CardHeader>
+
+          <div className="space-y-3">
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border-dark)] pb-2">
+                <span className="text-[var(--text-2xl)] font-semibold leading-[var(--leading-tight)] tracking-[var(--tracking-tight)] text-[var(--color-text-primary)]">
+                  Page Heading (H1) — Team Management
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  --text-2xl · 600 Semibold
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border-dark)] pb-2">
+                <span className="text-[var(--text-xl)] font-semibold leading-[var(--leading-snug)] tracking-[var(--tracking-heading)] text-[var(--color-text-primary)]">
+                  Card &amp; Section Title (H2) — Presentation Order
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  --text-xl · 600 Semibold
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border-dark)] pb-2">
+                <span className="text-[var(--text-base)] font-semibold leading-[var(--leading-snug)] text-[var(--color-text-primary)]">
+                  Subsection &amp; Activity Title (H3) — Secret Card Deduction
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  --text-base / --text-lg · 600 Semibold
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border-dark)] pb-2">
+                <span className="text-[var(--text-sm)] font-normal leading-[var(--leading-normal)] text-[var(--color-text-muted)]">
+                  Body copy &amp; descriptions — Scores update automatically as activities and purchases are recorded.
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  --text-sm · 400 Regular
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border-dark)] pb-2">
+                <span className="text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
+                  Form Label &amp; Navigation Item
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  --text-sm · 500 Medium
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
+                  +140 HP · #1
+                </span>
+                <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+                  Scoreboard Metric · 700 Bold · tabular-nums
+                </span>
+              </div>
+            </div>
           </div>
         </Card>
 
@@ -262,7 +325,7 @@ export function DesignShowcase() {
                 className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-dark)] bg-[var(--color-background)] py-3"
               >
                 <PageContainer variant={entry.variant}>
-                  <div className="rounded-[var(--radius-sm)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)] font-bold text-[var(--color-brand-cyan)]">
+                  <div className="rounded-[var(--radius-sm)] border border-[var(--color-brand-cyan)]/40 bg-[var(--color-surface-dark)] px-3 py-2 text-[var(--text-xs)] font-medium text-[var(--color-brand-cyan)]">
                     {entry.label}
                   </div>
                 </PageContainer>
@@ -633,7 +696,7 @@ export function DesignShowcase() {
                     style={{ backgroundColor: item.bg }}
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-[var(--text-xs)] font-bold text-[var(--color-text-primary)]">
+                    <p className="truncate text-[var(--text-xs)] font-medium text-[var(--color-text-primary)]">
                       {item.label}
                     </p>
                     <p className="truncate text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -1611,7 +1674,7 @@ export function DesignShowcase() {
 
           <div className="space-y-6">
             <div className="space-y-2">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Desktop — Tech Shell (balanced top bar + live Evaluations tab)
               </p>
               <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)]">
@@ -1648,16 +1711,16 @@ export function DesignShowcase() {
                   </div>
                 </div>
                 <div className="flex items-center gap-[var(--space-2)] overflow-x-auto bg-[var(--color-surface-dark)] px-[var(--space-4)] py-[var(--space-2)] scrollbar-thin">
-                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-dark)]">
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-semibold text-[var(--color-text-dark)]">
                     {UI_TEXT.tech.nav.activities}
                   </span>
-                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-medium text-[var(--color-text-muted)]">
                     {UI_TEXT.tech.nav.purchases}
                   </span>
-                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                  <span className="min-h-10 shrink-0 inline-flex items-center rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-medium text-[var(--color-text-muted)]">
                     {UI_TEXT.tech.nav.ranking}
                   </span>
-                  <span className="min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                  <span className="min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-medium text-[var(--color-text-muted)]">
                     <span>{UI_TEXT.tech.nav.evaluations}</span>
                     <span
                       aria-hidden="true"
@@ -1672,7 +1735,7 @@ export function DesignShowcase() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Desktop — Team Shell
               </p>
               <div className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
@@ -1706,7 +1769,7 @@ export function DesignShowcase() {
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                   Narrow (360px) — Tech Shell + Compact Menu
                 </p>
                 <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)] pb-56">
@@ -1742,7 +1805,7 @@ export function DesignShowcase() {
               </div>
 
               <div className="space-y-2">
-                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                   Narrow (360px) — Team Shell
                 </p>
                 <div className="w-full max-w-[360px] rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-4)] py-[var(--space-3)]">
@@ -1790,7 +1853,7 @@ export function DesignShowcase() {
 
           <div className="space-y-6">
             <div className="space-y-2">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Top Bar Button States
               </p>
               <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
@@ -1821,7 +1884,7 @@ export function DesignShowcase() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Evaluate Top Bar (/evaluate — centered logo, Back, Live)
               </p>
               <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
@@ -1893,10 +1956,10 @@ export function DesignShowcase() {
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-4">
                         <div className="space-y-1">
-                          <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                          <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                             Now presenting shortcut
                           </p>
-                          <p className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                          <p className="text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)]">
                             2 · Team Beta
                           </p>
                         </div>
@@ -2015,7 +2078,7 @@ export function DesignShowcase() {
             />
 
             <div className="space-y-[var(--space-2)]">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Last Remaining Team (No Spin · Reveal Directly)
               </p>
               <WheelView
@@ -2056,7 +2119,7 @@ export function DesignShowcase() {
             </div>
 
             <div className="space-y-[var(--space-2)]">
-              <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                 Current Team Follow Button (Off · On · Disabled)
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -2076,7 +2139,7 @@ export function DesignShowcase() {
                 </div>
               </div>
               <div className="space-y-[var(--space-2)]">
-                <p className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                <p className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                   Winner Popup (Team Name Only)
                 </p>
                 <WinnerPopup teamName="Team Alpha" inlinePreview />
@@ -2118,7 +2181,7 @@ export function DesignShowcase() {
                       </div>
                     </div>
                     <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3">
-                      <p className="text-[var(--text-xs)] font-bold text-[var(--color-text-muted)]">
+                      <p className="text-[var(--text-xs)] font-medium text-[var(--color-text-muted)]">
                         Top Progress Bar (all navigations & actions — 3px solid accent)
                       </p>
                       <TopProgressBar visible progress={65} fixed={false} />

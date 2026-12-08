@@ -393,7 +393,7 @@ export function FindTheWordView({
       key: "team",
       header: "Team",
       cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {formatTeamLabel(row.teamNumber, row.teamName)}
         </span>
       ),
@@ -462,7 +462,7 @@ export function FindTheWordView({
           previewOnly ? undefined : (
             <Link
               href="/tech/activities"
-              className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>{UI_TEXT.common.back}</span>
@@ -513,7 +513,7 @@ export function FindTheWordView({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
-                      <p className="font-bold text-[var(--color-text-primary)]">
+                      <p className="font-semibold text-[var(--color-text-primary)]">
                         Recorded entry
                       </p>
                       <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -547,7 +547,7 @@ export function FindTheWordView({
                     {!previewOnly ? (
                       <Link
                         href="/tech/corrections"
-                        className="inline-flex min-h-9 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                        className="inline-flex min-h-9 items-center rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-3 py-1.5 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                       >
                         Open Corrections
                       </Link>
@@ -581,11 +581,11 @@ export function FindTheWordView({
                   />
 
                   <div className="flex flex-col justify-between rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] p-3.5">
-                    <span className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    <span className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                       Live calculation
                     </span>
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+                      <span className="text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
                         {computed.detailText}
                       </span>
                       <Badge variant="open" className="tabular-nums">
@@ -597,7 +597,7 @@ export function FindTheWordView({
 
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    <span className="text-[var(--text-xs)] font-medium uppercase tracking-[var(--tracking-label)] text-[var(--color-text-muted)]">
                       Words submitted
                     </span>
                     <Button

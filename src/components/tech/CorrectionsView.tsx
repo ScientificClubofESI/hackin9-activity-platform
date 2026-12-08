@@ -537,7 +537,7 @@ export function CorrectionsView({
                         </span>
                       ) : null}
                       {row.status === "cancelled" && row.cancelled_by ? (
-                        <span className="font-bold text-[var(--color-danger-border)]">
+                        <span className="font-medium text-[var(--color-danger-border)]">
                           Cancelled by {row.cancelled_by}
                           {row.cancelled_at
                             ? ` on ${new Date(row.cancelled_at).toLocaleString(
@@ -551,7 +551,7 @@ export function CorrectionsView({
 
                     {chain.olderRevisions.length > 0 ? (
                       <details className="border-t border-[var(--color-border-dark)] pt-2">
-                        <summary className="cursor-pointer select-none font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
+                        <summary className="cursor-pointer select-none font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]">
                           {`Previous revisions (${chain.olderRevisions.length})`}
                         </summary>
                         <div className="mt-2 space-y-1.5 border-l border-[var(--color-border-dark)] pl-3">
@@ -597,7 +597,7 @@ export function CorrectionsView({
                                   ) : null}
                                 </p>
                               </div>
-                              <span className="font-bold tabular-nums line-through">
+                              <span className="font-semibold tabular-nums line-through">
                                 {`${rev.points > 0 ? "+" : ""}${rev.points} ${currencyShort}`}
                               </span>
                             </div>
@@ -618,7 +618,7 @@ export function CorrectionsView({
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`font-bold ${
+                            className={`font-medium ${
                               row.status === "cancelled"
                                 ? "line-through text-[var(--color-text-muted)]"
                                 : "text-[var(--color-text-primary)]"
@@ -668,7 +668,7 @@ export function CorrectionsView({
                     return (
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         <span
-                          className={`font-bold tabular-nums ${
+                          className={`font-semibold tabular-nums ${
                             row.status === "cancelled"
                               ? "line-through text-[var(--color-text-muted)]"
                               : "text-[var(--color-brand-cyan)]"

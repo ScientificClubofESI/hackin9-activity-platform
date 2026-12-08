@@ -181,7 +181,7 @@ export function PresentationControlView({
       key: "position",
       header: "Position",
       cell: (row) => (
-        <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
+        <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
           {`#${row.position}`}
         </span>
       ),
@@ -205,7 +205,7 @@ export function PresentationControlView({
       key: "team",
       header: "Team",
       cell: (row) => (
-        <span dir="auto" className="font-bold text-[var(--color-text-primary)]">
+        <span dir="auto" className="font-medium text-[var(--color-text-primary)]">
           {formatTeamLabel(row.teamNumber, row.teamName)}
         </span>
       ),
@@ -358,7 +358,7 @@ export function PresentationControlView({
 
               {currentTeam ? (
                 <div className="space-y-1">
-                  <p className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+                  <p className="text-[var(--text-xl)] font-semibold tracking-[var(--tracking-heading)] text-[var(--color-text-primary)]">
                     {formatTeamLabel(
                       currentTeam.teamNumber,
                       currentTeam.teamName,
@@ -370,7 +370,7 @@ export function PresentationControlView({
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <p className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+                  <p className="text-[var(--text-base)] font-medium text-[var(--color-text-primary)]">
                     No presentation in progress
                   </p>
                   <p className="text-[var(--text-xs)] text-[var(--color-text-muted)]">
@@ -389,7 +389,7 @@ export function PresentationControlView({
                 <>
                   <Link
                     href="/tech/evaluations/rate"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-5 py-2.5 text-[var(--text-sm)] font-semibold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
                   >
                     <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Rate this team</span>
@@ -455,7 +455,7 @@ export function PresentationControlView({
             {!drawComplete ? (
               <Link
                 href="/tech/evaluations/wheel"
-                className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-bold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
+                className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-5 py-2.5 text-[var(--text-sm)] font-semibold text-[var(--color-text-dark)] transition-colors hover:brightness-95"
               >
                 <Disc3 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Open the wheel</span>

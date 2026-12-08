@@ -1,10 +1,5 @@
-@font-face {
-  font-family: "Satoshi";
-  src: url("/brand/fonts/Satoshi-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
+/* Primary font Plus Jakarta Sans loaded via next/font/google (--font-jakarta)
+   with local Noto Sans Arabic fallback scoped strictly to Arabic script glyphs. */
 
 @font-face {
   font-family: "Noto Sans Arabic";
@@ -63,17 +58,31 @@
   --color-danger-tint: rgba(220, 38, 38, 0.16);
 
   /* Typography */
-  --font-brand: "Satoshi", "Noto Sans Arabic", sans-serif;
+  --font-brand:
+    var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Arabic", system-ui,
+    -apple-system, sans-serif;
   --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-big-screen: clamp(2.25rem, 4.5vw, 3.75rem);
+  --text-xl: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
+  --text-2xl: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  --text-big-screen: clamp(2rem, 3.8vw, 3.25rem);
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.6;
+
+  --tracking-tight: -0.02em;
+  --tracking-heading: -0.015em;
+  --tracking-normal: 0;
+  --tracking-label: 0.04em;
 
   /* Spacing scale */
   --space-1: 4px;
@@ -131,6 +140,10 @@
   --color-danger: var(--color-danger);
 
   --font-sans: var(--font-brand);
+  --font-weight-normal: var(--font-weight-regular);
+  --font-weight-medium: var(--font-weight-medium);
+  --font-weight-semibold: var(--font-weight-semibold);
+  --font-weight-bold: var(--font-weight-bold);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);

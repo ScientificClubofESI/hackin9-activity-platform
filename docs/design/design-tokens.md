@@ -54,9 +54,29 @@ Note: brand-blue is an approximate value sampled from the provided charter image
   );
 
   /* Typography */
-  --font-brand: "Satoshi", sans-serif;
+  --font-brand: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, sans-serif;
   --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
+  --text-2xl: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  --text-big-screen: clamp(2rem, 3.8vw, 3.25rem);
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.6;
+
+  --tracking-tight: -0.02em;
+  --tracking-heading: -0.015em;
+  --tracking-normal: 0;
+  --tracking-label: 0.04em;
 
   /* Radius */
   --radius-sm: 6px;
@@ -70,26 +90,39 @@ Note: brand-blue is an approximate value sampled from the provided charter image
 
 ## 2. Typography
 
-| Token | Value |
-|---|---|
-| Font family | Satoshi Variable |
-| Regular | 400 |
-| Bold | 700 |
+| Token | Value | Role |
+|---|---|---|
+| Font family | Plus Jakarta Sans (variable, via `next/font/google`) + Noto Sans Arabic fallback | Primary interface typeface |
+| Regular (`400`) | `--font-weight-regular` | Body copy, descriptions, table cells, timestamps, hints |
+| Medium (`500`) | `--font-weight-medium` | Form labels, badges, metadata labels, secondary controls, navigation links |
+| Semibold (`600`) | `--font-weight-semibold` | Headings (H1–H3, card titles, modal titles), primary/secondary action buttons, active tabs |
+| Bold (`700`) | `--font-weight-bold` | Reserved strictly for key score totals, hero metrics, and big-screen projection titles |
 
 ```css
 :root {
-  --font-brand: "Satoshi", sans-serif;
+  --font-brand: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, sans-serif;
   --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
+
+  --text-xs: 0.75rem;                                    /* 12px — badges, metadata, table headers, hints */
+  --text-sm: 0.875rem;                                   /* 14px — labels, descriptions, compact controls, alerts */
+  --text-base: 1rem;                                     /* 16px — primary body copy, table rows, lg actions */
+  --text-lg: 1.125rem;                                   /* 18px — subsection titles (H3), compact card titles */
+  --text-xl: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem); /* 19px–22px — CardTitle (H2), section headings, dialogs */
+  --text-2xl: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);  /* 22px–28px — main page headings (H1), hero KPI totals */
+  --text-big-screen: clamp(2rem, 3.8vw, 3.25rem);        /* 32px–52px — full-screen stage display headings */
 }
 ```
 
 Recommended semantic usage:
 
-- Headings: Satoshi Bold.
-- Body: Satoshi Regular.
-- Buttons: Satoshi Bold.
-- Small labels: Satoshi Bold or Regular, depending on hierarchy.
+- Page & section headings (`H1`, `H2`, `CardTitle`, `H3`): Semibold (`600`), negative optical tracking (`--tracking-heading` / `--tracking-tight`).
+- Body copy, descriptions & table data: Regular (`400`), `--leading-normal` (`1.5`).
+- Form labels, badges & navigation tabs: Medium (`500`) or Semibold (`600`) when active.
+- Action buttons (`Button`): Semibold (`600`).
+- Key HP scores, ranks & stage display headlines: Bold (`700`) with `tabular-nums`.
 
 ## 3. Spacing
 

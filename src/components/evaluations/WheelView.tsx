@@ -732,7 +732,7 @@ export function WheelView({
 
         {drawComplete && phase !== "reveal" ? (
           <div className="flex flex-col items-center space-y-[var(--space-5)] text-center">
-            <h1 className="text-[var(--text-big-screen)] font-bold text-[var(--color-text-primary)]">
+            <h1 className="text-[var(--text-big-screen)] font-bold leading-[var(--leading-tight)] tracking-[var(--tracking-tight)] text-[var(--color-text-primary)]">
               Draw complete
             </h1>
             <Button
@@ -747,7 +747,7 @@ export function WheelView({
           </div>
         ) : purchasesOpen ? (
           <div className="flex flex-col items-center space-y-[var(--space-4)] text-center">
-            <p className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+            <p className="text-[var(--text-xl)] font-semibold text-[var(--color-text-primary)]">
               Close slot purchases before drawing
             </p>
             <Button
@@ -844,7 +844,7 @@ export function WheelView({
         <div className="flex flex-wrap items-center gap-[var(--space-3)]">
           <div>
             <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-              <h1 className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)]">
+              <h1 className="text-[var(--text-xl)] font-semibold leading-[var(--leading-snug)] tracking-[var(--tracking-heading)] text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]">
                 Presentation Order Wheel
               </h1>
               <Badge variant={drawComplete ? "open" : "cyan"}>

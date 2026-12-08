@@ -179,7 +179,7 @@ export function RankingView({
               <BrandLogo variant="mark" height={48} />
               <div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="text-[var(--text-big-screen)] font-bold leading-none text-[var(--color-text-primary)]">
+                  <h1 className="text-[var(--text-big-screen)] font-bold leading-none tracking-[var(--tracking-tight)] text-[var(--color-text-primary)]">
                     {`${data.eventName} — ${UI_TEXT.tech.ranking.title}`}
                   </h1>
                   <LiveConnectionBadge state={connectionState} />
@@ -266,7 +266,7 @@ export function RankingView({
                       </span>
                       <span
                         dir="auto"
-                        className={`truncate font-bold text-[var(--color-text-primary)] ${
+                        className={`truncate font-semibold text-[var(--color-text-primary)] ${
                           isDense
                             ? "text-[var(--text-lg)] sm:text-[var(--text-xl)]"
                             : "text-[var(--text-xl)] sm:text-[var(--text-2xl)]"
@@ -302,7 +302,7 @@ export function RankingView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[var(--text-xl)] font-bold text-[var(--color-text-primary)] sm:text-[var(--text-2xl)]">
+            <h1 className="text-[var(--text-2xl)] font-semibold leading-[var(--leading-tight)] tracking-[var(--tracking-tight)] text-[var(--color-text-primary)]">
               {UI_TEXT.tech.ranking.title}
             </h1>
             <LiveConnectionBadge state={connectionState} />
@@ -319,7 +319,7 @@ export function RankingView({
               e.preventDefault();
               enterBigScreen();
             }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+            className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
           >
             <Maximize2 className="h-4 w-4" aria-hidden="true" />
             <span>{UI_TEXT.tech.ranking.bigScreenEnable}</span>

@@ -101,7 +101,7 @@ export function Button({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       style={style}
-      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap font-bold transition-colors ${stateClasses} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${SHAPE_CLASSES[shape]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition-colors ${stateClasses} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${SHAPE_CLASSES[shape]} ${className}`}
       {...rest}
     >
       <span className="inline-flex items-center gap-2">{children}</span>

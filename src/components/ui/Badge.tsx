@@ -45,7 +45,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-0.5 text-[var(--text-xs)] font-bold ${BADGE_CLASSES[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-0.5 text-[var(--text-xs)] font-medium ${BADGE_CLASSES[variant]} ${className}`}
       {...rest}
     >
       {children}

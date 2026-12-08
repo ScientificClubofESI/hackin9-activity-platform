@@ -28,7 +28,7 @@ export function Switch({
         htmlFor={switchId}
         className={`min-w-0 flex-1 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
       >
-        <span className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+        <span className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
           {label}
         </span>
         {description ? (

@@ -218,7 +218,7 @@ export function EvaluationForm({
         className="space-y-5"
       >
         <div>
-          <p className="mb-2 text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]">
+          <p className="mb-2 text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]">
             {`Score (${config.scale.min}–${config.scale.max})`}
           </p>
           <div
@@ -236,10 +236,10 @@ export function EvaluationForm({
                   aria-checked={selected}
                   disabled={submitting}
                   onClick={() => setScore(val)}
-                  className={`min-h-12 min-w-12 rounded-[var(--radius-control)] border px-4 text-[var(--text-base)] font-bold tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
+                  className={`min-h-12 min-w-12 rounded-[var(--radius-control)] border px-4 text-[var(--text-base)] tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
                     selected
-                      ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
-                      : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                      ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] font-bold text-[var(--color-text-dark)]"
+                      : "border-[var(--color-border-dark)] bg-[var(--color-background)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
                   {val}

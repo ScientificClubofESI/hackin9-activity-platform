@@ -48,7 +48,7 @@ export function Input({
         <div className="flex items-baseline justify-between gap-[var(--space-2)]">
           <label
             htmlFor={inputId}
-            className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+            className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]"
           >
             {label}
           </label>
@@ -57,7 +57,7 @@ export function Input({
       ) : (
         <label
           htmlFor={inputId}
-          className="block text-[var(--text-sm)] font-bold text-[var(--color-text-primary)]"
+          className="block text-[var(--text-sm)] font-medium text-[var(--color-text-primary)]"
         >
           {label}
         </label>
@@ -79,7 +79,7 @@ export function Input({
         <p
           id={errorId}
           role="alert"
-          className="text-[var(--text-xs)] font-bold text-[var(--color-danger-border)]"
+          className="text-[var(--text-xs)] font-medium text-[var(--color-danger-border)]"
         >
           {error}
         </p>
@@ -88,7 +88,7 @@ export function Input({
         <p
           id={successId}
           role="status"
-          className="text-[var(--text-xs)] font-bold text-[var(--color-success)]"
+          className="text-[var(--text-xs)] font-medium text-[var(--color-success)]"
         >
           {success}
         </p>

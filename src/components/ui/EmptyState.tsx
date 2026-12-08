@@ -19,7 +19,7 @@ export function EmptyState({
       <div className="mb-3 text-[var(--color-brand-cyan)]">
         {icon ?? <Inbox className="h-7 w-7" aria-hidden="true" />}
       </div>
-      <p className="text-[var(--text-base)] font-bold text-[var(--color-text-primary)]">
+      <p className="text-[var(--text-base)] font-semibold text-[var(--color-text-primary)]">
         {title}
       </p>
       {description ? (

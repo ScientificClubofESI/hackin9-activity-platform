@@ -8,6 +8,7 @@
     color: var(--color-text-primary);
     font-family: var(--font-brand);
     font-weight: var(--font-weight-regular);
+    line-height: var(--leading-normal);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

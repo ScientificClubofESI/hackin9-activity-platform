@@ -518,7 +518,7 @@ export function CounterTable({
                 type="button"
                 onClick={() => handleSelectTarget(row.teamNumber, targetKey)}
                 aria-pressed={isSelected}
-                className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-medium tabular-nums transition-colors cursor-pointer ${
                   isSelected
                     ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
                     : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
@@ -536,7 +536,7 @@ export function CounterTable({
                 handleSelectTarget(row.teamNumber, UNASSIGNED_TARGET_KEY)
               }
               aria-pressed={effectiveKey === UNASSIGNED_TARGET_KEY}
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-medium tabular-nums transition-colors cursor-pointer ${
                 effectiveKey === UNASSIGNED_TARGET_KEY
                   ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
                   : "border-[var(--color-warning)]/45 bg-[var(--color-warning-tint)] text-[var(--color-warning)] hover:brightness-110"
@@ -547,7 +547,7 @@ export function CounterTable({
           ) : null}
         </div>
 
-        <p className="text-[var(--text-xs)] font-bold tabular-nums text-[var(--color-text-muted)]">
+        <p className="text-[var(--text-xs)] font-medium tabular-nums text-[var(--color-text-muted)]">
           {formatCalculationText(row, params.points_per_unit, currencyShort)}
         </p>
       </div>
@@ -595,7 +595,7 @@ export function CounterTable({
       key: "team",
       header: "Team",
       cell: (row) => (
-        <span className="font-bold text-[var(--color-text-primary)]">
+        <span className="font-medium text-[var(--color-text-primary)]">
           {formatTeamLabel(row.teamNumber, row.teamName)}
         </span>
       ),
@@ -665,7 +665,7 @@ export function CounterTable({
           previewOnly ? undefined : (
             <Link
               href="/tech/activities"
-              className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] px-4 py-2 text-[var(--text-xs)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>{UI_TEXT.common.back}</span>
@@ -713,7 +713,7 @@ export function CounterTable({
               className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-[var(--color-text-primary)]">
+                <span className="font-medium text-[var(--color-text-primary)]">
                   {formatTeamLabel(row.teamNumber, row.teamName)}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
