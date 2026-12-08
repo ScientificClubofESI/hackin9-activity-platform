@@ -593,7 +593,7 @@ export function LiveEvaluationsView({
 
                     <p
                       dir="auto"
-                      className={`max-w-[var(--layout-prose-max)] rounded-[var(--radius-sm)] bg-[var(--color-surface-control)] p-3 text-[var(--text-sm)] ${
+                      className={`max-w-[var(--layout-prose-max)] rounded-[var(--radius-sm)] bg-[var(--color-background)] p-3 text-[var(--text-sm)] ${
                         item.hidden
                           ? "italic text-[var(--color-text-muted)]"
                           : "text-[var(--color-text-primary)]"

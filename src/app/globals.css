@@ -2,25 +2,14 @@
 @import "../styles/theme.css";
 
 @layer base {
-  html {
-    background-color: var(--color-background);
-    background-image: var(--gradient-canvas);
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-    min-height: 100%;
-  }
-
   html,
   body {
+    background-color: var(--color-background);
     color: var(--color-text-primary);
     font-family: var(--font-brand);
     font-weight: var(--font-weight-regular);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-  }
-
-  body {
-    background-color: transparent;
   }
 
   *:focus-visible {

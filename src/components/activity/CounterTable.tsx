@@ -521,7 +521,7 @@ export function CounterTable({
                 className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[var(--text-xs)] font-bold tabular-nums transition-colors cursor-pointer ${
                   isSelected
                     ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-brand-cyan)]"
-                    : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                    : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                 }`}
               >
                 {label}
@@ -710,7 +710,7 @@ export function CounterTable({
           {rows.map((row) => (
             <div
               key={row.teamNumber}
-              className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] p-3.5"
+              className="space-y-3 rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-[var(--color-text-primary)]">

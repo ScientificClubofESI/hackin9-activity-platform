@@ -34,7 +34,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-backdrop)] p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-backdrop)] p-4"
       onClick={onClose}
     >
       <div
@@ -42,7 +42,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby="modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-[var(--radius-lg)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] p-5 shadow-[var(--shadow-elevated)] backdrop-blur-xl sm:p-6"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-[var(--radius-lg)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] p-5 sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">

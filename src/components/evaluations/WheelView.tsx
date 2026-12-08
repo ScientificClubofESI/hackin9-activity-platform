@@ -779,7 +779,7 @@ export function WheelView({
         {!(drawComplete && phase !== "reveal") && !purchasesOpen ? (
           <div
             data-testid="wheel-fullscreen-controls"
-            className={`fixed bottom-[var(--space-5)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-[var(--space-3)] py-[var(--space-2)] shadow-[var(--shadow-elevated)] backdrop-blur-xl transition-opacity duration-300 ${
+            className={`fixed bottom-[var(--space-5)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] px-[var(--space-3)] py-[var(--space-2)] transition-opacity duration-300 ${
               controlsVisible
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
@@ -965,7 +965,7 @@ export function WheelView({
               {!previewOnly ? (
                 <Link
                   href="/tech/evaluations"
-                  className="inline-flex min-h-12 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] px-[var(--space-6)] py-[var(--space-3)] text-[var(--text-base)] font-bold text-[var(--color-text-dark)] shadow-[var(--shadow-cyan-glow)] hover:brightness-105"
+                  className="inline-flex min-h-12 items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--color-brand-cyan)] px-[var(--space-6)] py-[var(--space-3)] text-[var(--text-base)] font-bold text-[var(--color-text-dark)] hover:brightness-95"
                 >
                   <span>Back to Evaluations</span>
                 </Link>
@@ -1032,8 +1032,8 @@ export function WheelView({
                     isRecent
                       ? "wheel-slot-highlight border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)]"
                       : slot.teamNumber !== null
-                        ? "border-[var(--color-border-dark)] bg-[var(--color-surface-control)]"
-                        : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] opacity-75"
+                        ? "border-[var(--color-border-dark)] bg-[var(--color-background)]"
+                        : "border-[var(--color-border-dark)] bg-[var(--color-background)] opacity-75"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-[var(--space-3)]">

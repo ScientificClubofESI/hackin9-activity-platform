@@ -67,7 +67,7 @@ export function Input({
         id={inputId}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
-        className={`min-h-11 w-full rounded-[var(--radius-control)] border bg-[var(--color-surface-control)] px-3.5 py-2.5 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] disabled:cursor-not-allowed disabled:opacity-50 ${borderClass} ${className}`}
+        className={`min-h-11 w-full rounded-[var(--radius-control)] border bg-[var(--color-background)] px-3.5 py-2.5 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)] disabled:cursor-not-allowed disabled:opacity-50 ${borderClass} ${className}`}
         {...rest}
       />
       {hint ? (

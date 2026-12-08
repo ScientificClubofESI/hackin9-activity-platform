@@ -55,7 +55,7 @@ export function Counter({
       </label>
 
       <div
-        className={`flex min-h-11 items-center rounded-[var(--radius-control)] border bg-[var(--color-surface-control)] p-1 ${
+        className={`flex min-h-11 items-center rounded-[var(--radius-control)] border bg-[var(--color-background)] p-1 ${
           error
             ? "border-[var(--color-danger-border)]"
             : "border-[var(--color-border-dark)]"

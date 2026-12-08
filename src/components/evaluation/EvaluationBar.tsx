@@ -46,7 +46,7 @@ export function EvaluationBar({
     (href !== "/" && pathname.startsWith(`${href}/`));
 
   const stateClasses = isOpen
-    ? "bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] text-[var(--color-text-dark)] border border-[var(--color-brand-cyan)]/40 shadow-[var(--shadow-cyan-glow)] hover:brightness-105"
+    ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)] border border-transparent hover:brightness-95"
     : isActive
       ? "border border-[var(--color-brand-cyan)] bg-[var(--color-surface-hover)] text-[var(--color-brand-cyan)]"
       : "border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]";

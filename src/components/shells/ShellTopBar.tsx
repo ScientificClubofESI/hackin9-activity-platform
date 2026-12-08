@@ -47,7 +47,7 @@ export function ShellTopBar({
   containerVariant = "fluid",
 }: ShellTopBarProps) {
   return (
-    <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)] backdrop-blur-md">
+    <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
       <PageContainer
         variant={containerVariant}
         className="flex flex-nowrap items-center justify-between gap-[var(--space-2)] py-[var(--space-3)] md:gap-[var(--space-5)] lg:gap-[var(--space-6)]"

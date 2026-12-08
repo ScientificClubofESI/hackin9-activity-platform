@@ -20,7 +20,7 @@ const ALERT_STYLES: Record<
 > = {
   info: {
     container:
-      "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-muted)]",
+      "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-muted)]",
     iconClass: "text-[var(--color-brand-cyan)]",
     icon: Info,
     role: "status",

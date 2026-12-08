@@ -12,8 +12,8 @@ export interface PublicShellProps {
  */
 export function PublicShell({ evaluationButton, children }: PublicShellProps) {
   return (
-    <div className="flex min-h-screen flex-col bg-transparent">
-      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)] backdrop-blur-md">
+    <div className="flex min-h-screen flex-col bg-[var(--color-background)]">
+      <header className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)]">
         <PageContainer
           variant="narrow"
           className={`flex items-center py-[var(--space-4)] ${

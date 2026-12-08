@@ -57,11 +57,11 @@ export function Table<T>({
   const colSpan = columns.length + (renderExpandedRow ? 1 : 0);
 
   return (
-    <div className="overflow-x-auto lg:overflow-x-visible rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] shadow-[var(--shadow-card)] backdrop-blur-md scrollbar-thin">
+    <div className="overflow-x-auto lg:overflow-x-visible rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-dark)] scrollbar-thin">
       <table className="w-full border-collapse text-left">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead className="sticky top-0 z-10">
-          <tr className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+          <tr className="border-b border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--text-xs)] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
             {renderExpandedRow ? (
               <th className="w-11 px-3 py-3">
                 <span className="sr-only">{expandLabel}</span>
@@ -126,7 +126,7 @@ export function Table<T>({
                 </tr>
 
                 {renderExpandedRow && isExpanded ? (
-                  <tr className="bg-[var(--color-surface-control)]">
+                  <tr className="bg-[var(--color-background)]">
                     <td colSpan={colSpan} className="px-4 py-3 text-[var(--text-sm)]">
                       {renderExpandedRow(row)}
                     </td>

@@ -53,7 +53,7 @@ export function IntroScreenView({
           data-phase={phase}
           onTransitionEnd={onOverlayTransitionEnd}
           style={{ transitionDuration: `${INTRO_EXIT_DURATION_MS}ms` }}
-          className={`fixed inset-0 z-[100] flex items-center justify-center bg-[var(--color-background)] [background-image:var(--gradient-canvas)] p-[var(--space-4)] transition-opacity ease-out ${
+          className={`fixed inset-0 z-[100] flex items-center justify-center bg-[var(--color-background)] p-[var(--space-4)] transition-opacity ease-out ${
             phase === "exiting"
               ? "opacity-0 pointer-events-none"
               : "opacity-100"

@@ -158,7 +158,7 @@ export function TechNav({
   return (
     <nav
       aria-label={UI_TEXT.tech.navTitle}
-      className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-header)] backdrop-blur-md"
+      className="border-b border-[var(--color-border-dark)] bg-[var(--color-surface-dark)]"
     >
       <PageContainer
         className="flex items-center gap-[var(--space-2)] overflow-x-auto py-[var(--space-2)] scrollbar-thin"
@@ -186,7 +186,7 @@ export function TechNav({
               }
               className={`min-h-10 shrink-0 inline-flex items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-pill)] px-[var(--space-4)] py-[var(--space-1)] text-[var(--text-xs)] font-bold transition-colors ${
                 active
-                  ? "bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] text-[var(--color-text-dark)] shadow-[var(--shadow-cyan-glow)]"
+                  ? "bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
                   : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
               }`}
             >
@@ -236,7 +236,7 @@ function TechShellInner({
   const resolvedRoleLabel = formatRoleLabel(roleLabel, UI_TEXT.tech.navTitle);
 
   return (
-    <div className="min-h-screen bg-transparent">
+    <div className="min-h-screen bg-[var(--color-background)]">
       <ShellTopBar
         homeHref="/tech/activities"
         containerVariant="fluid"

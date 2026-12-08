@@ -238,8 +238,8 @@ export function EvaluationForm({
                   onClick={() => setScore(val)}
                   className={`min-h-12 min-w-12 rounded-[var(--radius-control)] border px-4 text-[var(--text-base)] font-bold tabular-nums transition-colors cursor-pointer disabled:opacity-50 ${
                     selected
-                      ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] [background-image:var(--gradient-cta)] text-[var(--color-text-dark)] shadow-[var(--shadow-cyan-glow)]"
-                      : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                      ? "border-[var(--color-brand-cyan)] bg-[var(--color-brand-cyan)] text-[var(--color-text-dark)]"
+                      : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                   }`}
                 >
                   {val}

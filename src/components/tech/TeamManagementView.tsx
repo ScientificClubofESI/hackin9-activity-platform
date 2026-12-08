@@ -483,7 +483,7 @@ export function TeamManagementView({
                       className={`flex min-h-11 w-full items-center justify-between gap-[var(--space-3)] rounded-[var(--radius-control)] border px-[var(--space-3)] py-[var(--space-2)] text-left transition-colors cursor-pointer ${
                         isSelected
                           ? "border-[var(--color-brand-cyan)] bg-[var(--color-cyan-tint)] text-[var(--color-text-primary)]"
-                          : "border-[var(--color-border-dark)] bg-[var(--color-surface-control)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                          : "border-[var(--color-border-dark)] bg-[var(--color-background)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                       }`}
                     >
                       <div className="min-w-0 space-y-0.5">
@@ -584,7 +584,7 @@ export function TeamManagementView({
 
               {normMemberQuery &&
               visibleMembers.length < activeTeam.members.length ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-3 py-2 text-[var(--text-xs)] text-[var(--color-text-muted)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-3 py-2 text-[var(--text-xs)] text-[var(--color-text-muted)]">
                   <span>
                     {`Showing ${visibleMembers.length} of ${activeTeam.members.length} members matching "${memberQuery.trim()}".`}
                   </span>
@@ -618,7 +618,7 @@ export function TeamManagementView({
                     return (
                       <li
                         key={member.id}
-                        className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] px-[var(--space-3)] py-[var(--space-2)]"
+                        className="rounded-[var(--radius-control)] border border-[var(--color-border-dark)] bg-[var(--color-background)] px-[var(--space-3)] py-[var(--space-2)]"
                       >
                         {isEditing ? (
                           <form

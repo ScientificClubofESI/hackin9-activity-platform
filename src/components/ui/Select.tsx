@@ -634,7 +634,7 @@ export function Select(props: SelectProps) {
 
       {showOtherInput ? (
         <div
-          className={`flex w-full items-center gap-1.5 rounded-[var(--radius-control)] border bg-[var(--color-surface-control)] transition-colors ${
+          className={`flex w-full items-center gap-1.5 rounded-[var(--radius-control)] border bg-[var(--color-background)] transition-colors ${
             compact ? "min-h-10 pl-3 pr-1.5" : "min-h-11 pl-3.5 pr-1.5"
           } ${
             displayedError
@@ -685,7 +685,7 @@ export function Select(props: SelectProps) {
         </div>
       ) : showOtherConfirmed ? (
         <div
-          className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--color-surface-control)] transition-colors ${
+          className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--color-background)] transition-colors ${
             compact ? "min-h-10 pl-3 pr-1.5" : "min-h-11 pl-3.5 pr-1.5"
           } ${
             displayedError
@@ -743,7 +743,7 @@ export function Select(props: SelectProps) {
             aria-required={required}
             onClick={() => (open ? closeMenu(false) : openMenu(true))}
             onKeyDown={handleTriggerKeyDown}
-            className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--color-surface-control)] text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${controlSizing} ${
+            className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--color-background)] text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${controlSizing} ${
               displayedError
                 ? "border-[var(--color-danger-border)]"
                 : open
@@ -766,7 +766,7 @@ export function Select(props: SelectProps) {
 
           {open ? (
             <div
-              className={`absolute left-0 z-50 w-full min-w-[220px] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] shadow-[var(--shadow-elevated)] backdrop-blur-xl ${
+              className={`absolute left-0 z-50 w-full min-w-[220px] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-dark)] ${
                 flipUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
               }`}
             >
@@ -788,7 +788,7 @@ export function Select(props: SelectProps) {
                         setHighlightedIndex(0);
                       }}
                       onKeyDown={handleSearchKeyDown}
-                      className="min-h-10 w-full rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-surface-control)] py-1.5 pl-9 pr-3 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)]"
+                      className="min-h-10 w-full rounded-[var(--radius-sm)] border border-[var(--color-border-dark)] bg-[var(--color-background)] py-1.5 pl-9 pr-3 text-[var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-disabled)]"
                     />
                   </div>
                 </div>
