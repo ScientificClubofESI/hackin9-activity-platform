@@ -8,6 +8,7 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 3. Never write hex colors, font families, or arbitrary spacing/radii inside components or pages.
 4. Never use the native `<select>`. Always use `src/components/ui/Select`.
 5. If a UI component is missing, add it to `src/components/ui` and showcase every state on `/dev/design`.
+6. **Link Previews & Indexing:** Keep `src/app/robots.ts` allowing crawling (`User-Agent: *`, `Allow: /`) so link-preview crawlers can read Open Graph metadata and `/opengraph-image.png` / `/twitter-image.png`, while search-engine exclusion is enforced via root `robots: { index: false, follow: false }` and `X-Robots-Tag: noindex, nofollow` on HTML routes in `next.config.ts`.
 
 ## 2. Color Tokens (Defined Only in `src/styles/theme.css`)
 - **Canvas & Surfaces:** `--color-background` (`#02153B` page background), `--color-surface-dark` (`#071D49` cards/bars/tables), `--color-surface-hover` (`rgba(255, 255, 255, 0.06)` row/item hover).

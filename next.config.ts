@@ -35,6 +35,10 @@ const securityHeaders = [
     : []),
 ];
 
+const noindexHeaders = [
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
@@ -42,6 +46,11 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source:
+          "/((?!opengraph-image|twitter-image|robots\\.txt|icon\\.svg|_next/|api/|brand/).*)",
+        headers: noindexHeaders,
       },
     ];
   },

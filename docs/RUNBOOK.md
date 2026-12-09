@@ -246,3 +246,4 @@ If moving beyond `http://localhost:3000` later:
 2. Rotate `SESSION_SECRET` (minimum 32 random bytes) and never commit `.env.local` or `config.json`.
 3. Ensure Postgres connection pooling and rate limits / WAF rules are active in front of `/api/auth/login` and `/api/evaluations`.
 4. Re-run `npm run build && npm run audit:bundle` and verify `GET /api/health` returns `{"ok":true}`.
+5. **Social link previews & search exclusion:** Keep `/robots.txt` (`Allow: /`) open so link-preview crawlers (Slack, WhatsApp, Discord, X/Twitter, LinkedIn, Telegram) can fetch Open Graph tags and `/opengraph-image.png` / `/twitter-image.png`. Search engine indexing stays disabled via root `<meta name="robots" content="noindex, nofollow">` and the `X-Robots-Tag: noindex, nofollow` header on HTML pages in `next.config.ts`. Set `NEXT_PUBLIC_SITE_URL` if using a custom public HTTPS domain instead of Vercel's automatic deployment URL variables.

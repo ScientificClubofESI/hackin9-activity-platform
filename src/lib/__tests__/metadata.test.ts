@@ -133,14 +133,51 @@ describe("social preview metadata and robots configuration", () => {
     }
   });
 
-  it("configures robots.ts to disallow indexing across the entire site", async () => {
+  it("configures robots.ts to allow crawling (no Disallow or sitemap) while root metadata keeps noindex", async () => {
     const { default: robots } = await import("@/app/robots");
-    expect(robots()).toEqual({
+    const result = robots();
+    expect(result).toEqual({
       rules: {
         userAgent: "*",
-        disallow: "/",
+        allow: "/",
       },
     });
+    expect(result.sitemap).toBeUndefined();
+
+    const { generateMetadata } = await import("@/app/layout");
+    const meta = await generateMetadata();
+    expect(meta.robots).toEqual({
+      index: false,
+      follow: false,
+    });
+  });
+
+  it("configures X-Robots-Tag: noindex, nofollow on HTML pages and omits it from OG/Twitter image routes", async () => {
+    const nextConfigModule = await import("../../../next.config");
+    const headerRules = await nextConfigModule.default.headers?.();
+    expect(headerRules).toBeDefined();
+
+    const noindexRule = headerRules?.find((rule) =>
+      rule.headers.some(
+        (header) =>
+          header.key === "X-Robots-Tag" &&
+          header.value === "noindex, nofollow",
+      ),
+    );
+    expect(noindexRule).toBeDefined();
+
+    const matcher = new RegExp(`^${noindexRule!.source}$`);
+    expect(matcher.test("/")).toBe(true);
+    expect(matcher.test("/evaluate")).toBe(true);
+    expect(matcher.test("/team")).toBe(true);
+    expect(matcher.test("/tech/ranking")).toBe(true);
+
+    expect(matcher.test("/opengraph-image.png")).toBe(false);
+    expect(matcher.test("/twitter-image.png")).toBe(false);
+    expect(matcher.test("/robots.txt")).toBe(false);
+    expect(matcher.test("/icon.svg")).toBe(false);
+    expect(matcher.test("/api/health")).toBe(false);
+    expect(matcher.test("/_next/static/chunk.js")).toBe(false);
   });
 
   it("ships valid 1200x630 PNG social image conventions under 300 KB and leaves image routes public", () => {
