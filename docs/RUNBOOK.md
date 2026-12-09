@@ -169,6 +169,41 @@ npm run export:backup
 
 ---
 
+## 5b. Exporting & Verifying Access Codes (`export:codes`)
+
+Access codes are stored hashed (`bcrypt`) in Supabase (`teams.code_hash` and `technical_access.code_hash`). Clear-text codes live **only** in the git-ignored local `config.json` file.
+
+### Exporting & Verifying
+Run the export script with an explicit `--confirm` flag (the script refuses to run without `--confirm` or if the target path or filenames are not ignored by Git):
+
+```bash
+npm run export:codes -- --confirm
+# Windows PowerShell 5.1:
+npm run export:codes "--" --confirm
+```
+
+- Reads codes strictly from local `config.json` and fetches `teams` + `technical_access` hashes read-only via `SUPABASE_SECRET_KEY`.
+- Compares every team code and the technical team code against its database `bcrypt` hash and writes outputs to `./backups/codes-<timestamp>/`:
+  - `access-codes.csv`: UTF-8 with BOM (opens cleanly in Excel with Arabic team names preserved), listing `team_number`, `team_name`, `access_code`, `status` (`verified`, `MISMATCH`, or `missing in database`), plus a final `TECH` row.
+  - `access-cards.html`: Printable A4 portrait sheet (8 team cards per page for cutting, plus a separate **ORGANIZERS ONLY** card for the Technical Team), stamped with generation date and `"Confidential. Print, hand out, then destroy."`
+- The terminal displays **counts and mismatched team numbers only** — never clear-text codes.
+
+### Handling a `MISMATCH`
+If any team or the Technical Team reports `MISMATCH` (or `missing in database`):
+1. Fix the intended clear-text code in local `config.json` (or `.env.local` if rotating `TECHNICAL_TEAM_PASSWORD`).
+2. Re-run config import to re-hash changed codes safely without modifying any existing points, movements, teams, members, or evaluations:
+   ```bash
+   npm run import:config
+   ```
+3. Re-run `npm run export:codes -- --confirm` and verify all rows report `verified`.
+
+### Distribution, Technical Code Storage & Post-Event Cleanup
+- **Participant distribution:** Print `access-cards.html` in A4 portrait, cut along dashed borders, and hand each card directly to verified team members (never display `access-codes.csv` on shared screens or public channels). Keep the separate **ORGANIZERS ONLY** Technical Team page strictly withheld from participants.
+- **Technical code storage:** Store the Technical Team access card inside the organizers-only password manager / sealed organizer folder; do not paste passwords into chats or docs.
+- **Post-event deletion (mandatory):** After HackIn9 concludes, permanently delete `./backups/codes-<timestamp>/` (and any local copies of `access-codes.csv`, `access-cards.html`, and printed slips). Both `/backups/` and the filenames `access-codes.csv` and `access-cards.html` are blocked by `.gitignore` and enforced by `npm run lint` / `npm test`.
+
+---
+
 ## 6. Evaluation Load Test & Cleanup
 
 To test `POST /api/evaluations` throughput against your local running instance (`--confirm` is required so the script cannot run accidentally):

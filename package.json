@@ -7,10 +7,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint && tsx scripts/audit-secrets-guard.ts",
     "test": "vitest run",
     "import:config": "tsx --conditions react-server scripts/import-config.ts",
     "export:backup": "tsx scripts/export-backup.ts",
+    "export:codes": "tsx --conditions react-server scripts/export-access-codes.ts",
     "loadtest:cleanup": "tsx scripts/loadtest-cleanup.ts",
     "audit:bundle": "tsx scripts/audit-bundle.ts"
   },

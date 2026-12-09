@@ -23,8 +23,10 @@ config.json
 # Testing
 /coverage
 
-# Database backups
+# Database backups & secret code exports
 /backups
+access-codes.csv
+access-cards.html
 
 # OS & logs
 .DS_Store
