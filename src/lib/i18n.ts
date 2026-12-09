@@ -143,4 +143,16 @@ export const UI_TEXT = {
       correctSuccess: "Movement corrected.",
     },
   },
+  metadata: {
+    siteName: PRODUCT_NAME,
+    titleTemplate: `%s · ${PRODUCT_NAME}`,
+    socialTitle: (eventName: string) =>
+      eventName ? `${PRODUCT_NAME} · ${eventName}` : PRODUCT_NAME,
+    description: (eventName: string) =>
+      eventName
+        ? `${PRODUCT_NAME} activity points and live presentation evaluation for ${eventName}.`
+        : `${PRODUCT_NAME} activity points and live presentation evaluation.`,
+    socialImageAlt: (eventName: string) =>
+      eventName ? `${PRODUCT_NAME}, ${eventName}` : PRODUCT_NAME,
+  },
 } as const;

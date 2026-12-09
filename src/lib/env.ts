@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { optionalSiteUrlSchema } from "@/lib/env.public";
 
 const serverEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z
@@ -32,6 +33,7 @@ const serverEnvSchema = z.object({
     .optional()
     .default("false")
     .transform((value) => value === "true"),
+  NEXT_PUBLIC_SITE_URL: optionalSiteUrlSchema,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -55,6 +57,7 @@ export function getServerEnv(): ServerEnv {
     DATABASE_URL: process.env.DATABASE_URL,
     SESSION_SECRET: process.env.SESSION_SECRET,
     COOKIE_SECURE: process.env.COOKIE_SECURE,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
   });
 
   if (!parsed.success) {

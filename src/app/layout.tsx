@@ -6,6 +6,8 @@ import { INTRO_STORAGE_KEY } from "@/components/intro/introState";
 import { NavigationProgress } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { getConfig } from "@/lib/config/loader";
+import { resolveSiteUrl } from "@/lib/env.public";
+import { UI_TEXT } from "@/lib/i18n";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,14 +18,49 @@ export async function generateMetadata(): Promise<Metadata> {
     eventName = "";
   }
 
+  const socialTitle = UI_TEXT.metadata.socialTitle(eventName);
+  const description = UI_TEXT.metadata.description(eventName);
+  const socialImageAlt = UI_TEXT.metadata.socialImageAlt(eventName);
+  const siteUrl = resolveSiteUrl();
+
   return {
+    metadataBase: new URL(siteUrl),
     title: {
       default: PRODUCT_NAME,
-      template: `%s · ${PRODUCT_NAME}`,
+      template: UI_TEXT.metadata.titleTemplate,
     },
-    description: eventName
-      ? `${PRODUCT_NAME} activity points and live presentation evaluation for ${eventName}`
-      : `${PRODUCT_NAME} activity points and live presentation evaluation`,
+    description,
+    robots: {
+      index: false,
+      follow: false,
+    },
+    openGraph: {
+      type: "website",
+      siteName: UI_TEXT.metadata.siteName,
+      title: socialTitle,
+      description,
+      images: [
+        {
+          url: "/opengraph-image.png",
+          width: 1200,
+          height: 630,
+          alt: socialImageAlt,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: socialTitle,
+      description,
+      images: [
+        {
+          url: "/twitter-image.png",
+          width: 1200,
+          height: 630,
+          alt: socialImageAlt,
+        },
+      ],
+    },
   };
 }
 
