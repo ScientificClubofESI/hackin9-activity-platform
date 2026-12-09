@@ -199,7 +199,8 @@ export const hackinConfigSchema = z
           code: z.string().trim(),
           members: z
             .array(nonEmptyTrimmedString)
-            .min(1, "Each team must have at least one member"),
+            .optional()
+            .default([]),
         }),
       )
       .min(1, "At least one team is required"),

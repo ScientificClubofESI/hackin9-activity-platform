@@ -662,7 +662,7 @@ export function CheckinView({
 
       {zeroMemberLabels.length > 0 ? (
         <Alert variant="warning">
-          {`Team(s) with zero configured members cannot become complete: ${zeroMemberLabels.join(", ")}.`}
+          {`Team(s) with no assigned members cannot become complete: ${zeroMemberLabels.join(", ")}.`}
         </Alert>
       ) : null}
 
@@ -719,8 +719,8 @@ export function CheckinView({
               if (row.members.length === 0) {
                 return (
                   <Alert variant="warning">
-                    This team has zero members in the configuration and cannot
-                    become complete.
+                    This team has no assigned members yet and cannot become
+                    complete. Add members in Team Management.
                   </Alert>
                 );
               }

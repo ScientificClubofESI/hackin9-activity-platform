@@ -626,7 +626,7 @@ export function TeamDashboard({
           <span>
             {data.members.length > 0
               ? data.members.map((m) => m.name).join(", ")
-              : "No members configured"}
+              : "No members assigned yet"}
           </span>
         </div>
       </Card>

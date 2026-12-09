@@ -249,4 +249,18 @@ describe("hackinConfigSchema", () => {
     dupNames.teams[1].name = "alpha";
     expect(() => parseAndValidateConfig(dupNames)).toThrow(/Duplicate team name/);
   });
+
+  it("accepts single organizer1 entry and teams without static members arrays", () => {
+    const cleaned = buildValidConfig();
+    cleaned.organizers = ["organizer1"];
+    cleaned.teams = [
+      { number: 1, code: "1111" } as never,
+      { number: 2, code: "2222", members: [] } as never,
+    ];
+
+    const parsed = parseAndValidateConfig(cleaned);
+    expect(parsed.organizers).toEqual(["organizer1"]);
+    expect(parsed.teams[0].members).toEqual([]);
+    expect(parsed.teams[1].members).toEqual([]);
+  });
 });

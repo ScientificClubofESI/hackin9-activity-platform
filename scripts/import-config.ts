@@ -33,6 +33,97 @@ export interface ImportQueryClient {
   ) => Promise<{ rows: R[]; rowCount: number | null }>;
 }
 
+export async function syncOrganizersOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+): Promise<TableStats> {
+  const existingRes = await client.query<{ name: string }>(
+    `SELECT name FROM organizers`,
+  );
+  const existingLower = new Set(
+    existingRes.rows.map((r) => r.name.trim().toLowerCase()),
+  );
+  const orgPreserved = existingRes.rows.length;
+  let orgInserted = 0;
+
+  for (const rawName of config.organizers) {
+    const trimmed = rawName.trim();
+    if (!trimmed) continue;
+    if (existingLower.has(trimmed.toLowerCase())) {
+      continue;
+    }
+
+    const res = await client.query(
+      `INSERT INTO organizers (name)
+       VALUES ($1)
+       ON CONFLICT (name) DO NOTHING`,
+      [trimmed],
+    );
+    if ((res.rowCount ?? 0) > 0) {
+      orgInserted++;
+      existingLower.add(trimmed.toLowerCase());
+    }
+  }
+
+  return {
+    table: "organizers",
+    inserted: orgInserted,
+    updated: 0,
+    preserved: orgPreserved,
+  };
+}
+
+/**
+ * Synchronizes `members` cleanly during import without EVER deleting or overwriting
+ * platform-managed members in Postgres (preserving member IDs for checkin_validations FKs
+ * even when config teams omit static `members` lists).
+ */
+export async function syncMembersOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+): Promise<TableStats> {
+  const existingRes = await client.query<{
+    team_number: number | string;
+    name: string;
+  }>(`SELECT team_number, name FROM members`);
+  const existingKeys = new Set(
+    existingRes.rows.map(
+      (r) => `${Number(r.team_number)}:${r.name.trim().toLowerCase()}`,
+    ),
+  );
+  const membersPreserved = existingRes.rows.length;
+  let membersInserted = 0;
+
+  for (const team of config.teams) {
+    for (const rawMemberName of team.members ?? []) {
+      const trimmed = rawMemberName.trim();
+      if (!trimmed) continue;
+      const key = `${team.number}:${trimmed.toLowerCase()}`;
+      if (existingKeys.has(key)) {
+        continue;
+      }
+
+      const res = await client.query(
+        `INSERT INTO members (team_number, name)
+         VALUES ($1, $2)
+         ON CONFLICT (team_number, name) DO NOTHING`,
+        [team.number, trimmed],
+      );
+      if ((res.rowCount ?? 0) > 0) {
+        membersInserted++;
+        existingKeys.add(key);
+      }
+    }
+  }
+
+  return {
+    table: "members",
+    inserted: membersInserted,
+    updated: 0,
+    preserved: membersPreserved,
+  };
+}
+
 export async function syncActivitiesOnImport(
   client: ImportQueryClient,
   config: HackinConfig,
@@ -324,25 +415,8 @@ async function main(): Promise<void> {
       });
     }
 
-    // 3. organizers (insert missing only)
-    let orgInserted = 0;
-    let orgPreserved = 0;
-    for (const name of config.organizers) {
-      const res = await client.query(
-        `INSERT INTO organizers (name)
-         VALUES ($1)
-         ON CONFLICT (name) DO NOTHING`,
-        [name.trim()],
-      );
-      if ((res.rowCount ?? 0) > 0) orgInserted++;
-      else orgPreserved++;
-    }
-    stats.push({
-      table: "organizers",
-      inserted: orgInserted,
-      updated: 0,
-      preserved: orgPreserved,
-    });
+    // 3. organizers (insert missing only; preserve platform-managed organizers)
+    stats.push(await syncOrganizersOnImport(client, config));
 
     // 4. teams (fill placeholders cleanly, preserve chosen names & unchanged code hashes)
     const { stats: teamStats, teamStatuses } = await syncTeamsOnImport(
@@ -351,27 +425,8 @@ async function main(): Promise<void> {
     );
     stats.push(teamStats);
 
-    // 5. members (insert missing only; preserve existing IDs for checkin_validations FKs)
-    let membersInserted = 0;
-    let membersPreserved = 0;
-    for (const team of config.teams) {
-      for (const memberName of team.members) {
-        const res = await client.query(
-          `INSERT INTO members (team_number, name)
-           VALUES ($1, $2)
-           ON CONFLICT (team_number, name) DO NOTHING`,
-          [team.number, memberName.trim()],
-        );
-        if ((res.rowCount ?? 0) > 0) membersInserted++;
-        else membersPreserved++;
-      }
-    }
-    stats.push({
-      table: "members",
-      inserted: membersInserted,
-      updated: 0,
-      preserved: membersPreserved,
-    });
+    // 5. members (insert missing only; never delete or overwrite platform-managed members)
+    stats.push(await syncMembersOnImport(client, config));
 
     // 6. activities (compute min_points/max_points from params; NEVER overwrite/delete custom activities)
     stats.push(await syncActivitiesOnImport(client, config));

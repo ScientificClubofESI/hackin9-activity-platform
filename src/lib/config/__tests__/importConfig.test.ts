@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 import type { HackinConfig } from "@/lib/config/schema";
 import {
   syncActivitiesOnImport,
+  syncMembersOnImport,
+  syncOrganizersOnImport,
   syncTeamsOnImport,
   type ImportQueryClient,
 } from "../../../../scripts/import-config";
@@ -392,5 +394,99 @@ describe("syncTeamsOnImport", () => {
     const custom2 = dbActivities.find((a) => a.id === "flagged_by_param");
     expect(custom2?.name).toBe("Custom Param Flagged");
     expect(custom2?.sort_order).toBe(7);
+  });
+
+  it("syncMembersOnImport and syncOrganizersOnImport preserve platform-managed DB rows when config omits static members and keeps only organizer1", async () => {
+    const dbOrganizers = [
+      { id: 1, name: "organizer1" },
+      { id: 2, name: "Ahmed (platform-added)" },
+    ];
+    const dbMembers = [
+      { id: 101, team_number: 1, name: "Yasmine Platform" },
+      { id: 102, team_number: 2, name: "Karim Platform" },
+    ];
+
+    const queriesExecuted: string[] = [];
+    const client: ImportQueryClient = {
+      async query<R = Record<string, unknown>>(sql: string, params?: unknown[]) {
+        queriesExecuted.push(sql);
+        if (sql.includes("SELECT name FROM organizers")) {
+          return {
+            rows: dbOrganizers.map((o) => ({ name: o.name })) as unknown as R[],
+            rowCount: dbOrganizers.length,
+          };
+        }
+        if (sql.startsWith("INSERT INTO organizers")) {
+          const name = String(params?.[0]);
+          if (!dbOrganizers.some((o) => o.name === name)) {
+            dbOrganizers.push({ id: dbOrganizers.length + 1, name });
+            return { rows: [] as R[], rowCount: 1 };
+          }
+          return { rows: [] as R[], rowCount: 0 };
+        }
+        if (sql.includes("SELECT team_number, name FROM members")) {
+          return {
+            rows: dbMembers.map((m) => ({
+              team_number: m.team_number,
+              name: m.name,
+            })) as unknown as R[],
+            rowCount: dbMembers.length,
+          };
+        }
+        if (sql.startsWith("INSERT INTO members")) {
+          const teamNum = Number(params?.[0]);
+          const name = String(params?.[1]);
+          if (
+            !dbMembers.some((m) => m.team_number === teamNum && m.name === name)
+          ) {
+            dbMembers.push({
+              id: dbMembers.length + 200,
+              team_number: teamNum,
+              name,
+            });
+            return { rows: [] as R[], rowCount: 1 };
+          }
+          return { rows: [] as R[], rowCount: 0 };
+        }
+        return { rows: [] as R[], rowCount: 0 };
+      },
+    };
+
+    const config = buildImportConfig([
+      { number: 1, code: "1111" },
+      { number: 2, code: "2222" },
+    ]);
+    config.organizers = ["organizer1"];
+    config.teams = [
+      { number: 1, code: "1111", members: [] },
+      { number: 2, code: "2222", members: [] },
+    ];
+
+    const orgStats = await syncOrganizersOnImport(client, config);
+    const memberStats = await syncMembersOnImport(client, config);
+
+    expect(orgStats).toEqual({
+      table: "organizers",
+      inserted: 0,
+      updated: 0,
+      preserved: 2,
+    });
+    expect(memberStats).toEqual({
+      table: "members",
+      inserted: 0,
+      updated: 0,
+      preserved: 2,
+    });
+    expect(dbOrganizers).toEqual([
+      { id: 1, name: "organizer1" },
+      { id: 2, name: "Ahmed (platform-added)" },
+    ]);
+    expect(dbMembers).toEqual([
+      { id: 101, team_number: 1, name: "Yasmine Platform" },
+      { id: 102, team_number: 2, name: "Karim Platform" },
+    ]);
+    expect(
+      queriesExecuted.some((q) => /\b(DELETE|TRUNCATE|UPDATE)\b/i.test(q)),
+    ).toBe(false);
   });
 });
