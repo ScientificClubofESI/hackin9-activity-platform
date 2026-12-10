@@ -660,7 +660,9 @@ export function CounterTable({
         recordedCount={teamsWithDigits}
         totalTeams={rows.length}
         progressLabel={progressLabel}
-        description={formatCappedCounterScale(params, currencyShort)}
+        description={formatCappedCounterScale(params, currencyShort, {
+          teamCount: snapshot.teams.length,
+        })}
         action={
           previewOnly ? undefined : (
             <Link

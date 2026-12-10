@@ -17,3 +17,4 @@ export function getConfig(options?: { fresh?: boolean }): HackinConfig {
 }
 
 export { loadConfigFromFile, parseAndValidateConfig } from "./parse";
+export { getConfiguredTeamCount } from "./schema";

@@ -34,6 +34,7 @@ export function formatPitchRankingScale(
 export function formatCappedCounterScale(
   p: CappedCounterParams,
   currencyShort: string,
+  options?: { teamCount?: number },
 ): string {
   if (!isTargetedCappedCounter(p)) {
     if (p.max_units === 1) {
@@ -42,11 +43,15 @@ export function formatCappedCounterScale(
     return `${p.points_per_unit} ${currencyShort} per success · Up to ${p.max_units} times per team · Max ${p.cap_points} ${currencyShort}`;
   }
   const scope = p.cap_scope ?? "per_team";
-  const capText =
-    scope === "per_target"
-      ? `up to ${p.max_units} digits per target team · Cap ${p.cap_points} ${currencyShort} per target team`
-      : `up to ${p.max_units} digits · Cap ${p.cap_points} ${currencyShort} per team`;
-  return `${p.points_per_unit} ${currencyShort} per ${p.unit_label} · ${capText}`;
+  if (scope === "per_target") {
+    const teamCount = options?.teamCount;
+    const targetSummary =
+      teamCount !== undefined && teamCount > 1
+        ? ` · max ${p.max_units * (teamCount - 1)} digits across ${teamCount - 1} target teams`
+        : "";
+    return `${p.points_per_unit} ${currencyShort} per ${p.unit_label} · up to ${p.max_units} digits per target team${targetSummary} · Cap ${p.cap_points} ${currencyShort} per target team`;
+  }
+  return `${p.points_per_unit} ${currencyShort} per ${p.unit_label} · up to ${p.max_units} digits · Cap ${p.cap_points} ${currencyShort} per team`;
 }
 
 /**

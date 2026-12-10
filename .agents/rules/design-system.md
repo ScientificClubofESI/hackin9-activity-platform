@@ -9,6 +9,7 @@ Source of truth for all frontend work. Visual direction matches the HackIn9 land
 4. Never use the native `<select>`. Always use `src/components/ui/Select`.
 5. If a UI component is missing, add it to `src/components/ui` and showcase every state on `/dev/design`.
 6. **Link Previews & Indexing:** Keep `src/app/robots.ts` allowing crawling (`User-Agent: *`, `Allow: /`) so link-preview crawlers can read Open Graph metadata and `/opengraph-image.png` / `/twitter-image.png`, while search-engine exclusion is enforced via root `robots: { index: false, follow: false }` and `X-Robots-Tag: noindex, nofollow` on HTML routes in `next.config.ts`.
+7. **Configured Team Count:** Team count comes solely from `config.json` (`teamCount` / `teams`, currently `11` teams), with `Select` search enabled automatically above 8 options, Big Screen Ranking switching to 2 columns above 10 teams, and Secret Card Deduction bounds scaling as `(teamCount - 1) * max_units` max digits (`4 x 10 = 40` digits, `80 HP` max).
 
 ## 2. Color Tokens (Defined Only in `src/styles/theme.css`)
 - **Canvas & Surfaces:** `--color-background` (`#02153B` page background), `--color-surface-dark` (`#071D49` cards/bars/tables), `--color-surface-hover` (`rgba(255, 255, 255, 0.06)` row/item hover).

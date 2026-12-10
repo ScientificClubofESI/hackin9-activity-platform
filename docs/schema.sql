@@ -1,9 +1,10 @@
 -- =====================================================================
--- HackIN 2026 - schema Supabase (PostgreSQL)
+-- HackPoints (HackIn9) - schema Supabase (PostgreSQL)
 -- A coller dans Supabase : SQL Editor > New query > Run
--- Les donnees de depart (equipes, activites, offres...) viennent de
--- config.json, remplies par la fonction d'import. Ce fichier ne cree
--- que les tables, les contraintes et les vues.
+-- Les donnees de depart (equipes selon config.json teamCount, activites,
+-- creneaux, offres...) viennent de config.json via `npm run import:config`.
+-- Ce fichier ne cree que les tables, contraintes et vues sans borne fixe
+-- sur le nombre d'equipes (supporte 11 equipes et plus).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------

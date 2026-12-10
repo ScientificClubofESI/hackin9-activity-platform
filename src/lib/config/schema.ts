@@ -191,6 +191,7 @@ export const hackinConfigSchema = z
     organizers: z
       .array(nonEmptyTrimmedString)
       .min(1, "At least one organizer is required"),
+    teamCount: positiveInt.optional(),
     teams: z
       .array(
         z.object({
@@ -270,6 +271,14 @@ export const hackinConfigSchema = z
   })
   .superRefine((cfg, ctx) => {
     const codeRegex = new RegExp(`^\\d{${cfg.access.code_length}}$`);
+
+    if (cfg.teamCount !== undefined && cfg.teamCount !== cfg.teams.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `teamCount (${cfg.teamCount}) must match teams count (${cfg.teams.length})`,
+        path: ["teamCount"],
+      });
+    }
 
     if (/[\u0000-\u001F\u007F]/.test(cfg.technical_team.code)) {
       ctx.addIssue({
@@ -386,7 +395,7 @@ export const hackinConfigSchema = z
             : act.rule_type === "ranking"
               ? computeActivityBounds("ranking", act.params)
               : computeActivityBounds("capped_counter", act.params, {
-                  teamCount: cfg.teams.length,
+                  teamCount: getConfiguredTeamCount(cfg),
                 });
 
       if (computed.min_points !== act.min_points) {
@@ -427,11 +436,11 @@ export const hackinConfigSchema = z
 
     if (
       cfg.offers.presentation_slot.enabled &&
-      cfg.offers.presentation_slot.slots.length < cfg.teams.length
+      cfg.offers.presentation_slot.slots.length < getConfiguredTeamCount(cfg)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Presentation slots count (${cfg.offers.presentation_slot.slots.length}) must be >= teams count (${cfg.teams.length})`,
+        message: `Presentation slots count (${cfg.offers.presentation_slot.slots.length}) must be >= teams count (${getConfiguredTeamCount(cfg)})`,
         path: ["offers", "presentation_slot", "slots"],
       });
     }
@@ -495,6 +504,16 @@ export function resolveConfigTeamName(
   return trimmed && trimmed.length > 0
     ? trimmed
     : formatDefaultTeamName(team.number, template);
+}
+
+/**
+ * Single configured team-count accessor: reads `config.teamCount` when present
+ * and falls back to `config.teams.length`.
+ */
+export function getConfiguredTeamCount(
+  cfg: Pick<HackinConfig, "teamCount" | "teams">,
+): number {
+  return cfg.teamCount ?? cfg.teams.length;
 }
 
 export type HackinConfig = z.infer<typeof hackinConfigSchema>;

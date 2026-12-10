@@ -71,6 +71,9 @@ function createFakeCounterEnv(options?: {
     { number: 6, name: "Team Foxtrot" },
     { number: 7, name: "Team Golf" },
     { number: 8, name: "Team Hotel" },
+    { number: 9, name: "Team India" },
+    { number: 10, name: "Team Juliet" },
+    { number: 11, name: "Team Kilo" },
   ];
 
   const capScope = options?.capScope ?? "per_target";
@@ -1158,5 +1161,54 @@ describe("targeted Secret Card Deduction counter state", () => {
     expect(errorMsg).toBe("Team balance cannot go negative.");
 
     vi.resetModules();
+  });
+
+  it("derives 10 possible targets, max 40 digits, and 80 HP max_points for Secret Card Deduction across 11 teams", async () => {
+    vi.resetModules();
+    vi.doUnmock("react");
+    vi.doMock("next/link", () => ({
+      default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) =>
+        React.createElement("a", { href, ...props }, children),
+    }));
+    vi.doMock("@/components/tech/OrganizerContext", () => ({
+      useOrganizer: () => ({
+        organizer: "organizer1",
+        setOrganizer: vi.fn(),
+        organizers: ["organizer1"],
+      }),
+    }));
+    vi.doMock("@/lib/supabase/realtimeClient", () => ({
+      useRealtimeChannel: () => ({ isConnected: true }),
+    }));
+
+    const { tx } = createFakeCounterEnv();
+    const { loadCounterSnapshotFast: freshLoadCounterSnapshotFast } = await import(
+      "@/lib/activities/counterState"
+    );
+    const snapshot = await freshLoadCounterSnapshotFast(
+      tx,
+      "secret_card_deduction",
+      { ceilingOverride: 100 },
+    );
+
+    expect(snapshot.teams).toHaveLength(11);
+    expect(snapshot.rows).toHaveLength(11);
+    expect(snapshot.activity.max_points).toBe(80);
+
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { CounterTable } = await import("@/components/activity/CounterTable");
+
+    const html = renderToStaticMarkup(
+      React.createElement(CounterTable, {
+        initialSnapshot: snapshot,
+        currencyShort: "HP",
+        previewOnly: true,
+      }),
+    );
+
+    expect(html).toContain("0–80 HP");
+    expect(html).toContain("max 40 digits across 10 target teams");
+    expect(html).toContain("11 · Team Kilo");
+    expect(html).toContain("0/11 teams with &gt;= 1 digit");
   });
 });

@@ -4,6 +4,7 @@ import { syncTeamActivityMovementInTx } from "@/lib/movements/liveSync";
 import { MovementError } from "@/lib/movements/errors";
 import { buildRuleSnapshot } from "@/lib/movements/snapshot";
 import {
+  boundsCappedCounter,
   computeCappedCounter,
   computeTargetedCounter,
   isTargetedCappedCounter,
@@ -822,14 +823,22 @@ export async function loadCounterSnapshotFast(
     });
   });
 
+  const effectiveBounds =
+    isTargeted && params.cap_scope === "per_target" && teams.length > 0
+      ? boundsCappedCounter(params, { teamCount: teams.length })
+      : {
+          min_points: toSafeInt(activity.min_points),
+          max_points: toSafeInt(activity.max_points),
+        };
+
   return {
     activity: {
       id: activity.id,
       name: activity.name,
       rule_type: activity.rule_type,
       params,
-      min_points: toSafeInt(activity.min_points),
-      max_points: toSafeInt(activity.max_points),
+      min_points: effectiveBounds.min_points,
+      max_points: effectiveBounds.max_points,
       status: "open",
       finished_at: null,
     },

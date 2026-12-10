@@ -284,7 +284,7 @@ export function DesignShowcase() {
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[var(--text-2xl)] font-bold tabular-nums text-[var(--color-brand-cyan)]">
-                  +140 HP · #1
+                  +164 HP · #1
                 </span>
                 <span className="text-[var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
                   Scoreboard Metric · 700 Bold · tabular-nums
@@ -901,7 +901,7 @@ export function DesignShowcase() {
             maxPoints={20}
             currencyShort="HP"
             recordedCount={4}
-            totalTeams={8}
+            totalTeams={11}
           />
 
           <TeamActivityTable
@@ -1235,7 +1235,7 @@ export function DesignShowcase() {
                   floor_points: 0,
                 },
                 min_points: 0,
-                max_points: 56,
+                max_points: 80,
                 status: "open",
                 finished_at: null,
               },
@@ -1332,7 +1332,7 @@ export function DesignShowcase() {
           <ActivitiesHubView
             previewOnly
             currencyShort="HP"
-            totalTeams={8}
+            totalTeams={11}
             initialActivities={[
               {
                 id: "shark_tank_pitch",
@@ -1353,7 +1353,7 @@ export function DesignShowcase() {
                 hidden: false,
                 hasRecords: true,
                 recordedCount: 5,
-                totalTeams: 8,
+                totalTeams: 11,
                 screenReady: true,
               },
               {
@@ -1380,7 +1380,7 @@ export function DesignShowcase() {
                 hidden: false,
                 hasRecords: false,
                 recordedCount: 0,
-                totalTeams: 8,
+                totalTeams: 11,
                 screenReady: true,
               },
               {
@@ -1409,7 +1409,7 @@ export function DesignShowcase() {
                 hidden: true,
                 hasRecords: true,
                 recordedCount: 2,
-                totalTeams: 8,
+                totalTeams: 11,
                 screenReady: true,
               },
             ]}

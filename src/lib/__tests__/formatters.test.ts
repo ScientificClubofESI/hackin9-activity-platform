@@ -29,6 +29,8 @@ describe("brand and team formatters", () => {
     expect(formatTeamLabel(1, "   ")).toBe("Team 1");
     expect(formatTeamLabel(1, "Team Alpha")).toBe("1 · Team Alpha");
     expect(formatTeamLabel(8, "Team Hotel")).toBe("8 · Team Hotel");
+    expect(formatTeamLabel(11, "Team 11")).toBe("Team 11");
+    expect(formatTeamLabel(11, "Team Kilo")).toBe("11 · Team Kilo");
     expect(formatTeamLabel(2, "فريق النور")).toBe("2 · فريق النور");
     expect(formatTeamLabel(4, "Equipe 4", "Equipe {number}")).toBe("Equipe 4");
   });

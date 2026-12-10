@@ -489,4 +489,100 @@ describe("syncTeamsOnImport", () => {
       queriesExecuted.some((q) => /\b(DELETE|TRUNCATE|UPDATE)\b/i.test(q)),
     ).toBe(false);
   });
+
+  it("scales existing 8-team DB to 11 teams cleanly and remains idempotent across re-imports", async () => {
+    const dbTeams = Array.from({ length: 8 }, (_, idx) => {
+      const num = idx + 1;
+      return {
+        number: num,
+        name: num === 1 ? "Alpha Chosen" : `Team ${num}`,
+        code_hash: `hash:${String(1000 + num)}`,
+      };
+    });
+
+    const hashCode = vi.fn(async (plain: string) => `hash:${plain}`);
+    const compareCode = vi.fn(
+      async (plain: string, hash: string) => hash === `hash:${plain}`,
+    );
+
+    const client: ImportQueryClient = {
+      async query<R = Record<string, unknown>>(sql: string, params?: unknown[]) {
+        if (
+          sql.includes("SELECT number, name, code_hash FROM teams") ||
+          sql.includes("SELECT number, name FROM teams")
+        ) {
+          return {
+            rows: [...dbTeams]
+              .sort((a, b) => a.number - b.number)
+              .map((r) => ({ ...r })) as unknown as R[],
+            rowCount: dbTeams.length,
+          };
+        }
+        if (sql.startsWith("INSERT INTO teams")) {
+          dbTeams.push({
+            number: Number(params?.[0]),
+            name: String(params?.[1]),
+            code_hash: String(params?.[2]),
+          });
+          return { rows: [] as R[], rowCount: 1 };
+        }
+        if (sql.startsWith("UPDATE teams")) {
+          const teamNum = Number(params?.[0]);
+          const row = dbTeams.find((r) => r.number === teamNum);
+          if (row) {
+            row.name = String(params?.[1]);
+            row.code_hash = String(params?.[2]);
+          }
+          return { rows: [] as R[], rowCount: row ? 1 : 0 };
+        }
+        return { rows: [] as R[], rowCount: 0 };
+      },
+    };
+
+    const config11 = buildImportConfig(
+      Array.from({ length: 11 }, (_, idx) => {
+        const num = idx + 1;
+        return { number: num, code: String(1000 + num) };
+      }),
+    );
+
+    const firstRun = await syncTeamsOnImport(
+      client,
+      config11,
+      hashCode,
+      compareCode,
+    );
+    expect(firstRun.stats).toEqual({
+      table: "teams",
+      inserted: 3,
+      updated: 0,
+      preserved: 8,
+    });
+    expect(dbTeams).toHaveLength(11);
+    expect(dbTeams[0].name).toBe("Alpha Chosen");
+    expect(dbTeams[8]).toEqual({
+      number: 9,
+      name: "Team 9",
+      code_hash: "hash:1009",
+    });
+    expect(dbTeams[10]).toEqual({
+      number: 11,
+      name: "Team 11",
+      code_hash: "hash:1011",
+    });
+
+    const secondRun = await syncTeamsOnImport(
+      client,
+      config11,
+      hashCode,
+      compareCode,
+    );
+    expect(secondRun.stats).toEqual({
+      table: "teams",
+      inserted: 0,
+      updated: 0,
+      preserved: 11,
+    });
+    expect(dbTeams).toHaveLength(11);
+  });
 });

@@ -9,6 +9,12 @@ import {
   isCustomActivityRecord,
 } from "@/lib/activities/customValidation";
 import { getConfig } from "@/lib/config/loader";
+import { getConfiguredTeamCount } from "@/lib/config/schema";
+import {
+  boundsCappedCounter,
+  isTargetedCappedCounter,
+  type CappedCounterParams,
+} from "@/lib/rules";
 import type { RuleType } from "@/lib/rules/types";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -89,28 +95,42 @@ export default async function TechActivitiesPage() {
     }
   }
 
-  const totalTeams = teamsRes.count ?? 0;
+  const totalTeams = teamsRes.count ?? getConfiguredTeamCount(config);
   const initialActivities: HubActivityItem[] = (activitiesRes.data ?? []).map(
-    (act) => ({
-      id: act.id,
-      name: act.name,
-      sort_order: act.sort_order,
-      rule_type: act.rule_type as RuleType,
-      input_mode: act.input_mode,
-      params:
+    (act) => {
+      const parsedParams =
         act.params && typeof act.params === "object" && !Array.isArray(act.params)
           ? (act.params as Record<string, unknown>)
-          : {},
-      min_points: act.min_points,
-      max_points: act.max_points,
-      status: "open",
-      custom: isCustomActivityRecord(act.id, act.params),
-      hidden: isActivityHidden(act.params),
-      hasRecords: activitiesWithRecords.has(act.id),
-      recordedCount: recordedByActivity.get(act.id)?.size ?? 0,
-      totalTeams,
-      screenReady: isActivityScreenReady(act.rule_type as RuleType, act.params),
-    }),
+          : {};
+      const ruleType = act.rule_type as RuleType;
+      const effectiveMaxPoints =
+        ruleType === "capped_counter" &&
+        totalTeams > 0 &&
+        isTargetedCappedCounter(parsedParams as Partial<CappedCounterParams>) &&
+        (parsedParams.cap_scope ?? "per_team") === "per_target"
+          ? boundsCappedCounter(parsedParams as unknown as CappedCounterParams, {
+              teamCount: totalTeams,
+            }).max_points
+          : act.max_points;
+
+      return {
+        id: act.id,
+        name: act.name,
+        sort_order: act.sort_order,
+        rule_type: ruleType,
+        input_mode: act.input_mode,
+        params: parsedParams,
+        min_points: act.min_points,
+        max_points: effectiveMaxPoints,
+        status: "open",
+        custom: isCustomActivityRecord(act.id, act.params),
+        hidden: isActivityHidden(act.params),
+        hasRecords: activitiesWithRecords.has(act.id),
+        recordedCount: recordedByActivity.get(act.id)?.size ?? 0,
+        totalTeams,
+        screenReady: isActivityScreenReady(ruleType, act.params),
+      };
+    },
   );
 
   return (

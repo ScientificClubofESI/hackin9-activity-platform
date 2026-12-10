@@ -607,4 +607,79 @@ describe("stats, exports, shuffle, and tech route access control", () => {
     ).toBe(403);
     expect((await presentRoute.GET()).status).toBe(403);
   });
+
+  it("handles presentation order and anonymous evaluation statistics across 11 teams", async () => {
+    const elevenTeams = Array.from({ length: 11 }, (_, idx) => ({
+      number: idx + 1,
+      name: `Team ${idx + 1}`,
+    }));
+    const elevenSlots = Array.from({ length: 11 }, (_, idx) => {
+      const mins = 10 * 60 + idx * 12;
+      const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+      const mm = String(mins % 60).padStart(2, "0");
+      return {
+        number: idx + 1,
+        start_time: `${hh}:${mm}`,
+        team_number: idx + 1,
+      };
+    });
+    const evalCounts = new Map(elevenTeams.map((t) => [t.number, t.number]));
+    const presRows = elevenTeams.map((t) => ({
+      team_number: t.number,
+      status: (t.number === 11 ? "current" : "upcoming") as
+        | "upcoming"
+        | "current"
+        | "finished",
+      window_open: t.number === 11,
+      extra_seconds: 0,
+      opened_at: null,
+      closed_at: null,
+    }));
+
+    const tx: TxClient = {
+      async query<T>(text: string) {
+        if (text.includes("FROM teams")) {
+          return { rows: elevenTeams as T[], rowCount: elevenTeams.length };
+        }
+        if (text.includes("FROM slots")) {
+          return { rows: elevenSlots as T[], rowCount: elevenSlots.length };
+        }
+        if (text.includes("FROM presentations")) {
+          return { rows: presRows as T[], rowCount: presRows.length };
+        }
+        if (text.includes("FROM evaluations")) {
+          const rows = Array.from(evalCounts.entries()).map(
+            ([team_number, eval_count]) => ({ team_number, eval_count }),
+          );
+          return { rows: rows as T[], rowCount: rows.length };
+        }
+        return { rows: [] as T[], rowCount: 0 };
+      },
+    };
+
+    const overview = await loadPresentationsOverviewInTx(tx, 10);
+    expect(overview).toHaveLength(11);
+    expect(overview[10]).toMatchObject({
+      position: 11,
+      teamNumber: 11,
+      slotNumber: 11,
+      slotStartTime: "12:00",
+      status: "current",
+      windowOpen: true,
+      evaluationCount: 11,
+    });
+
+    const stats = computeTeamEvaluationStats(
+      [
+        { score: 5, hidden: false },
+        { score: 4, hidden: false },
+        { score: 3, hidden: true },
+      ],
+      { min: 1, max: 5 },
+    );
+    expect(stats.totalCount).toBe(3);
+    expect(stats.visibleCount).toBe(2);
+    expect(stats.hiddenCount).toBe(1);
+    expect(stats.averageScore).toBe(4);
+  });
 });

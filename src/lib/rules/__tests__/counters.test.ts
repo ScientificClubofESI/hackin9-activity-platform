@@ -5,6 +5,7 @@ import {
   computeCappedCounter,
   computeTargetedCounter,
 } from "../cappedCounter";
+import { formatCappedCounterScale } from "../format";
 
 describe("computeLettersWords", () => {
   const params = {
@@ -162,13 +163,16 @@ describe("computeTargetedCounter & boundsCappedCounter (Secret Card)", () => {
   });
 
   it("computes bounds for per_target using (teamCount - 1) and per_team using cap_points", () => {
-    expect(boundsCappedCounter(perTargetParams, { teamCount: 8 })).toEqual({
+    expect(boundsCappedCounter(perTargetParams, { teamCount: 11 })).toEqual({
       min_points: 0,
-      max_points: 56,
+      max_points: 80,
     });
-    expect(boundsCappedCounter(perTeamParams, { teamCount: 8 })).toEqual({
+    expect(boundsCappedCounter(perTeamParams, { teamCount: 11 })).toEqual({
       min_points: 0,
       max_points: 8,
     });
+    expect(
+      formatCappedCounterScale(perTargetParams, "HP", { teamCount: 11 }),
+    ).toContain("max 40 digits across 10 target teams");
   });
 });

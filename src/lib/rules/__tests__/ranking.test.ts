@@ -148,4 +148,27 @@ describe("computeRankingBatch & validateRankingCompletion", () => {
       ]),
     ).toThrow(/out of range/);
   });
+
+  it("scores 11 ranked teams cleanly with podium bonuses for top 3 and base points for remaining teams", () => {
+    const elevenInputs = Array.from({ length: 11 }, (_, idx) => {
+      const teamNumber = idx + 1;
+      return {
+        teamNumber,
+        participating: teamNumber !== 11,
+        place: teamNumber <= 3 ? teamNumber : null,
+      };
+    });
+
+    const sharkRes = computeRankingBatch(sharkTankParams, elevenInputs);
+    expect(sharkRes).toHaveLength(11);
+    expect(sharkRes.slice(0, 3).map((r) => r.points)).toEqual([34, 24, 14]);
+    expect(sharkRes.slice(3, 10).every((r) => r.points === 4 && r.tier === "participation")).toBe(true);
+    expect(sharkRes[10]).toMatchObject({ teamNumber: 11, points: 0, tier: "absent" });
+
+    const randomAllPresent = elevenInputs.map((t) => ({ ...t, participating: true }));
+    const randomRes = computeRankingBatch(randomObjectParams, randomAllPresent);
+    expect(randomRes).toHaveLength(11);
+    expect(randomRes.slice(0, 3).map((r) => r.points)).toEqual([15, 13, 10]);
+    expect(randomRes.slice(3).every((r) => r.points === 6 && r.tier === "participation")).toBe(true);
+  });
 });

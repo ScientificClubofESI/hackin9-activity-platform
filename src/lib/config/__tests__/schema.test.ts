@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { parseAndValidateConfig } from "@/lib/config/loader";
+import {
+  getConfiguredTeamCount,
+  parseAndValidateConfig,
+} from "@/lib/config/loader";
 
 function buildValidConfig() {
   return {
@@ -262,5 +265,37 @@ describe("hackinConfigSchema", () => {
     expect(parsed.organizers).toEqual(["organizer1"]);
     expect(parsed.teams[0].members).toEqual([]);
     expect(parsed.teams[1].members).toEqual([]);
+  });
+
+  it("validates 11-team configuration with centralized teamCount, 11 slots, 80 HP Secret Card max, and 164 expected_max_total", () => {
+    const eleven = buildValidConfig() as ReturnType<typeof buildValidConfig> & {
+      teamCount?: number;
+    };
+    eleven.teamCount = 11;
+    eleven.teams = Array.from({ length: 11 }, (_, idx) => ({
+      number: idx + 1,
+      name: `TeamName${idx + 1}`,
+      code: String(1111 + idx).padStart(4, "0"),
+      members: [],
+    }));
+    eleven.offers.presentation_slot.slots = Array.from({ length: 11 }, (_, idx) => {
+      const totalMins = 10 * 60 + idx * 12;
+      const hh = String(Math.floor(totalMins / 60)).padStart(2, "0");
+      const mm = String(totalMins % 60).padStart(2, "0");
+      return { number: idx + 1, start_time: `${hh}:${mm}` };
+    });
+    // 11 teams -> 10 target teams x 8 HP cap = 80 HP; total = 15+20+34+15+80 = 164
+    eleven.activities[4].max_points = 80;
+    eleven.scoring.expected_max_total = 164;
+
+    const parsed = parseAndValidateConfig(eleven);
+    expect(getConfiguredTeamCount(parsed)).toBe(11);
+    expect(parsed.teams).toHaveLength(11);
+    expect(parsed.offers.presentation_slot.slots).toHaveLength(11);
+    expect(parsed.activities[4].max_points).toBe(80);
+    expect(parsed.scoring.expected_max_total).toBe(164);
+
+    eleven.teamCount = 10;
+    expect(() => parseAndValidateConfig(eleven)).toThrow(/teamCount/);
   });
 });

@@ -4,7 +4,11 @@ import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import { Client } from "pg";
 import { loadConfigFromFile } from "../src/lib/config/parse";
-import { resolveConfigTeamName, type HackinConfig } from "../src/lib/config/schema";
+import {
+  getConfiguredTeamCount,
+  resolveConfigTeamName,
+  type HackinConfig,
+} from "../src/lib/config/schema";
 import {
   formatDefaultTeamName,
   isDefaultTeamName,
@@ -150,7 +154,7 @@ export async function syncActivitiesOnImport(
     const bounds = computeBoundsForRule(
       act.rule_type,
       act.params as RuleParamsByType[typeof act.rule_type],
-      { teamCount: config.teams.length },
+      { teamCount: getConfiguredTeamCount(config) },
     );
 
     const res = await client.query<{ inserted: boolean }>(
@@ -323,8 +327,9 @@ async function main(): Promise<void> {
   console.log(`Reading & validating config: ${configPath}`);
   const config = loadConfigFromFile(configPath);
   const template = config.settings.teams.default_name_template;
+  const teamCount = getConfiguredTeamCount(config);
   console.log(
-    `Config valid (${config.settings.event_name}): ${config.teams.length} teams, ${config.activities.length} activities, ${config.organizers.length} organizers.`,
+    `Config valid (${config.settings.event_name}): ${teamCount} teams, ${config.activities.length} activities, ${config.organizers.length} organizers.`,
   );
 
   // Prefer TECHNICAL_TEAM_PASSWORD env var if set; enforce strong 12+ char policy before hashing

@@ -116,7 +116,7 @@ function createFakeCustomEnv(): FakeCustomEnv {
         floor_points: 0,
       },
       min_points: 0,
-      max_points: 56,
+      max_points: 80,
       status: "open",
     },
   ];
