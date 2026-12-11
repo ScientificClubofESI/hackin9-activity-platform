@@ -251,6 +251,36 @@ describe("export-access-codes CLI, CSV, HTML & safety verification", () => {
     });
     expect(csv.split("\r\n").length).toBeGreaterThanOrEqual(12);
   });
+
+  it("supports subset 3-team exports (Teams 9..11 only) without a Technical Team row or extra sheet", () => {
+    const subsetRows = [
+      { teamNumber: 9, teamName: "Team 9", accessCode: "9109", status: "verified" as const },
+      { teamNumber: 10, teamName: "Team 10", accessCode: "9110", status: "verified" as const },
+      { teamNumber: 11, teamName: "Team 11", accessCode: "9111", status: "verified" as const },
+    ];
+
+    const csv = buildAccessCodesCsv(subsetRows, null);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("9,Team 9,9109,verified");
+    expect(csv).toContain("10,Team 10,9110,verified");
+    expect(csv).toContain("11,Team 11,9111,verified");
+    expect(csv).not.toContain("TECH,");
+
+    const html = buildAccessCardsHtml({
+      eventName: "HackIn9",
+      generatedAtIso: "2026-12-11T10:00:00.000Z",
+      logoDataUri: null,
+      teamRows: subsetRows,
+      techRow: null,
+    });
+    expect(html.match(/<section class="sheet/g)?.length).toBe(1);
+    expect(html).toContain('class="sheet sheet-last"');
+    expect(html.match(/<article class="card"/g)?.length).toBe(3);
+    expect(html).not.toContain("ORGANIZERS ONLY");
+    expect(html).toContain("Team #9");
+    expect(html).toContain("Team #10");
+    expect(html).toContain("Team #11");
+  });
 });
 
 describe("Repo secrets safety guard", () => {

@@ -1,8 +1,16 @@
-import { pathToFileURL } from "node:url";
+import { randomInt } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import { Client } from "pg";
+import {
+  buildAccessCardsHtml,
+  buildAccessCodesCsv,
+  checkGitIgnored,
+  loadDefaultLogoDataUri,
+} from "./export-access-codes";
 import { loadConfigFromFile } from "../src/lib/config/parse";
 import {
   getConfiguredTeamCount,
@@ -197,13 +205,58 @@ export async function syncActivitiesOnImport(
   };
 }
 
+export interface ProvisionedTeamEntry {
+  teamNumber: number;
+  teamName: string;
+  value: string;
+  generated: boolean;
+}
+
+export function isUnsetCodeHash(hash: string | null | undefined): boolean {
+  const trimmed = hash?.trim();
+  return !trimmed || trimmed.toUpperCase() === "UNSET";
+}
+
+export async function generateUniqueNumericCode(input: {
+  codeLength: number;
+  usedValues: Set<string>;
+  existingHashes: string[];
+  compareCode: (plain: string, hash: string) => Promise<boolean>;
+  randomIntFn?: (min: number, max: number) => number;
+}): Promise<string> {
+  const length = Math.max(4, input.codeLength);
+  const minVal = 10 ** (length - 1);
+  const maxVal = 10 ** length;
+  const pick = input.randomIntFn ?? randomInt;
+
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const candidate = String(pick(minVal, maxVal));
+    if (input.usedValues.has(candidate)) continue;
+
+    let collidesWithHash = false;
+    for (const h of input.existingHashes) {
+      if (isUnsetCodeHash(h)) continue;
+      if (await input.compareCode(candidate, h)) {
+        collidesWithHash = true;
+        break;
+      }
+    }
+    if (collidesWithHash) continue;
+
+    input.usedValues.add(candidate);
+    return candidate;
+  }
+
+  throw new Error("Unable to generate a unique non-colliding team access code.");
+}
+
 /**
- * Synchronizes `teams` rows cleanly during import:
- * - Inserts missing teams using their explicit config name or `{number}` placeholder.
- * - On re-import, NEVER overwrites a team name already chosen by the team (`!isDefaultTeamName`).
- * - Updates `teams.name` ONLY when the DB name is still the default placeholder.
- * - Never touches `code_hash` of existing teams unless `bcrypt.compare(configCode, existingHash)` is false.
- * - Never modifies `failed_attempts`, `locked_until`, or `created_at`.
+ * Synchronizes `teams` rows safely during import:
+ * - Inserts missing teams (generating unique numeric codes if missing in config.json).
+ * - Preserves existing teams whose `code_hash` is ALREADY set (`!== 'UNSET'`), NEVER
+ *   overwriting their existing `code_hash`, custom name, failed_attempts, locked_until, or points.
+ * - Only generates/writes `code_hash` for existing rows when `code_hash` is `'UNSET'` or blank.
+ * - Idempotent across repeated runs: once every team has a set hash, re-running changes nothing.
  */
 export async function syncTeamsOnImport(
   client: ImportQueryClient,
@@ -214,9 +267,14 @@ export async function syncTeamsOnImport(
     plain,
     hash,
   ) => bcrypt.compare(plain, hash),
+  options?: {
+    regenerateUnset?: boolean;
+    randomIntFn?: (min: number, max: number) => number;
+  },
 ): Promise<{
   stats: TableStats;
   teamStatuses: Array<{ number: number; name: string; unnamed: boolean }>;
+  provisionedTeams: ProvisionedTeamEntry[];
 }> {
   const template = config.settings.teams.default_name_template;
   const existingRes = await client.query<{
@@ -230,22 +288,57 @@ export async function syncTeamsOnImport(
     { number: number; name: string; code_hash: string }
   >(existingRes.rows.map((r) => [Number(r.number), r]));
 
+  const existingHashes = existingRes.rows
+    .map((r) => r.code_hash)
+    .filter((h) => !isUnsetCodeHash(h));
+
+  // Track existing codes in config for non-UNSET teams so generated codes never collide.
+  const usedValues = new Set<string>();
+  for (const cfgTeam of config.teams) {
+    const existingRow = existingByNumber.get(cfgTeam.number);
+    const shouldRegen =
+      Boolean(options?.regenerateUnset) &&
+      (!existingRow || isUnsetCodeHash(existingRow.code_hash));
+    const trimmed = cfgTeam.code.trim();
+    if (trimmed && !shouldRegen) {
+      usedValues.add(trimmed);
+    }
+  }
+
   let inserted = 0;
   let updated = 0;
   let preserved = 0;
+  const provisionedTeams: ProvisionedTeamEntry[] = [];
 
   for (const team of config.teams) {
     const existing = existingByNumber.get(team.number);
     const targetName = resolveConfigTeamName(team, template);
+    const configuredSecret = team.code.trim();
 
     if (!existing) {
-      const codeHash = await hashCode(team.code);
+      const mustGenerate = !configuredSecret || Boolean(options?.regenerateUnset);
+      const valueToHash = mustGenerate
+        ? await generateUniqueNumericCode({
+            codeLength: config.access.code_length,
+            usedValues,
+            existingHashes,
+            compareCode,
+            randomIntFn: options?.randomIntFn,
+          })
+        : configuredSecret;
+      const hashedValue = await hashCode(valueToHash);
       await client.query(
         `INSERT INTO teams (number, name, code_hash)
          VALUES ($1, $2, $3)`,
-        [team.number, targetName, codeHash],
+        [team.number, targetName, hashedValue],
       );
       inserted++;
+      provisionedTeams.push({
+        teamNumber: team.number,
+        teamName: targetName,
+        value: valueToHash,
+        generated: mustGenerate,
+      });
       continue;
     }
 
@@ -253,24 +346,64 @@ export async function syncTeamsOnImport(
       { number: Number(existing.number), name: existing.name },
       template,
     );
-    const nextName = dbIsPlaceholder ? targetName : existing.name;
-    const nameChanged = dbIsPlaceholder && nextName !== existing.name;
+    const hasExplicitConfigName = Boolean(team.name?.trim());
+    const nextName =
+      dbIsPlaceholder && hasExplicitConfigName ? targetName : existing.name;
+    const nameChanged = nextName !== existing.name;
+    const needsSecret = isUnsetCodeHash(existing.code_hash);
 
-    const codeMatches = await compareCode(team.code, existing.code_hash);
-    if (!nameChanged && codeMatches) {
+    if (!needsSecret && !nameChanged) {
       preserved++;
       continue;
     }
 
-    const nextHash = codeMatches ? existing.code_hash : await hashCode(team.code);
-    await client.query(
-      `UPDATE teams
-       SET name = $2,
-           code_hash = $3
-       WHERE number = $1`,
-      [team.number, nextName, nextHash],
-    );
+    if (!needsSecret && nameChanged) {
+      await client.query(
+        `UPDATE teams
+         SET name = $2
+         WHERE number = $1`,
+        [team.number, nextName],
+      );
+      updated++;
+      continue;
+    }
+
+    // Existing row has code_hash = 'UNSET' (or empty): provision secret cleanly.
+    const mustGenerate = !configuredSecret || Boolean(options?.regenerateUnset);
+    const valueToHash = mustGenerate
+      ? await generateUniqueNumericCode({
+          codeLength: config.access.code_length,
+          usedValues,
+          existingHashes,
+          compareCode,
+          randomIntFn: options?.randomIntFn,
+        })
+      : configuredSecret;
+    const hashedValue = await hashCode(valueToHash);
+
+    if (nameChanged) {
+      await client.query(
+        `UPDATE teams
+         SET name = $2,
+             code_hash = $3
+         WHERE number = $1`,
+        [team.number, nextName, hashedValue],
+      );
+    } else {
+      await client.query(
+        `UPDATE teams
+         SET code_hash = $2
+         WHERE number = $1`,
+        [team.number, hashedValue],
+      );
+    }
     updated++;
+    provisionedTeams.push({
+      teamNumber: team.number,
+      teamName: nextName,
+      value: valueToHash,
+      generated: mustGenerate,
+    });
   }
 
   const finalRes = await client.query<{ number: number; name: string }>(
@@ -288,23 +421,35 @@ export async function syncTeamsOnImport(
   return {
     stats: { table: "teams", inserted, updated, preserved },
     teamStatuses,
+    provisionedTeams,
   };
 }
 
-function parseArgs(argv: string[]): { dryRun: boolean; configPath: string } {
+function parseArgs(argv: string[]): {
+  dryRun: boolean;
+  configPath: string;
+  exportProvisioned: boolean;
+  regenerateUnset: boolean;
+} {
   let dryRun = false;
+  let exportProvisioned = false;
+  let regenerateUnset = false;
   let configPath = path.resolve(process.cwd(), "config.json");
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--export-provisioned") {
+      exportProvisioned = true;
+    } else if (arg === "--regenerate-unset") {
+      regenerateUnset = true;
     } else if (arg === "--config" && argv[i + 1]) {
       configPath = path.resolve(process.cwd(), argv[i + 1]);
       i++;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: npm run import:config [-- --dry-run] [-- --config path/to/config.json]",
+        "Usage: npm run import:config [-- --dry-run] [-- --export-provisioned] [-- --regenerate-unset] [-- --config path/to/config.json]",
       );
       process.exit(0);
     } else {
@@ -312,11 +457,103 @@ function parseArgs(argv: string[]): { dryRun: boolean; configPath: string } {
     }
   }
 
-  return { dryRun, configPath };
+  return { dryRun, configPath, exportProvisioned, regenerateUnset };
+}
+
+function updateLocalConfigWithProvisioned(
+  configPath: string,
+  provisioned: ProvisionedTeamEntry[],
+): void {
+  if (provisioned.length === 0 || !existsSync(configPath)) return;
+  const raw = JSON.parse(readFileSync(configPath, "utf8")) as {
+    teams?: Array<{ number: number; code?: string }>;
+  };
+  if (!Array.isArray(raw.teams)) return;
+  const byNum = new Map(provisioned.map((p) => [p.teamNumber, p.value]));
+  let dirty = false;
+  for (const item of raw.teams) {
+    const nextVal = byNum.get(item.number);
+    if (nextVal && item.code !== nextVal) {
+      item.code = nextVal;
+      dirty = true;
+    }
+  }
+  if (dirty) {
+    writeFileSync(configPath, JSON.stringify(raw, null, 2) + "\n", "utf8");
+  }
+}
+
+function writeProvisionedBackup(
+  eventName: string,
+  provisioned: ProvisionedTeamEntry[],
+): string {
+  const cwd = process.cwd();
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const sorted = [...provisioned].sort((a, b) => a.teamNumber - b.teamNumber);
+  const label =
+    sorted.length >= 2 &&
+    sorted.every(
+      (entry, idx) =>
+        idx === 0 || entry.teamNumber === sorted[idx - 1].teamNumber + 1,
+    )
+      ? `${sorted[0].teamNumber}-${sorted[sorted.length - 1].teamNumber}`
+      : sorted.map((entry) => entry.teamNumber).join("-");
+  const outDir = path.resolve(cwd, "backups", `codes-${stamp}-teams-${label}`);
+  const csvFile = path.join(outDir, "access-codes.csv");
+  const htmlFile = path.join(outDir, "access-cards.html");
+
+  const relDir = path.relative(cwd, outDir);
+  if (
+    relDir.startsWith("..") ||
+    !checkGitIgnored(relDir, cwd) ||
+    !checkGitIgnored(path.relative(cwd, csvFile), cwd) ||
+    !checkGitIgnored(path.relative(cwd, htmlFile), cwd)
+  ) {
+    throw new Error(
+      "Refusing to write provisioned backup: target folder is not git-ignored.",
+    );
+  }
+
+  const rows = sorted.map((p) => ({
+    teamNumber: p.teamNumber,
+    teamName: p.teamName,
+    accessCode: p.value,
+    status: "verified" as const,
+  }));
+
+  mkdirSync(outDir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(outDir, 0o700);
+  } catch {
+    // Non-POSIX OS
+  }
+
+  const csvData = buildAccessCodesCsv(rows, null);
+  const htmlData = buildAccessCardsHtml({
+    eventName,
+    generatedAtIso: now.toISOString(),
+    logoDataUri: loadDefaultLogoDataUri(cwd),
+    teamRows: rows,
+    techRow: null,
+  });
+
+  writeFileSync(csvFile, csvData, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(htmlFile, htmlData, { encoding: "utf8", mode: 0o600 });
+  try {
+    chmodSync(csvFile, 0o600);
+    chmodSync(htmlFile, 0o600);
+  } catch {
+    // Non-POSIX OS
+  }
+
+  return path.relative(cwd, outDir);
 }
 
 async function main(): Promise<void> {
-  const { dryRun, configPath } = parseArgs(process.argv.slice(2));
+  const { dryRun, configPath, exportProvisioned, regenerateUnset } = parseArgs(
+    process.argv.slice(2),
+  );
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
     throw new Error(
@@ -423,11 +660,14 @@ async function main(): Promise<void> {
     // 3. organizers (insert missing only; preserve platform-managed organizers)
     stats.push(await syncOrganizersOnImport(client, config));
 
-    // 4. teams (fill placeholders cleanly, preserve chosen names & unchanged code hashes)
-    const { stats: teamStats, teamStatuses } = await syncTeamsOnImport(
-      client,
-      config,
-    );
+    // 4. teams (preserve existing SET hashes & names; provision only missing/UNSET teams)
+    const {
+      stats: teamStats,
+      teamStatuses,
+      provisionedTeams,
+    } = await syncTeamsOnImport(client, config, undefined, undefined, {
+      regenerateUnset,
+    });
     stats.push(teamStats);
 
     // 5. members (insert missing only; never delete or overwrite platform-managed members)
@@ -508,6 +748,19 @@ async function main(): Promise<void> {
       invalidateOrganizersCache();
       invalidateAllTeamCaches();
       console.log("\nImport committed successfully.");
+
+      if (provisionedTeams.length > 0) {
+        updateLocalConfigWithProvisioned(configPath, provisionedTeams);
+        if (exportProvisioned) {
+          const backupRelPath = writeProvisionedBackup(
+            config.settings.event_name,
+            provisionedTeams,
+          );
+          console.log(
+            `Provisioned ${provisionedTeams.length} UNSET team(s) (${provisionedTeams.map((p) => p.teamNumber).join(", ")}) -> ${backupRelPath}`,
+          );
+        }
+      }
     }
 
     const runtimeTables = [

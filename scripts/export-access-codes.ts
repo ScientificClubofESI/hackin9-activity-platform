@@ -123,7 +123,11 @@ function escapeHtml(value: string): string {
 
 export function buildAccessCodesCsv(
   teamRows: TeamCodeRow[],
-  techRow: { label: string; accessCode: string; status: VerificationStatus },
+  techRow?: {
+    label: string;
+    accessCode: string;
+    status: VerificationStatus;
+  } | null,
 ): string {
   const headers = ["team_number", "team_name", "access_code", "status"];
   const lines = [headers.join(",")];
@@ -136,11 +140,13 @@ export function buildAccessCodesCsv(
     );
   }
 
-  lines.push(
-    ["TECH", techRow.label, techRow.accessCode, techRow.status]
-      .map(csvEscape)
-      .join(","),
-  );
+  if (techRow) {
+    lines.push(
+      ["TECH", techRow.label, techRow.accessCode, techRow.status]
+        .map(csvEscape)
+        .join(","),
+    );
+  }
 
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
@@ -157,7 +163,11 @@ export function buildAccessCardsHtml(input: {
   generatedAtIso: string;
   logoDataUri: string | null;
   teamRows: TeamCodeRow[];
-  techRow: { label: string; accessCode: string; status: VerificationStatus };
+  techRow?: {
+    label: string;
+    accessCode: string;
+    status: VerificationStatus;
+  } | null;
 }): string {
   const cardsPerPage = 8;
   const dateDisplay = input.generatedAtIso.replace("T", " ").slice(0, 16) + " UTC";
@@ -182,11 +192,13 @@ export function buildAccessCardsHtml(input: {
   const pagesHtml: string[] = [];
   for (let i = 0; i < allCards.length; i += cardsPerPage) {
     const slice = allCards.slice(i, i + cardsPerPage);
-    pagesHtml.push(renderSheetPage(slice.map((c) => c.html), false));
+    const isLastSheet = !input.techRow && i + cardsPerPage >= allCards.length;
+    pagesHtml.push(renderSheetPage(slice.map((c) => c.html), isLastSheet));
   }
 
   // Place Technical Team card on its own final sheet clearly marked ORGANIZERS ONLY
-  const techCardHtml = `<article class="card card-tech">
+  if (input.techRow) {
+    const techCardHtml = `<article class="card card-tech">
   <div class="org-banner">ORGANIZERS ONLY — DO NOT DISTRIBUTE</div>
   <div class="card-top">
     <span class="team-num">Technical Access</span>
@@ -198,7 +210,8 @@ export function buildAccessCardsHtml(input: {
     <div class="code-digits">${escapeHtml(input.techRow.accessCode)}</div>
   </div>
 </article>`;
-  pagesHtml.push(renderSheetPage([techCardHtml], true));
+    pagesHtml.push(renderSheetPage([techCardHtml], true));
+  }
 
   function renderSheetPage(cards: string[], isLast: boolean): string {
     const logoTag = input.logoDataUri

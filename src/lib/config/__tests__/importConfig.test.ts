@@ -190,8 +190,14 @@ describe("syncTeamsOnImport", () => {
           const num = Number(params?.[0]);
           const row = dbTeams.find((r) => r.number === num);
           if (row) {
-            row.name = String(params?.[1]);
-            row.code_hash = String(params?.[2]);
+            if (sql.includes("name = $2") && sql.includes("code_hash = $3")) {
+              row.name = String(params?.[1]);
+              row.code_hash = String(params?.[2]);
+            } else if (sql.includes("name = $2")) {
+              row.name = String(params?.[1]);
+            } else if (sql.includes("code_hash = $2")) {
+              row.code_hash = String(params?.[1]);
+            }
           }
           return { rows: [] as R[], rowCount: row ? 1 : 0 };
         }
@@ -583,6 +589,117 @@ describe("syncTeamsOnImport", () => {
       updated: 0,
       preserved: 11,
     });
+    expect(secondRun.provisionedTeams).toEqual([]);
     expect(dbTeams).toHaveLength(11);
+  });
+
+  it("never overwrites existing SET code_hash or names for Teams 1..8, only generates unique non-colliding codes for UNSET Teams 9..11, and is idempotent on re-run", async () => {
+    const dbTeams = [
+      { number: 1, name: "Team1", code_hash: "hash:1001" },
+      { number: 2, name: "Team 2", code_hash: "hash:1002" },
+      { number: 3, name: "Team 3", code_hash: "hash:1003" },
+      { number: 4, name: "Team 4", code_hash: "hash:1004" },
+      { number: 5, name: "Team 5", code_hash: "hash:1005" },
+      { number: 6, name: "Team 6", code_hash: "hash:1006" },
+      { number: 7, name: "Team 7", code_hash: "hash:1007" },
+      { number: 8, name: "Team 8", code_hash: "hash:1008" },
+      { number: 9, name: "Team 9", code_hash: "UNSET" },
+      { number: 10, name: "Team 10", code_hash: "UNSET" },
+      { number: 11, name: "Team 11", code_hash: "UNSET" },
+    ];
+    const beforeHashes1to8 = dbTeams.slice(0, 8).map((t) => t.code_hash);
+    const updatedTeamNumbers: number[] = [];
+
+    const hashCode = vi.fn(async (plain: string) => `hash:${plain}`);
+    const compareCode = vi.fn(
+      async (plain: string, hash: string) => hash === `hash:${plain}`,
+    );
+
+    const client: ImportQueryClient = {
+      async query<R = Record<string, unknown>>(sql: string, params?: unknown[]) {
+        if (
+          sql.includes("SELECT number, name, code_hash FROM teams") ||
+          sql.includes("SELECT number, name FROM teams")
+        ) {
+          return {
+            rows: [...dbTeams]
+              .sort((a, b) => a.number - b.number)
+              .map((r) => ({ ...r })) as unknown as R[],
+            rowCount: dbTeams.length,
+          };
+        }
+        if (sql.startsWith("UPDATE teams")) {
+          const teamNum = Number(params?.[0]);
+          updatedTeamNumbers.push(teamNum);
+          const row = dbTeams.find((r) => r.number === teamNum);
+          if (row && sql.includes("code_hash = $2")) {
+            row.code_hash = String(params?.[1]);
+          }
+          return { rows: [] as R[], rowCount: row ? 1 : 0 };
+        }
+        return { rows: [] as R[], rowCount: 0 };
+      },
+    };
+
+    // Even if config.json has mismatched or empty codes for Teams 1..8 and empty codes for 9..11
+    const cfg = buildImportConfig([
+      { number: 1, name: "Overwrite Attempt", code: "9999" },
+      { number: 2, code: "" },
+      { number: 3, code: "8888" },
+      { number: 4, code: "1004" },
+      { number: 5, code: "1005" },
+      { number: 6, code: "1006" },
+      { number: 7, code: "1007" },
+      { number: 8, code: "1008" },
+      { number: 9, code: "" },
+      { number: 10, code: "" },
+      { number: 11, code: "" },
+    ]);
+
+    // Deterministic RNG that first attempts a colliding code ("1004") before picking unique ones
+    const candidates = [1004, 9109, 9109, 9110, 9111];
+    let pickIdx = 0;
+    const deterministicPick = () => candidates[pickIdx++] ?? 9999;
+
+    const first = await syncTeamsOnImport(client, cfg, hashCode, compareCode, {
+      randomIntFn: deterministicPick,
+    });
+
+    // Teams 1..8 untouched (hashes + names preserved identically)
+    expect(updatedTeamNumbers).toEqual([9, 10, 11]);
+    expect(dbTeams.slice(0, 8).map((t) => t.code_hash)).toEqual(beforeHashes1to8);
+    expect(dbTeams[0].name).toBe("Team1");
+
+    // Teams 9..11 provisioned with unique non-colliding 4-digit codes
+    expect(first.stats).toEqual({
+      table: "teams",
+      inserted: 0,
+      updated: 3,
+      preserved: 8,
+    });
+    expect(first.provisionedTeams).toEqual([
+      { teamNumber: 9, teamName: "Team 9", value: "9109", generated: true },
+      { teamNumber: 10, teamName: "Team 10", value: "9110", generated: true },
+      { teamNumber: 11, teamName: "Team 11", value: "9111", generated: true },
+    ]);
+    expect(dbTeams.slice(8).map((t) => t.code_hash)).toEqual([
+      "hash:9109",
+      "hash:9110",
+      "hash:9111",
+    ]);
+
+    // Re-running import is 100% idempotent
+    updatedTeamNumbers.length = 0;
+    hashCode.mockClear();
+    const second = await syncTeamsOnImport(client, cfg, hashCode, compareCode);
+    expect(updatedTeamNumbers).toEqual([]);
+    expect(hashCode).not.toHaveBeenCalled();
+    expect(second.stats).toEqual({
+      table: "teams",
+      inserted: 0,
+      updated: 0,
+      preserved: 11,
+    });
+    expect(second.provisionedTeams).toEqual([]);
   });
 });

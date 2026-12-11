@@ -236,6 +236,19 @@ describe("hackinConfigSchema", () => {
     expect(parsed.settings.teams.default_name_template).toBe("Team {number}");
     expect(parsed.teams[0].name).toBeUndefined();
     expect(parsed.teams[1].name).toBeUndefined();
+
+    // Missing or blank code is allowed for UNSET teams waiting to be provisioned at import
+    const pendingCodes = buildValidConfig();
+    pendingCodes.teams[1] = { number: 2, code: "" } as never;
+    const parsedPending = parseAndValidateConfig(pendingCodes);
+    expect(parsedPending.teams[1].code).toBe("");
+
+    // Non-empty invalid code format must still be rejected
+    const badCode = buildValidConfig();
+    badCode.teams[0].code = "12ab";
+    expect(() => parseAndValidateConfig(badCode)).toThrow(
+      /must be exactly 4 numeric digits/,
+    );
   });
 
   it("rejects explicit team names matching another team's default placeholder or duplicating another explicit name", () => {

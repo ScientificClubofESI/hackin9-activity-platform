@@ -197,7 +197,7 @@ export const hackinConfigSchema = z
         z.object({
           number: positiveInt,
           name: nonEmptyTrimmedString.optional(),
-          code: z.string().trim(),
+          code: z.string().trim().optional().default(""),
           members: z
             .array(nonEmptyTrimmedString)
             .optional()
@@ -340,7 +340,7 @@ export const hackinConfigSchema = z
         }
       }
 
-      if (!codeRegex.test(team.code)) {
+      if (team.code !== "" && !codeRegex.test(team.code)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: `Team ${team.number} code must be exactly ${cfg.access.code_length} numeric digits`,
