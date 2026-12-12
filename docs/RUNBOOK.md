@@ -34,7 +34,9 @@ Ensure `.env.local` keeps `COOKIE_SECURE=false` for plain HTTP on `http://localh
    ```bash
    npx tsx scripts/import-config.ts --dry-run
    npm run import:config
+   npm run check:prices
    ```
+   After every config change, run `npm run import:config` followed by `npm run check:prices` (read-only verification that compares `config.json` side by side against Postgres `settings` and `extra_time_tiers`, exiting non-zero on any mismatch), then restart the server.
 4. **Verify build & bundle security:**
    ```bash
    npm test

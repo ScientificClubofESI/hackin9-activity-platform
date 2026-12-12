@@ -26,6 +26,7 @@ import type { RuleParamsByType } from "../src/lib/rules";
 import { invalidateOrganizersCache } from "../src/lib/activities/organizersCache";
 import { validateTechnicalPasswordPolicy } from "../src/lib/auth/technicalPassword";
 import { invalidateAllTeamCaches } from "../src/lib/cache/serverCache";
+import { invalidateConfigCache } from "../src/lib/config/loader";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -43,6 +44,72 @@ export interface ImportQueryClient {
     sql: string,
     params?: unknown[],
   ) => Promise<{ rows: R[]; rowCount: number | null }>;
+}
+
+export async function syncSettingsOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+): Promise<TableStats> {
+  const configSettingsEntries: Array<[string, unknown]> = [
+    ["config:settings", config.settings],
+    ["config:access", config.access],
+    ["config:scoring", config.scoring],
+    ["config:offers", config.offers],
+    ["config:evaluation", config.evaluation],
+  ];
+  let settingsInserted = 0;
+  let settingsUpdated = 0;
+  for (const [key, value] of configSettingsEntries) {
+    const res = await client.query<{ inserted: boolean }>(
+      `INSERT INTO settings (key, value)
+       VALUES ($1, $2::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+       RETURNING (xmax = 0) AS inserted`,
+      [key, JSON.stringify(value)],
+    );
+    if (res.rows[0]?.inserted) settingsInserted++;
+    else settingsUpdated++;
+  }
+  return {
+    table: "settings",
+    inserted: settingsInserted,
+    updated: settingsUpdated,
+    preserved: 0,
+  };
+}
+
+export async function syncExtraTimeTiersOnImport(
+  client: ImportQueryClient,
+  config: HackinConfig,
+): Promise<TableStats> {
+  let tiersInserted = 0;
+  let tiersUpdated = 0;
+  const configuredSeconds = config.offers.extra_time.tiers.map(
+    (t) => t.added_seconds,
+  );
+  await client.query(
+    `DELETE FROM extra_time_tiers
+     WHERE NOT (added_seconds = ANY($1::int[]))`,
+    [configuredSeconds],
+  );
+  for (const tier of config.offers.extra_time.tiers) {
+    const res = await client.query<{ inserted: boolean }>(
+      `INSERT INTO extra_time_tiers (added_seconds, total_cost)
+       VALUES ($1, $2)
+       ON CONFLICT (added_seconds) DO UPDATE
+         SET total_cost = EXCLUDED.total_cost
+       RETURNING (xmax = 0) AS inserted`,
+      [tier.added_seconds, tier.total_cost],
+    );
+    if (res.rows[0]?.inserted) tiersInserted++;
+    else tiersUpdated++;
+  }
+  return {
+    table: "extra_time_tiers",
+    inserted: tiersInserted,
+    updated: tiersUpdated,
+    preserved: 0,
+  };
 }
 
 export async function syncOrganizersOnImport(
@@ -590,32 +657,7 @@ async function main(): Promise<void> {
     await client.query("BEGIN");
 
     // 1. settings (upsert config:* sections; preserve operational keys)
-    const configSettingsEntries: Array<[string, unknown]> = [
-      ["config:settings", config.settings],
-      ["config:access", config.access],
-      ["config:scoring", config.scoring],
-      ["config:offers", config.offers],
-      ["config:evaluation", config.evaluation],
-    ];
-    let settingsInserted = 0;
-    let settingsUpdated = 0;
-    for (const [key, value] of configSettingsEntries) {
-      const res = await client.query<{ inserted: boolean }>(
-        `INSERT INTO settings (key, value)
-         VALUES ($1, $2::jsonb)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-         RETURNING (xmax = 0) AS inserted`,
-        [key, JSON.stringify(value)],
-      );
-      if (res.rows[0]?.inserted) settingsInserted++;
-      else settingsUpdated++;
-    }
-    stats.push({
-      table: "settings",
-      inserted: settingsInserted,
-      updated: settingsUpdated,
-      preserved: 0,
-    });
+    stats.push(await syncSettingsOnImport(client, config));
 
     // 2. technical_access (update code_hash only if changed; preserve failed_attempts & locked_until)
     const techExistingRes = await client.query<{ code_hash: string }>(
@@ -699,26 +741,7 @@ async function main(): Promise<void> {
     });
 
     // 8. extra_time_tiers
-    let tiersInserted = 0;
-    let tiersUpdated = 0;
-    for (const tier of config.offers.extra_time.tiers) {
-      const res = await client.query<{ inserted: boolean }>(
-        `INSERT INTO extra_time_tiers (added_seconds, total_cost)
-         VALUES ($1, $2)
-         ON CONFLICT (added_seconds) DO UPDATE
-           SET total_cost = EXCLUDED.total_cost
-         RETURNING (xmax = 0) AS inserted`,
-        [tier.added_seconds, tier.total_cost],
-      );
-      if (res.rows[0]?.inserted) tiersInserted++;
-      else tiersUpdated++;
-    }
-    stats.push({
-      table: "extra_time_tiers",
-      inserted: tiersInserted,
-      updated: tiersUpdated,
-      preserved: 0,
-    });
+    stats.push(await syncExtraTimeTiersOnImport(client, config));
 
     // 9. presentations (seed one row per team; NEVER overwrite live state)
     let presInserted = 0;
@@ -745,6 +768,7 @@ async function main(): Promise<void> {
       console.log("\n[DRY RUN] Transaction rolled back — no database changes written.");
     } else {
       await client.query("COMMIT");
+      invalidateConfigCache();
       invalidateOrganizersCache();
       invalidateAllTeamCaches();
       console.log("\nImport committed successfully.");

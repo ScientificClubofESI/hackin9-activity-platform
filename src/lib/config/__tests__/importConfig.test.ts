@@ -1,12 +1,26 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import {
+  CONFIG_CACHE_TTL_MS,
+  getConfig,
+  invalidateConfigCache,
+} from "@/lib/config/loader";
 import type { HackinConfig } from "@/lib/config/schema";
 import {
+  compareOfferPrices,
+  formatPriceComparisonReport,
+} from "../../../../scripts/check-prices";
+import {
   syncActivitiesOnImport,
+  syncExtraTimeTiersOnImport,
   syncMembersOnImport,
   syncOrganizersOnImport,
+  syncSettingsOnImport,
   syncTeamsOnImport,
   type ImportQueryClient,
 } from "../../../../scripts/import-config";
@@ -701,5 +715,207 @@ describe("syncTeamsOnImport", () => {
       preserved: 11,
     });
     expect(second.provisionedTeams).toEqual([]);
+  });
+
+  it("syncSettingsOnImport and syncExtraTimeTiersOnImport update existing slot price and tier costs in Postgres", async () => {
+    const dbSettings = new Map<string, unknown>([
+      [
+        "config:offers",
+        {
+          presentation_slot: { price: 45 },
+          extra_time: {
+            tiers: [
+              { added_seconds: 30, total_cost: 10 },
+              { added_seconds: 60, total_cost: 22 },
+              { added_seconds: 90, total_cost: 36 },
+              { added_seconds: 120, total_cost: 52 },
+            ],
+          },
+        },
+      ],
+    ]);
+    let dbTiers: Array<{ added_seconds: number; total_cost: number }> = [
+      { added_seconds: 30, total_cost: 10 },
+      { added_seconds: 60, total_cost: 22 },
+      { added_seconds: 90, total_cost: 36 },
+      { added_seconds: 120, total_cost: 52 },
+    ];
+
+    const client: ImportQueryClient = {
+      async query<R = Record<string, unknown>>(sql: string, params?: unknown[]) {
+        if (sql.includes("INSERT INTO settings")) {
+          const key = String(params?.[0]);
+          const val = JSON.parse(String(params?.[1])) as unknown;
+          const inserted = !dbSettings.has(key);
+          dbSettings.set(key, val);
+          return { rows: [{ inserted }] as unknown as R[], rowCount: 1 };
+        }
+        if (sql.includes("DELETE FROM extra_time_tiers")) {
+          const keep = new Set((params?.[0] as number[]) ?? []);
+          dbTiers = dbTiers.filter((t) => keep.has(t.added_seconds));
+          return { rows: [] as R[], rowCount: 0 };
+        }
+        if (sql.includes("INSERT INTO extra_time_tiers")) {
+          const sec = Number(params?.[0]);
+          const cost = Number(params?.[1]);
+          const existing = dbTiers.find((t) => t.added_seconds === sec);
+          if (existing) {
+            existing.total_cost = cost;
+            return { rows: [{ inserted: false }] as unknown as R[], rowCount: 1 };
+          }
+          dbTiers.push({ added_seconds: sec, total_cost: cost });
+          return { rows: [{ inserted: true }] as unknown as R[], rowCount: 1 };
+        }
+        return { rows: [] as R[], rowCount: 0 };
+      },
+    };
+
+    const nextCfg = buildImportConfig([{ number: 1, code: "1111" }]);
+    nextCfg.offers.presentation_slot.price = 25;
+    nextCfg.offers.extra_time.tiers = [
+      { added_seconds: 30, total_cost: 12 },
+      { added_seconds: 60, total_cost: 17 },
+      { added_seconds: 90, total_cost: 20 },
+      { added_seconds: 120, total_cost: 25 },
+    ];
+
+    const settingsStats = await syncSettingsOnImport(client, nextCfg);
+    const tiersStats = await syncExtraTimeTiersOnImport(client, nextCfg);
+
+    expect(settingsStats.updated).toBe(1);
+    expect(settingsStats.inserted).toBe(4);
+    expect(
+      (dbSettings.get("config:offers") as { presentation_slot: { price: number } })
+        .presentation_slot.price,
+    ).toBe(25);
+    expect(tiersStats).toEqual({
+      table: "extra_time_tiers",
+      inserted: 0,
+      updated: 4,
+      preserved: 0,
+    });
+    expect(dbTiers).toEqual([
+      { added_seconds: 30, total_cost: 12 },
+      { added_seconds: 60, total_cost: 17 },
+      { added_seconds: 90, total_cost: 20 },
+      { added_seconds: 120, total_cost: 25 },
+    ]);
+  });
+
+  it("getConfig reloads after invalidateConfigCache(), mtime change, or short TTL expiry", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "hackpoints-cfg-"));
+    const cfgPath = path.join(tmpDir, "config.json");
+    const makeValidCfg = (slotPrice: number) => {
+      const cfg = buildImportConfig([{ number: 1, code: "1111" }]);
+      cfg.scoring.expected_max_total = 10;
+      cfg.activities = [
+        {
+          id: "find_the_word",
+          name: "Find the Word",
+          order: 1,
+          rule_type: "capped_counter",
+          input_mode: "counter",
+          min_points: 0,
+          max_points: 10,
+          params: {
+            unit_label: "word",
+            points_per_unit: 5,
+            max_units: 2,
+            cap_scope: "per_team",
+            cap_points: 10,
+            floor_points: 0,
+          },
+        },
+      ];
+      cfg.offers.presentation_slot.price = slotPrice;
+      return cfg;
+    };
+    try {
+      fs.writeFileSync(cfgPath, JSON.stringify(makeValidCfg(45)), "utf8");
+
+      invalidateConfigCache();
+      const t0 = 1_000_000;
+      const first = getConfig({ configPath: cfgPath, nowMs: t0 });
+      expect(first.offers.presentation_slot.price).toBe(45);
+
+      // Update file on disk and verify mtime change reloads immediately
+      fs.writeFileSync(cfgPath, JSON.stringify(makeValidCfg(25)), "utf8");
+      const futureMtime = new Date(Date.now() + 10_000);
+      fs.utimesSync(cfgPath, futureMtime, futureMtime);
+
+      const onMtime = getConfig({ configPath: cfgPath, nowMs: t0 + 100 });
+      expect(onMtime.offers.presentation_slot.price).toBe(25);
+
+      // Update again without changing mtime to test TTL expiry & invalidateConfigCache
+      const sameMtime = fs.statSync(cfgPath).mtime;
+      fs.writeFileSync(cfgPath, JSON.stringify(makeValidCfg(33)), "utf8");
+      fs.utimesSync(cfgPath, sameMtime, sameMtime);
+
+      // Still cached within TTL when mtime unchanged
+      expect(
+        getConfig({ configPath: cfgPath, nowMs: t0 + 200 }).offers
+          .presentation_slot.price,
+      ).toBe(25);
+
+      // Reloads once TTL elapses
+      expect(
+        getConfig({
+          configPath: cfgPath,
+          nowMs: t0 + 200 + CONFIG_CACHE_TTL_MS + 1,
+        }).offers.presentation_slot.price,
+      ).toBe(33);
+
+      invalidateConfigCache();
+      expect(
+        getConfig({ configPath: cfgPath, nowMs: t0 + 200 }).offers
+          .presentation_slot.price,
+      ).toBe(33);
+    } finally {
+      invalidateConfigCache();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("compareOfferPrices detects matching prices and flags slot or tier mismatches", () => {
+    const configTiers = [
+      { added_seconds: 30, total_cost: 12 },
+      { added_seconds: 60, total_cost: 17 },
+      { added_seconds: 90, total_cost: 20 },
+      { added_seconds: 120, total_cost: 25 },
+    ];
+
+    const matching = compareOfferPrices({
+      configSlotPrice: 25,
+      configTiers,
+      dbSettingsOffers: {
+        presentation_slot: { price: 25 },
+        extra_time: { tiers: configTiers },
+      },
+      dbTiers: configTiers,
+    });
+    expect(matching.ok).toBe(true);
+    expect(formatPriceComparisonReport(matching)).toContain(
+      "OK: config.json and database offer prices match.",
+    );
+
+    const mismatched = compareOfferPrices({
+      configSlotPrice: 25,
+      configTiers,
+      dbSettingsOffers: {
+        presentation_slot: { price: 45 },
+        extra_time: { tiers: configTiers },
+      },
+      dbTiers: [
+        { added_seconds: 30, total_cost: 10 },
+        { added_seconds: 60, total_cost: 17 },
+        { added_seconds: 90, total_cost: 20 },
+        { added_seconds: 120, total_cost: 25 },
+      ],
+    });
+    expect(mismatched.ok).toBe(false);
+    const report = formatPriceComparisonReport(mismatched);
+    expect(report).toContain("45 HP");
+    expect(report).toContain("25 HP");
+    expect(report).toContain("MISMATCH");
   });
 });

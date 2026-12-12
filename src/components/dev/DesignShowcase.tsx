@@ -58,15 +58,10 @@ export interface DesignShowcaseOfferConfig {
   extraTimeTiers: Array<{ addedSeconds: number; totalCost: number }>;
 }
 
-const DEFAULT_OFFER_PREVIEW_CONFIG: DesignShowcaseOfferConfig = {
-  slotPrice: 25,
-  baseDurationMinutes: 10,
-  extraTimeTiers: [
-    { addedSeconds: 30, totalCost: 12 },
-    { addedSeconds: 60, totalCost: 17 },
-    { addedSeconds: 90, totalCost: 20 },
-    { addedSeconds: 120, totalCost: 25 },
-  ],
+const EMPTY_OFFER_PREVIEW_CONFIG: DesignShowcaseOfferConfig = {
+  slotPrice: 0,
+  baseDurationMinutes: 0,
+  extraTimeTiers: [],
 };
 
 interface SampleRow {
@@ -102,13 +97,13 @@ const SAMPLE_ROWS: SampleRow[] = [
 ];
 
 export function DesignShowcase({
-  offerConfig = DEFAULT_OFFER_PREVIEW_CONFIG,
+  offerConfig = EMPTY_OFFER_PREVIEW_CONFIG,
 }: {
   offerConfig?: DesignShowcaseOfferConfig;
 } = {}) {
   const firstTier = offerConfig.extraTimeTiers[0] ?? {
     addedSeconds: 30,
-    totalCost: 12,
+    totalCost: 0,
   };
   const [switchOn, setSwitchOn] = useState(true);
   const [switchOff, setSwitchOff] = useState(false);

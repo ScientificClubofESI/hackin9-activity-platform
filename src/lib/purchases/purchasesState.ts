@@ -100,15 +100,55 @@ async function getTeamActiveBalanceInTx(
   return res.rows[0]?.balance ?? 0;
 }
 
+export function resolveSlotPriceFromSettings(
+  configOffersValue: unknown,
+  fallbackSlotPrice?: number,
+): number {
+  if (
+    configOffersValue &&
+    typeof configOffersValue === "object" &&
+    "presentation_slot" in configOffersValue
+  ) {
+    const ps = (configOffersValue as { presentation_slot?: unknown })
+      .presentation_slot;
+    if (ps && typeof ps === "object" && "price" in ps) {
+      const rawPrice = Number((ps as { price?: unknown }).price);
+      if (Number.isInteger(rawPrice) && rawPrice > 0) {
+        return rawPrice;
+      }
+    }
+  }
+  if (
+    typeof fallbackSlotPrice === "number" &&
+    Number.isInteger(fallbackSlotPrice) &&
+    fallbackSlotPrice > 0
+  ) {
+    return fallbackSlotPrice;
+  }
+  throw new MovementError(
+    "DATABASE",
+    500,
+    "Presentation slot price is not configured in settings (config:offers).",
+  );
+}
+
+export async function readConfiguredSlotPriceInTx(
+  tx: TxClient,
+  fallbackSlotPrice?: number,
+): Promise<number> {
+  const value = await readSettingValue(tx, "config:offers");
+  return resolveSlotPriceFromSettings(value, fallbackSlotPrice);
+}
+
 export async function loadPurchasesSnapshotInTx(
   tx: TxClient,
-  slotPrice: number,
+  fallbackSlotPrice?: number,
 ): Promise<PurchasesSnapshot> {
   const [settingsRes, teamsRes, balancesRes, slotsRes, tiersRes, presRes] =
     await Promise.all([
       tx.query<{ key: string; value: unknown }>(
         `SELECT key, value FROM settings
-         WHERE key IN ('slot_purchases_status', 'time_purchases_status', 'slot_draw_done')`,
+         WHERE key IN ('config:offers', 'slot_purchases_status', 'time_purchases_status', 'slot_draw_done')`,
       ),
       tx.query<{ number: number; name: string }>(
         `SELECT number, name FROM teams ORDER BY number ASC`,
@@ -143,6 +183,10 @@ export async function loadPurchasesSnapshotInTx(
     ]);
 
   const settingMap = new Map(settingsRes.rows.map((s) => [s.key, s.value]));
+  const slotPrice = resolveSlotPriceFromSettings(
+    settingMap.get("config:offers"),
+    fallbackSlotPrice,
+  );
   const slotPurchasesStatus: PurchaseStatus =
     settingMap.get("slot_purchases_status") === "closed" ? "closed" : "open";
   const timePurchasesStatus: PurchaseStatus =
@@ -225,7 +269,7 @@ export async function loadPurchasesSnapshotInTx(
  */
 export async function loadPurchasesSnapshotFast(
   db: TxClient,
-  slotPrice: number,
+  fallbackSlotPrice?: number,
 ): Promise<PurchasesSnapshot> {
   const res = await db.query<{
     settings: Array<{ key: string; value: unknown }>;
@@ -249,7 +293,7 @@ export async function loadPurchasesSnapshotFast(
        SELECT COALESCE(json_agg(s), '[]'::json) AS rows
        FROM (
          SELECT key, value FROM settings
-         WHERE key IN ('slot_purchases_status', 'time_purchases_status', 'slot_draw_done')
+         WHERE key IN ('config:offers', 'slot_purchases_status', 'time_purchases_status', 'slot_draw_done')
        ) s
      ),
      tm AS (
@@ -293,6 +337,10 @@ export async function loadPurchasesSnapshotFast(
   const row = res.rows[0];
   const settingMap = new Map(
     (row?.settings ?? []).map((s) => [s.key, s.value]),
+  );
+  const slotPrice = resolveSlotPriceFromSettings(
+    settingMap.get("config:offers"),
+    fallbackSlotPrice,
   );
   const slotPurchasesStatus: PurchaseStatus =
     settingMap.get("slot_purchases_status") === "closed" ? "closed" : "open";

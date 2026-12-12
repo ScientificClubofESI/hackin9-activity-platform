@@ -13,6 +13,7 @@ import {
   loadPurchasesSnapshotInTx,
   purchaseExtraTimeInTx,
   purchaseSlotInTx,
+  readConfiguredSlotPriceInTx,
   type ExtraTimePurchaseResult,
   type PurchasesSnapshot,
   type SlotPurchaseResult,
@@ -34,14 +35,16 @@ const extraTimePurchaseSchema = z.object({
   organizer: z.string().trim().min(1, "Organizer is required."),
 });
 
-function getConfiguredSlotPrice(): number {
-  return getConfig().offers.presentation_slot.price;
+function getConfiguredSlotPriceFallback(): number {
+  return getConfig({ fresh: true }).offers.presentation_slot.price;
 }
 
 export async function getPurchasesSnapshot(): Promise<PurchasesSnapshot> {
-  const slotPrice = getConfiguredSlotPrice();
+  const fallbackSlotPrice = getConfiguredSlotPriceFallback();
   try {
-    return await withPgQuery((db) => loadPurchasesSnapshotFast(db, slotPrice));
+    return await withPgQuery((db) =>
+      loadPurchasesSnapshotFast(db, fallbackSlotPrice),
+    );
   } catch (err) {
     throw mapPgError(err);
   }
@@ -65,17 +68,24 @@ export async function purchaseSlot(
     );
   }
 
-  const slotPrice = getConfiguredSlotPrice();
+  const fallbackSlotPrice = getConfiguredSlotPriceFallback();
   try {
     const organizerName = await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
+      const slotPrice = await readConfiguredSlotPriceInTx(
+        client,
+        fallbackSlotPrice,
+      );
       const purchase = await purchaseSlotInTx(client, {
         teamNumber: parsed.data.teamNumber,
         slotNumber: parsed.data.slotNumber,
         slotPrice,
         organizerName,
       });
-      const snapshot = await loadPurchasesSnapshotInTx(client, slotPrice);
+      const snapshot = await loadPurchasesSnapshotInTx(
+        client,
+        fallbackSlotPrice,
+      );
       return { purchase, snapshot };
     });
 
@@ -102,12 +112,12 @@ export async function closeSlotPurchases(
     );
   }
 
-  const slotPrice = getConfiguredSlotPrice();
+  const fallbackSlotPrice = getConfiguredSlotPriceFallback();
   try {
     await verifyOrganizerCached(parsed.data.organizer);
     const snapshot = await withPgTransaction(async (client) => {
       await closeSlotPurchasesInTx(client);
-      return loadPurchasesSnapshotInTx(client, slotPrice);
+      return loadPurchasesSnapshotInTx(client, fallbackSlotPrice);
     });
 
     await broadcastRealtimeEvent("ranking_updated", {
@@ -137,7 +147,7 @@ export async function purchaseExtraTime(
     );
   }
 
-  const slotPrice = getConfiguredSlotPrice();
+  const fallbackSlotPrice = getConfiguredSlotPriceFallback();
   try {
     const organizerName = await verifyOrganizerCached(parsed.data.organizer);
     const result = await withPgTransaction(async (client) => {
@@ -146,7 +156,10 @@ export async function purchaseExtraTime(
         tierSeconds: parsed.data.tierSeconds,
         organizerName,
       });
-      const snapshot = await loadPurchasesSnapshotInTx(client, slotPrice);
+      const snapshot = await loadPurchasesSnapshotInTx(
+        client,
+        fallbackSlotPrice,
+      );
       return { purchase, snapshot };
     });
 
@@ -173,12 +186,12 @@ export async function closeTimePurchases(
     );
   }
 
-  const slotPrice = getConfiguredSlotPrice();
+  const fallbackSlotPrice = getConfiguredSlotPriceFallback();
   try {
     await verifyOrganizerCached(parsed.data.organizer);
     const snapshot = await withPgTransaction(async (client) => {
       await closeTimePurchasesInTx(client);
-      return loadPurchasesSnapshotInTx(client, slotPrice);
+      return loadPurchasesSnapshotInTx(client, fallbackSlotPrice);
     });
 
     await broadcastRealtimeEvent("ranking_updated", {

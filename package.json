@@ -10,6 +10,7 @@
     "lint": "eslint && tsx scripts/audit-secrets-guard.ts",
     "test": "vitest run",
     "import:config": "tsx --conditions react-server scripts/import-config.ts",
+    "check:prices": "tsx --conditions react-server scripts/check-prices.ts",
     "export:backup": "tsx scripts/export-backup.ts",
     "export:codes": "tsx --conditions react-server scripts/export-access-codes.ts",
     "loadtest:cleanup": "tsx scripts/loadtest-cleanup.ts",
