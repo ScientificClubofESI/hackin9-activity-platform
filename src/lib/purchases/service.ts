@@ -80,7 +80,7 @@ export async function purchaseSlot(
     });
 
     invalidateScoreCaches([parsed.data.teamNumber]);
-    void broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       kind: "slot_purchase",
       teamNumber: parsed.data.teamNumber,
     });
@@ -110,7 +110,7 @@ export async function closeSlotPurchases(
       return loadPurchasesSnapshotInTx(client, slotPrice);
     });
 
-    void broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       kind: "slot_purchases_closed",
     });
     return { snapshot };
@@ -151,7 +151,7 @@ export async function purchaseExtraTime(
     });
 
     invalidateScoreCaches([parsed.data.teamNumber]);
-    void broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       kind: "time_purchase",
       teamNumber: parsed.data.teamNumber,
     });
@@ -181,7 +181,7 @@ export async function closeTimePurchases(
       return loadPurchasesSnapshotInTx(client, slotPrice);
     });
 
-    void broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       kind: "time_purchases_closed",
     });
     return { snapshot };

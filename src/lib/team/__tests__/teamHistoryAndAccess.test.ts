@@ -143,7 +143,7 @@ describe("global ranking & team history presentation", () => {
         id: 3,
         team_number: 1,
         kind: "slot_purchase",
-        points: -45,
+        points: -25,
         status: "active",
         activity_id: null,
         label: null,
@@ -289,7 +289,7 @@ describe("global ranking & team history presentation", () => {
       { id: 30, replaces_id: 20, status: "active" as const, points: 12 },
       { id: 20, replaces_id: 10, status: "cancelled" as const, points: 8 },
       { id: 10, replaces_id: null, status: "cancelled" as const, points: 4 },
-      { id: 5, replaces_id: null, status: "active" as const, points: -45 },
+      { id: 5, replaces_id: null, status: "active" as const, points: -25 },
     ];
     const chains = groupMovementChains(ledger);
     expect(chains).toHaveLength(2);

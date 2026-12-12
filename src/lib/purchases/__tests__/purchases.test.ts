@@ -59,15 +59,15 @@ function createFakePurchaseTx(
       { number: 4, start_time: "10:36", team_number: null, origin: null, assigned_at: null },
     ],
     tiers: [
-      { added_seconds: 30, total_cost: 10 },
-      { added_seconds: 60, total_cost: 22 },
-      { added_seconds: 90, total_cost: 36 },
-      { added_seconds: 120, total_cost: 52 },
+      { added_seconds: 30, total_cost: 12 },
+      { added_seconds: 60, total_cost: 17 },
+      { added_seconds: 90, total_cost: 20 },
+      { added_seconds: 120, total_cost: 25 },
     ],
     presentations: new Map(),
     movements: [
       { id: 1, team_number: 1, kind: "activity", points: 62, status: "active", result: {} },
-      { id: 2, team_number: 2, kind: "activity", points: 30, status: "active", result: {} },
+      { id: 2, team_number: 2, kind: "activity", points: 19, status: "active", result: {} },
       { id: 3, team_number: 3, kind: "activity", points: 50, status: "active", result: {} },
       { id: 4, team_number: 4, kind: "activity", points: 80, status: "active", result: {} },
     ],
@@ -289,17 +289,17 @@ describe("purchases state & cancellation rules", () => {
     const first = await purchaseSlotInTx(tx, {
       teamNumber: 1,
       slotNumber: 4,
-      slotPrice: 45,
+      slotPrice: 25,
       organizerName: "Hamza",
     });
-    expect(first.pricePaid).toBe(45);
-    expect(first.newBalance).toBe(17);
+    expect(first.pricePaid).toBe(25);
+    expect(first.newBalance).toBe(37);
 
     await expect(
       purchaseSlotInTx(tx, {
         teamNumber: 1,
         slotNumber: 2,
-        slotPrice: 45,
+        slotPrice: 25,
         organizerName: "Hamza",
       }),
     ).rejects.toMatchObject({ code: "ALREADY_SERVED", status: 409 });
@@ -308,7 +308,7 @@ describe("purchases state & cancellation rules", () => {
       purchaseSlotInTx(tx, {
         teamNumber: 3,
         slotNumber: 4,
-        slotPrice: 45,
+        slotPrice: 25,
         organizerName: "Hamza",
       }),
     ).rejects.toMatchObject({ code: "SLOT_TAKEN", status: 409 });
@@ -317,7 +317,7 @@ describe("purchases state & cancellation rules", () => {
       purchaseSlotInTx(tx, {
         teamNumber: 2,
         slotNumber: 1,
-        slotPrice: 45,
+        slotPrice: 25,
         organizerName: "Hamza",
       }),
     ).rejects.toMatchObject({ code: "INSUFFICIENT_BALANCE", status: 409 });
@@ -327,7 +327,7 @@ describe("purchases state & cancellation rules", () => {
       purchaseSlotInTx(tx, {
         teamNumber: 4,
         slotNumber: 1,
-        slotPrice: 45,
+        slotPrice: 25,
         organizerName: "Hamza",
       }),
     ).rejects.toMatchObject({ code: "PURCHASES_CLOSED", status: 409 });
@@ -338,7 +338,7 @@ describe("purchases state & cancellation rules", () => {
     await purchaseSlotInTx(tx, {
       teamNumber: 1,
       slotNumber: 4,
-      slotPrice: 45,
+      slotPrice: 25,
       organizerName: "Hamza",
     });
 
@@ -347,7 +347,7 @@ describe("purchases state & cancellation rules", () => {
       purchaseSlotInTx(tx, {
         teamNumber: 2,
         slotNumber: 1,
-        slotPrice: 45,
+        slotPrice: 25,
         organizerName: "Hamza",
       }),
     ).rejects.toMatchObject({ code: "PURCHASES_CLOSED", status: 409 });
@@ -364,21 +364,42 @@ describe("purchases state & cancellation rules", () => {
       tierSeconds: 30,
       organizerName: "Hamza",
     });
-    expect(initial.pricePaid).toBe(10);
-    expect(initial.newBalance).toBe(52);
+    expect(initial.pricePaid).toBe(12);
+    expect(initial.newBalance).toBe(50);
 
     const upgrade = await purchaseExtraTimeInTx(tx, {
       teamNumber: 1,
       tierSeconds: 60,
       organizerName: "Hamza",
     });
-    expect(upgrade.pricePaid).toBe(12);
-    expect(upgrade.totalPaid).toBe(22);
-    expect(upgrade.newBalance).toBe(40);
+    expect(upgrade.pricePaid).toBe(5);
+    expect(upgrade.totalPaid).toBe(17);
+    expect(upgrade.newBalance).toBe(45);
     expect(db.presentations.get(1)).toEqual({
       extra_seconds: 60,
-      extra_time_paid: 22,
+      extra_time_paid: 17,
     });
+
+    const upgradeToMax = await purchaseExtraTimeInTx(tx, {
+      teamNumber: 1,
+      tierSeconds: 120,
+      organizerName: "Hamza",
+    });
+    expect(upgradeToMax.pricePaid).toBe(8);
+    expect(upgradeToMax.totalPaid).toBe(25);
+    expect(upgradeToMax.newBalance).toBe(37);
+    expect(db.presentations.get(1)).toEqual({
+      extra_seconds: 120,
+      extra_time_paid: 25,
+    });
+
+    const midTier = await purchaseExtraTimeInTx(tx, {
+      teamNumber: 3,
+      tierSeconds: 90,
+      organizerName: "Hamza",
+    });
+    expect(midTier.pricePaid).toBe(20);
+    expect(midTier.newBalance).toBe(30);
 
     await expect(
       purchaseExtraTimeInTx(tx, {
@@ -412,7 +433,7 @@ describe("purchases state & cancellation rules", () => {
     const slotRes = await purchaseSlotInTx(tx, {
       teamNumber: 1,
       slotNumber: 2,
-      slotPrice: 45,
+      slotPrice: 25,
       organizerName: "Hamza",
     });
 
@@ -440,7 +461,7 @@ describe("purchases state & cancellation rules", () => {
     });
     expect(db.presentations.get(4)).toEqual({
       extra_seconds: 30,
-      extra_time_paid: 10,
+      extra_time_paid: 12,
     });
 
     // Closing blocks remaining cancellation
@@ -456,7 +477,8 @@ describe("purchases state & cancellation rules", () => {
   it("formats history titles cleanly for slot and extra time purchases", () => {
     expect(formatExtraTimeDuration(30)).toBe("+30 s");
     expect(formatExtraTimeDuration(60)).toBe("+1 min");
-    expect(formatExtraTimeDuration(90)).toBe("+1 min 30");
+    expect(formatExtraTimeDuration(90)).toBe("+1 min 30 s");
+    expect(formatExtraTimeDuration(120)).toBe("+2 min");
     expect(
       formatMovementDisplayTitle("slot_purchase", "Achat de creneau", {
         slotNumber: 4,

@@ -553,4 +553,127 @@ describe("Shared Realtime hub, useEvaluationWindow, and Live indicators", () => 
     expect(htmlPresentingWithEvals).toContain("Finish presentation");
     expect(htmlPresentingWithEvals).not.toContain("Cancel start");
   });
+
+  it("refreshes PresentationControlView grantedTimeLabel live via ranking_updated on purchase, upgrade, and cancellation", async () => {
+    let serverGrantedLabel = "10 min + 30 s (10 min 30 s)";
+    let serverExtraSeconds = 30;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/tech/presentations") {
+        return {
+          ok: true,
+          json: async () => ({
+            presentations: [
+              {
+                position: 1,
+                teamNumber: 1,
+                teamName: "Team Alpha",
+                slotNumber: 1,
+                slotStartTime: "10:00",
+                slotLabel: "10:00",
+                extraSeconds: serverExtraSeconds,
+                grantedTimeLabel: serverGrantedLabel,
+                status: "current",
+                windowOpen: true,
+                openedAt: "2026-12-03T10:00:00Z",
+                closedAt: null,
+                evaluationCount: 0,
+              },
+            ],
+            wheel: {
+              slots: [
+                {
+                  position: 1,
+                  slotNumber: 1,
+                  startTime: "10:00",
+                  teamNumber: 1,
+                  teamName: "Team Alpha",
+                  origin: "purchase",
+                  extraSeconds: serverExtraSeconds,
+                  grantedTimeLabel: serverGrantedLabel,
+                  assignedAt: "2026-12-03T10:00:00Z",
+                },
+              ],
+              remainingTeams: [],
+              remainingSlotsCount: 0,
+              totalSlotsCount: 1,
+              slotPurchasesStatus: "open",
+              slotDrawDone: true,
+              baseDurationMinutes: 10,
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ state: "open", team: { number: 1, name: "Team Alpha" } }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const renderCtrl = () => {
+      stateIdx = 0;
+      refIdx = 0;
+      effectIdx = 0;
+      return renderToStaticMarkup(
+        PresentationControlView({
+          initialPresentations: [
+            {
+              position: 1,
+              teamNumber: 1,
+              teamName: "Team Alpha",
+              slotNumber: 1,
+              slotStartTime: "10:00",
+              slotLabel: "10:00",
+              extraSeconds: 30,
+              grantedTimeLabel: "10 min + 30 s (10 min 30 s)",
+              status: "current",
+              windowOpen: true,
+              openedAt: "2026-12-03T10:00:00Z",
+              closedAt: null,
+              evaluationCount: 0,
+            },
+          ],
+          initialWheel: {
+            slots: [],
+            remainingTeams: [],
+            remainingSlotsCount: 0,
+            totalSlotsCount: 1,
+            slotPurchasesStatus: "open",
+            slotDrawDone: true,
+            baseDurationMinutes: 10,
+          },
+          baseDurationMinutes: 10,
+        }) as ReactElement,
+      );
+    };
+
+    resetHooks();
+    const initialHtml = renderCtrl();
+    expect(initialHtml).toContain("10 min + 30 s (10 min 30 s)");
+    flushEffects();
+    statusCallback?.("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Upgrade to +2 min (120s) -> ranking_updated triggers live refresh without page reload
+    serverExtraSeconds = 120;
+    serverGrantedLabel = "10 min + 2 min (12 min)";
+    for (const fn of channelListeners.get("ranking_updated") ?? []) {
+      fn();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renderCtrl()).toContain("10 min + 2 min (12 min)");
+
+    // Cancel upgrade -> reverts back to +30 s (10 min 30 s) live
+    serverExtraSeconds = 30;
+    serverGrantedLabel = "10 min + 30 s (10 min 30 s)";
+    for (const fn of channelListeners.get("ranking_updated") ?? []) {
+      fn();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    const revertedHtml = renderCtrl();
+    expect(revertedHtml).toContain("10 min + 30 s (10 min 30 s)");
+    expect(revertedHtml).not.toContain("10 min + 2 min (12 min)");
+  });
 });

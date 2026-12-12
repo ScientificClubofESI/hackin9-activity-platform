@@ -19,6 +19,7 @@ import {
 import {
   computeTeamEvaluationStats,
   countUnicodeCharacters,
+  formatGrantedTime,
   validateEvaluationSubmission,
 } from "../validation";
 
@@ -450,7 +451,7 @@ describe("presentation state machine & single-current enforcement", () => {
     const overview = await loadPresentationsOverviewInTx(tx, 10);
     expect(overview.map((p) => p.teamNumber)).toEqual([1, 2, 3]);
     expect(overview.map((p) => p.position)).toEqual([1, 2, 3]);
-    expect(overview[0].grantedTimeLabel).toBe("10 min + 1 min");
+    expect(overview[0].grantedTimeLabel).toBe("10 min + 1 min (11 min)");
     expect(overview[2].slotLabel).toBe("No slot");
 
     // Start sets current + window_open = true in one commit
@@ -681,5 +682,86 @@ describe("stats, exports, shuffle, and tech route access control", () => {
     expect(stats.visibleCount).toBe(2);
     expect(stats.hiddenCount).toBe(1);
     expect(stats.averageScore).toBe(4);
+  });
+
+  it("formats granted presentation time consistently for every extra-time tier and across upgrade and cancellation", async () => {
+    expect(formatGrantedTime(10, 0)).toBe("10 min");
+    expect(formatGrantedTime(10, 30)).toBe("10 min + 30 s (10 min 30 s)");
+    expect(formatGrantedTime(10, 60)).toBe("10 min + 1 min (11 min)");
+    expect(formatGrantedTime(10, 90)).toBe("10 min + 1 min 30 s (11 min 30 s)");
+    expect(formatGrantedTime(10, 120)).toBe("10 min + 2 min (12 min)");
+
+    const teams = [
+      { number: 1, name: "Team Alpha" },
+      { number: 2, name: "Team Beta" },
+      { number: 3, name: "Team Gamma" },
+      { number: 4, name: "Team Delta" },
+      { number: 5, name: "Team Echo" },
+    ];
+    const slots = teams.map((t) => ({
+      number: t.number,
+      start_time: `10:${String((t.number - 1) * 15).padStart(2, "0")}`,
+      team_number: t.number,
+    }));
+    const tierSecondsByTeam = new Map<number, number>([
+      [1, 0],
+      [2, 30],
+      [3, 60],
+      [4, 90],
+      [5, 120],
+    ]);
+
+    const tx: TxClient = {
+      async query<T>(text: string) {
+        if (text.includes("FROM teams")) {
+          return { rows: teams as T[], rowCount: teams.length };
+        }
+        if (text.includes("FROM slots")) {
+          return { rows: slots as T[], rowCount: slots.length };
+        }
+        if (text.includes("FROM presentations")) {
+          return {
+            rows: teams.map((t) => ({
+              team_number: t.number,
+              status: "upcoming" as const,
+              window_open: false,
+              extra_seconds: tierSecondsByTeam.get(t.number) ?? 0,
+              opened_at: null,
+              closed_at: null,
+            })) as T[],
+            rowCount: teams.length,
+          };
+        }
+        if (text.includes("FROM evaluations")) {
+          return { rows: [] as T[], rowCount: 0 };
+        }
+        return { rows: [] as T[], rowCount: 0 };
+      },
+    };
+
+    const initialOverview = await loadPresentationsOverviewInTx(tx, 10);
+    expect(initialOverview.map((r) => r.grantedTimeLabel)).toEqual([
+      "10 min",
+      "10 min + 30 s (10 min 30 s)",
+      "10 min + 1 min (11 min)",
+      "10 min + 1 min 30 s (11 min 30 s)",
+      "10 min + 2 min (12 min)",
+    ]);
+
+    // Simulate upgrade (Team 1: 0 -> 30 -> 90) and cancellation back to 30
+    tierSecondsByTeam.set(1, 30);
+    expect((await loadPresentationsOverviewInTx(tx, 10))[0].grantedTimeLabel).toBe(
+      "10 min + 30 s (10 min 30 s)",
+    );
+
+    tierSecondsByTeam.set(1, 90);
+    expect((await loadPresentationsOverviewInTx(tx, 10))[0].grantedTimeLabel).toBe(
+      "10 min + 1 min 30 s (11 min 30 s)",
+    );
+
+    tierSecondsByTeam.set(1, 30);
+    expect((await loadPresentationsOverviewInTx(tx, 10))[0].grantedTimeLabel).toBe(
+      "10 min + 30 s (10 min 30 s)",
+    );
   });
 });

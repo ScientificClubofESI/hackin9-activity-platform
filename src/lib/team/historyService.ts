@@ -252,7 +252,7 @@ export async function getTeamHistoryData(
       teamNumber: toSafeInt(row.team_row.number),
       slots: row.all_slots ?? [],
       baseDurationMinutes:
-        config.offers?.presentation_slot?.base_duration_minutes ?? 5,
+        config.offers?.presentation_slot?.base_duration_minutes ?? 10,
       presentation: row.team_presentation ?? null,
     }),
     ...(options.includeLoginStatus

@@ -1,20 +1,29 @@
 /**
+ * Formats a positive duration in seconds cleanly for English UI copy.
+ * Examples: 30 -> "30 s", 60 -> "1 min", 90 -> "1 min 30 s", 720 -> "12 min".
+ */
+export function formatDurationText(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
+  if (mins === 0) {
+    return `${secs} s`;
+  }
+  if (secs === 0) {
+    return `${mins} min`;
+  }
+  return `${mins} min ${secs} s`;
+}
+
+/**
  * Formats an added duration in seconds cleanly for English UI copy.
- * Examples: 0 -> "None", 30 -> "+30 s", 60 -> "+1 min", 90 -> "+1 min 30", 120 -> "+2 min".
+ * Examples: 0 -> "None", 30 -> "+30 s", 60 -> "+1 min", 90 -> "+1 min 30 s", 120 -> "+2 min".
  */
 export function formatExtraTimeDuration(addedSeconds: number): string {
   if (!Number.isFinite(addedSeconds) || addedSeconds <= 0) {
     return "None";
   }
-  const mins = Math.floor(addedSeconds / 60);
-  const secs = addedSeconds % 60;
-  if (mins === 0) {
-    return `+${secs} s`;
-  }
-  if (secs === 0) {
-    return `+${mins} min`;
-  }
-  return `+${mins} min ${secs}`;
+  return `+${formatDurationText(addedSeconds)}`;
 }
 
 /**

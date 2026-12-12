@@ -1,3 +1,5 @@
+import { formatDurationText } from "@/lib/purchases/formatters";
+
 export interface EvaluationClientConfig {
   enabled: boolean;
   scale: { min: number; max: number };
@@ -124,16 +126,11 @@ export function formatGrantedTime(
   baseMinutes: number,
   extraSeconds: number,
 ): string {
-  if (extraSeconds <= 0) {
+  if (!Number.isFinite(extraSeconds) || extraSeconds <= 0) {
     return `${baseMinutes} min`;
   }
-  const mins = Math.floor(extraSeconds / 60);
-  const secs = extraSeconds % 60;
-  if (mins === 0) {
-    return `${baseMinutes} min + ${secs} s`;
-  }
-  if (secs === 0) {
-    return `${baseMinutes} min + ${mins} min`;
-  }
-  return `${baseMinutes} min + ${mins} min ${secs}`;
+  const baseSeconds = Math.max(0, Math.round(baseMinutes * 60));
+  const addedLabel = formatDurationText(extraSeconds);
+  const totalLabel = formatDurationText(baseSeconds + extraSeconds);
+  return `${baseMinutes} min + ${addedLabel} (${totalLabel})`;
 }

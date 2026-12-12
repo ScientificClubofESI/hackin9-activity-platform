@@ -377,7 +377,7 @@ describe("Presentation order wheel server state & spin transactions", () => {
     expect(mockPicker).toHaveBeenCalledTimes(2);
     expect(spin3.team.teamNumber).toBe(1);
     expect(spin3.slot.slotNumber).toBe(3);
-    expect(spin3.slot.grantedTimeLabel).toBe("5 min + 30 s");
+    expect(spin3.slot.grantedTimeLabel).toBe("5 min + 30 s (5 min 30 s)");
     expect(spin3.lastRemaining).toBe(true);
     expect(spin3.remainingTeams).toEqual([]);
     expect(spin3.remainingSlots).toEqual([]);

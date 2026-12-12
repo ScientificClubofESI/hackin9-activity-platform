@@ -234,7 +234,7 @@ export async function createActivityMovements(
     });
 
     invalidateScoreCaches(entries.map((e) => e.teamNumber));
-    broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       activityId: parsed.data.activityId,
     });
 
@@ -327,7 +327,7 @@ export async function createManualMovement(input: {
     });
 
     invalidateScoreCaches([teamNumber]);
-    broadcastRealtimeEvent("ranking_updated", { teamNumber });
+    await broadcastRealtimeEvent("ranking_updated", { teamNumber });
 
     return { movementId, teamNumber, points };
   } catch (err) {
@@ -363,7 +363,7 @@ export async function cancelMovement(input: {
     });
 
     invalidateScoreCaches(result.affectedTeams);
-    broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       cancelledIds: result.cancelledIds,
     });
     return result;
@@ -406,7 +406,7 @@ export async function correctMovement(input: {
     });
 
     invalidateScoreCaches([result.teamNumber]);
-    broadcastRealtimeEvent("ranking_updated", {
+    await broadcastRealtimeEvent("ranking_updated", {
       teamNumber: result.teamNumber,
     });
     return result;

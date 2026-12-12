@@ -48,8 +48,26 @@ import {
   TopProgressBar,
 } from "@/components/ui";
 import { PRODUCT_NAME } from "@/lib/brand";
+import { formatGrantedTime } from "@/lib/evaluations/validation";
 import { formatTeamLabel } from "@/lib/formatters";
 import { UI_TEXT } from "@/lib/i18n";
+
+export interface DesignShowcaseOfferConfig {
+  slotPrice: number;
+  baseDurationMinutes: number;
+  extraTimeTiers: Array<{ addedSeconds: number; totalCost: number }>;
+}
+
+const DEFAULT_OFFER_PREVIEW_CONFIG: DesignShowcaseOfferConfig = {
+  slotPrice: 25,
+  baseDurationMinutes: 10,
+  extraTimeTiers: [
+    { addedSeconds: 30, totalCost: 12 },
+    { addedSeconds: 60, totalCost: 17 },
+    { addedSeconds: 90, totalCost: 20 },
+    { addedSeconds: 120, totalCost: 25 },
+  ],
+};
 
 interface SampleRow {
   teamNumber: number;
@@ -83,7 +101,15 @@ const SAMPLE_ROWS: SampleRow[] = [
   },
 ];
 
-export function DesignShowcase() {
+export function DesignShowcase({
+  offerConfig = DEFAULT_OFFER_PREVIEW_CONFIG,
+}: {
+  offerConfig?: DesignShowcaseOfferConfig;
+} = {}) {
+  const firstTier = offerConfig.extraTimeTiers[0] ?? {
+    addedSeconds: 30,
+    totalCost: 12,
+  };
   const [switchOn, setSwitchOn] = useState(true);
   const [switchOff, setSwitchOff] = useState(false);
   const [counterVal, setCounterVal] = useState(4);
@@ -131,7 +157,7 @@ export function DesignShowcase() {
       secretCard: "+12 HP",
       sharkTank: "+34 HP",
       randomObject: "+10 HP",
-      purchases: "-10 HP",
+      purchases: `-${firstTier.totalCost} HP`,
       transfers: "+10 HP",
       total: "89 HP",
     },
@@ -143,7 +169,7 @@ export function DesignShowcase() {
       secretCard: "+16 HP",
       sharkTank: "+24 HP",
       randomObject: "+6 HP",
-      purchases: "-45 HP",
+      purchases: `-${offerConfig.slotPrice} HP`,
       transfers: "-10 HP",
       total: "17 HP",
     },
@@ -1486,7 +1512,7 @@ export function DesignShowcase() {
             previewOnly
             currencyShort="HP"
             initialSnapshot={{
-              slotPrice: 45,
+              slotPrice: offerConfig.slotPrice,
               slotPurchasesStatus: "open",
               timePurchasesStatus: "open",
               slotDrawDone: false,
@@ -1499,8 +1525,8 @@ export function DesignShowcase() {
                   balance: 62,
                   slotNumber: null,
                   slotOrigin: null,
-                  extraSeconds: 30,
-                  extraTimePaid: 10,
+                  extraSeconds: firstTier.addedSeconds,
+                  extraTimePaid: firstTier.totalCost,
                 },
                 {
                   teamNumber: 2,
@@ -1547,12 +1573,7 @@ export function DesignShowcase() {
                   assignedAt: null,
                 },
               ],
-              tiers: [
-                { addedSeconds: 30, totalCost: 10 },
-                { addedSeconds: 60, totalCost: 22 },
-                { addedSeconds: 90, totalCost: 36 },
-                { addedSeconds: 120, totalCost: 52 },
-              ],
+              tiers: offerConfig.extraTimeTiers,
             }}
           />
 
@@ -2006,7 +2027,7 @@ export function DesignShowcase() {
             <WheelView
               previewOnly
               initialSnapshot={{
-                baseDurationMinutes: 5,
+                baseDurationMinutes: offerConfig.baseDurationMinutes,
                 slotPurchasesStatus: "closed",
                 slotDrawDone: false,
                 remainingSlotsCount: 4,
@@ -2025,8 +2046,11 @@ export function DesignShowcase() {
                     teamNumber: 2,
                     teamName: "Team Beta",
                     origin: "purchase",
-                    extraSeconds: 30,
-                    grantedTimeLabel: "5 min + 30 s",
+                    extraSeconds: firstTier.addedSeconds,
+                    grantedTimeLabel: formatGrantedTime(
+                      offerConfig.baseDurationMinutes,
+                      firstTier.addedSeconds,
+                    ),
                     assignedAt: "2026-12-03T10:00:00.000Z",
                   },
                   {
@@ -2037,7 +2061,10 @@ export function DesignShowcase() {
                     teamName: null,
                     origin: "free",
                     extraSeconds: 0,
-                    grantedTimeLabel: "5 min",
+                    grantedTimeLabel: formatGrantedTime(
+                      offerConfig.baseDurationMinutes,
+                      0,
+                    ),
                     assignedAt: null,
                   },
                   {
@@ -2048,7 +2075,10 @@ export function DesignShowcase() {
                     teamName: null,
                     origin: "free",
                     extraSeconds: 0,
-                    grantedTimeLabel: "5 min",
+                    grantedTimeLabel: formatGrantedTime(
+                      offerConfig.baseDurationMinutes,
+                      0,
+                    ),
                     assignedAt: null,
                   },
                   {
@@ -2059,7 +2089,10 @@ export function DesignShowcase() {
                     teamName: null,
                     origin: "free",
                     extraSeconds: 0,
-                    grantedTimeLabel: "5 min",
+                    grantedTimeLabel: formatGrantedTime(
+                      offerConfig.baseDurationMinutes,
+                      0,
+                    ),
                     assignedAt: null,
                   },
                   {
@@ -2070,7 +2103,10 @@ export function DesignShowcase() {
                     teamName: null,
                     origin: "free",
                     extraSeconds: 0,
-                    grantedTimeLabel: "5 min",
+                    grantedTimeLabel: formatGrantedTime(
+                      offerConfig.baseDurationMinutes,
+                      0,
+                    ),
                     assignedAt: null,
                   },
                 ],
@@ -2084,7 +2120,7 @@ export function DesignShowcase() {
               <WheelView
                 previewOnly
                 initialSnapshot={{
-                  baseDurationMinutes: 5,
+                  baseDurationMinutes: offerConfig.baseDurationMinutes,
                   slotPurchasesStatus: "closed",
                   slotDrawDone: false,
                   remainingSlotsCount: 1,
@@ -2099,7 +2135,10 @@ export function DesignShowcase() {
                       teamName: "Team Beta",
                       origin: "purchase",
                       extraSeconds: 0,
-                      grantedTimeLabel: "5 min",
+                      grantedTimeLabel: formatGrantedTime(
+                        offerConfig.baseDurationMinutes,
+                        0,
+                      ),
                       assignedAt: "2026-12-03T10:00:00.000Z",
                     },
                     {
@@ -2110,7 +2149,10 @@ export function DesignShowcase() {
                       teamName: null,
                       origin: "free",
                       extraSeconds: 0,
-                      grantedTimeLabel: "5 min",
+                      grantedTimeLabel: formatGrantedTime(
+                        offerConfig.baseDurationMinutes,
+                        0,
+                      ),
                       assignedAt: null,
                     },
                   ],

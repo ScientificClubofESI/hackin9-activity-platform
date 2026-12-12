@@ -157,15 +157,26 @@ vi.mock("@/components/tech/OrganizerContext", () => ({
   useOrganizer: () => ({ organizer: "Hamza", setOrganizer: vi.fn() }),
 }));
 
+const wheelChannelListeners = new Map<string, Array<() => void>>();
+
 vi.mock("@/lib/supabase/client", () => ({
   getSupabaseBrowserClient: () => {
     const channelObj = {
-      on: () => channelObj,
-      subscribe: () => channelObj,
+      on: (_type: string, filter: { event?: string }, handler: () => void) => {
+        const evt = filter.event ?? "";
+        const list = wheelChannelListeners.get(evt) ?? [];
+        list.push(handler);
+        wheelChannelListeners.set(evt, list);
+        return channelObj;
+      },
+      subscribe: (cb?: (status: string) => void) => {
+        cb?.("SUBSCRIBED");
+        return channelObj;
+      },
     };
     return {
       channel: () => channelObj,
-      removeChannel: vi.fn(),
+      removeChannel: vi.fn(async () => "ok"),
     };
   },
 }));
@@ -461,6 +472,7 @@ describe("Wheel UI & WinnerPopup", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     reactHarness.resetAll();
+    wheelChannelListeners.clear();
     apiFetchMock.mockReset();
     for (const spy of Object.values(soundSpies)) spy.mockReset();
     browser = createBrowserEnv(false);
@@ -811,5 +823,71 @@ describe("Wheel UI & WinnerPopup", () => {
     expect(completed.html).toContain("3 · Team Gamma");
     expect(completed.html).toContain("4 · Team Delta");
     expect(completed.html).toContain("2/2");
+  });
+
+  it("subscribes to ranking_updated and evaluation_window_updated and refreshes WheelView granted time on purchase and cancellation", async () => {
+    let serverGrantedLabel = "10 min + 1 min 30 s (11 min 30 s)";
+    let serverExtraSeconds = 90;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () =>
+          makeSnapshot({
+            baseDurationMinutes: 10,
+            slots: [
+              makeSlot(1, "09:00", {
+                teamNumber: 4,
+                teamName: "Team Delta",
+                origin: "purchase",
+                extraSeconds: serverExtraSeconds,
+                grantedTimeLabel: serverGrantedLabel,
+                assignedAt: "2026-01-01T00:00:00Z",
+              }),
+            ],
+          }),
+      })),
+    );
+
+    const props = {
+      initialSnapshot: makeSnapshot({
+        baseDurationMinutes: 10,
+        slots: [
+          makeSlot(1, "09:00", {
+            teamNumber: 4,
+            teamName: "Team Delta",
+            origin: "purchase",
+            extraSeconds: 0,
+            grantedTimeLabel: "10 min",
+            assignedAt: "2026-01-01T00:00:00Z",
+          }),
+        ],
+      }),
+      initialBigScreen: false,
+    };
+
+    const initial = renderWheel(props);
+    expect(initial.html).toContain("10 min");
+    expect(wheelChannelListeners.has("ranking_updated")).toBe(true);
+    expect(wheelChannelListeners.has("evaluation_window_updated")).toBe(true);
+
+    // Purchase +1 min 30 s triggers live refresh
+    for (const fn of wheelChannelListeners.get("ranking_updated") ?? []) {
+      fn();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renderWheel(props).html).toContain("10 min + 1 min 30 s (11 min 30 s)");
+
+    // Cancellation reverts to +30 s live
+    serverExtraSeconds = 30;
+    serverGrantedLabel = "10 min + 30 s (10 min 30 s)";
+    for (const fn of wheelChannelListeners.get("ranking_updated") ?? []) {
+      fn();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    const reverted = renderWheel(props);
+    expect(reverted.html).toContain("10 min + 30 s (10 min 30 s)");
+    expect(reverted.html).not.toContain("10 min + 1 min 30 s (11 min 30 s)");
   });
 });

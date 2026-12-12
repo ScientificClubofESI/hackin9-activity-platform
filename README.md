@@ -96,3 +96,12 @@ npm run loadtest:cleanup # Delete only [LOADTEST]-prefixed evaluation test rows
 - **Default-Deny RLS:** Browser clients use `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` strictly for Supabase Realtime Broadcast (`hackin-live`). All reads and writes go through Next.js route handlers authenticated with `SUPABASE_SECRET_KEY`.
 - **Signed Sessions & Lockout:** `POST /api/auth/login` verifies `bcryptjs` hashes against `teams.code_hash` or `technical_access.code_hash`, enforces config-driven per-target lockout (`failed_attempts`, `locked_until`), returns identical generic `401` errors for unknown teams and invalid codes, and issues an HS256 signed `httpOnly`, `sameSite=lax` cookie controlled by `COOKIE_SECURE`.
 - **Anonymous Evaluations:** `POST /api/evaluations` requires no session, reads no cookies or headers, logs no request payloads, verifies `presentations.status = 'current' AND window_open = true`, and stores only `{ team_number, score, justification, created_at }` (pinned to presentation `opened_at`). Duplicate submissions per device are discouraged client-side via `localStorage` (`hackpoints_eval_sent_<team>`).
+
+---
+
+## Presentation Offers & Granted Time
+
+- All offer prices and base presentation durations come from `config.json` and are synced idempotently into Supabase via `npm run import:config` without modifying existing movements or assignments:
+  - **Presentation Slot:** `25 HP`
+  - **Extra Presentation Time (total tier cost):** `+30 s = 12 HP`, `+1 min = 17 HP`, `+1 min 30 s = 20 HP`, `+2 min = 25 HP` (upgrades charge only the difference between the previous paid tier and the target tier).
+- Evaluation control (`/tech/evaluations`), the order wheel (`/tech/evaluations/wheel`), and `/team` display granted presentation durations from the shared `formatGrantedTime` helper (`10 min`, `10 min + 30 s (10 min 30 s)`, `10 min + 1 min (11 min)`, `10 min + 1 min 30 s (11 min 30 s)`, `10 min + 2 min (12 min)`) and refresh live via Realtime on purchases, upgrades, cancellations, and corrections.

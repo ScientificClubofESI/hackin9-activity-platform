@@ -249,7 +249,7 @@ export function WheelView({
 
   useRealtimeChannel({
     enabled: !previewOnly,
-    events: ["ranking_updated", "activity_state_updated"],
+    events: ["ranking_updated", "activity_state_updated", "evaluation_window_updated"],
     onEvent: () => {
       void refresh();
     },

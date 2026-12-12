@@ -34,7 +34,7 @@ describe("Team presentation order resolution", () => {
       origin: "purchase",
       status: "upcoming",
       extraSeconds: 60,
-      grantedTimeLabel: "5 min + 1 min",
+      grantedTimeLabel: "5 min + 1 min (6 min)",
     });
 
     const team2 = resolveTeamPresentationOrder({
@@ -211,7 +211,7 @@ describe("Organizer updates synchronize participant presentation order without D
       ordinal: "2nd",
       startTime: "14:10",
       status: "current",
-      grantedTimeLabel: "5 min + 2 min",
+      grantedTimeLabel: "5 min + 2 min (7 min)",
     });
   });
 
